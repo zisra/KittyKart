@@ -1,0 +1,107 @@
+import Foundation
+
+enum EventKind: Int, CaseIterable, Codable { case race, rush, trial
+    var title: String { ["Grand Prix", "Coin Rush", "Time Trial"][rawValue] }
+    var symbol: String { ["flag.checkered", "pawprint.circle.fill", "stopwatch.fill"][rawValue] }
+}
+struct EventSpec: Equatable {
+    let world: Int, kind: EventKind
+    var id: String { "\(world)-\(kind.rawValue)" }
+    var laps: Int { kind == .race ? 3 : kind == .trial ? 2 : 99 }
+    static let rushSeconds: Float = 60
+    /// Two-lap times for one, two and three stars.
+    static let trialTimes: [[Float]] = [[58,50,45],[57,49,44],[63,54,48],[75,65,58],[84,73,65]]
+    static let rushGoals: [[Int]] = [[50,85,120],[50,85,115],[50,85,115],[40,65,90],[35,55,75]]
+    var goals: [String] {
+        switch kind {
+        case .race: ["Finish 3rd", "Finish 2nd", "Win"]
+        case .rush: EventSpec.rushGoals[world].map { "\($0) coins" }
+        case .trial: EventSpec.trialTimes[world].map { "Under \(timeText($0, short: true))" }
+        }
+    }
+    var summary: String {
+        switch kind { case .race: "3 laps, 6 racers"; case .rush: "Grab what you can in 60 seconds"; case .trial: "2 laps against your own ghost" }
+    }
+}
+func timeText(_ t: Float, short: Bool = false) -> String { short ? String(format: "%d:%02d", Int(t)/60, Int(t) % 60) : String(format: "%d:%05.2f", Int(t)/60, t.truncatingRemainder(dividingBy: 60)) }
+
+struct Mission: Codable, Identifiable, Equatable {
+    enum Goal: Int, Codable, CaseIterable { case coins, drift, tricks, podiums, boost, draft, gifts, launches }
+    var id: UUID
+    var goal: Goal
+    var target: Float
+    var progress: Float
+    var reward: Int
+    init(goal: Goal, target: Float, reward: Int) { id = UUID(); self.goal = goal; self.target = target; progress = 0; self.reward = reward }
+    var done: Bool { progress >= target }
+    var title: String {
+        let n = Int(target)
+        switch goal {
+        case .coins: return "Collect \(n) coins"; case .drift: return "Drift for \(n) seconds"; case .tricks: return "Land \(n) tricks"; case .podiums: return n == 1 ? "Finish on a podium" : "Finish on \(n) podiums"
+        case .boost: return "Boost for \(n) seconds"; case .draft: return "Slipstream for \(n) seconds"; case .gifts: return "Open \(n) gifts"; case .launches: return n == 1 ? "Nail a rocket start" : "Nail \(n) rocket starts"
+        }
+    }
+    var symbol: String { ["pawprint.circle.fill","arrow.trianglehead.turn.up.right.circle.fill","sparkles","trophy.fill","flame.fill","wind","gift.fill","bolt.fill"][goal.rawValue] }
+    static func make(_ g: Goal, tier: Int) -> Mission {
+        let k = 1 + Float(min(tier, 12))*0.22, base: Float = [60,15,4,1,12,6,5,1][g.rawValue]
+        return Mission(goal: g, target: (base*k).rounded(), reward: 80 + min(tier, 12)*20)
+    }
+}
+
+/// What a finished event did for you.
+struct Tally { var coins = 0; var drift: Float = 0, boost: Float = 0, draft: Float = 0; var tricks = 0, gifts = 0, launches = 0 }
+struct Outcome {
+    var spec: EventSpec, place: Int?, time: Float?, tally: Tally, rows: [(racer: Int, time: Float?)]
+    var stars = 0, newStars = 0, prize = 0, starBonus = 0, isBest = false, missions: [Mission] = [], unlocked: String?
+    var total: Int { tally.coins + prize + starBonus + missions.reduce(0) { $0 + $1.reward } }
+}
+
+struct Save: Codable {
+    var coins = 0, stars: [String: Int] = [:], bestTime: [String: Float] = [:], bestCoins: [String: Int] = [:], ghosts: [String: [Float]] = [:]
+    var racers: Set<Int> = [0, 1], paints: Set<Int> = [0, 1], trails: Set<Int> = [0], racer = 0, paint = 0, trail = 0
+    var upgrades = [0, 0, 0], missions: [Mission] = [], missionTier = 0, world = 0
+    var music = 0.7, effects = 0.9, smooth = true
+
+    static let upgradeCosts = [100, 200, 350, 550, 800]
+    static let prizes = [120, 80, 60, 40, 30, 20]
+    var totalStars: Int { stars.values.reduce(0, +) }
+    func stars(_ e: EventSpec) -> Int { stars[e.id] ?? 0 }
+    func worldOpen(_ w: Int) -> Bool { totalStars >= Theme.all[w].stars }
+    /// Each event opens once you have a star in the one before it.
+    func open(_ e: EventSpec) -> Bool { worldOpen(e.world) && (e.kind == .race || stars(EventSpec(world: e.world, kind: EventKind(rawValue: e.kind.rawValue - 1)!)) > 0) }
+
+    mutating func fillMissions() {
+        while missions.count < 3 {
+            let used = Set(missions.map(\.goal)), free = Mission.Goal.allCases.filter { !used.contains($0) }
+            missions.append(.make(missionTier < 3 ? [.coins, .drift, .tricks].first { free.contains($0) } ?? free[0] : free.randomElement()!, tier: missionTier)); missionTier += 1
+        }
+    }
+    static func rate(_ o: Outcome) -> Int {
+        switch o.spec.kind {
+        case .race: return max(0, 3 - (o.place ?? 9))
+        case .rush: return EventSpec.rushGoals[o.spec.world].filter { o.tally.coins >= $0 }.count
+        case .trial: return EventSpec.trialTimes[o.spec.world].filter { (o.time ?? .infinity) <= $0 }.count
+        }
+    }
+    /// Banks coins, stars, records and mission progress. `place` counts from zero.
+    mutating func apply(_ o: inout Outcome, ghost: [Float]) {
+        let e = o.spec, openBefore = Theme.all.indices.filter(worldOpen)
+        o.stars = Save.rate(o); o.newStars = max(0, o.stars - stars(e)); if o.newStars > 0 { stars[e.id] = o.stars }
+        o.starBonus = o.newStars*60; o.prize = e.kind == .race ? Save.prizes[min(o.place ?? 5, 5)] : 20 + o.stars*25
+        if e.kind != .rush, let t = o.time, t < bestTime[e.id] ?? .infinity { bestTime[e.id] = t; o.isBest = true; if e.kind == .trial { ghosts[e.id] = ghost } }
+        if e.kind == .rush, o.tally.coins > bestCoins[e.id] ?? 0 { bestCoins[e.id] = o.tally.coins; o.isBest = true }
+        for i in missions.indices {
+            let t = o.tally; missions[i].progress += [Float(t.coins), t.drift, Float(t.tricks), e.kind == .race && (o.place ?? 9) < 3 ? 1 : 0, t.boost, t.draft, Float(t.gifts), Float(t.launches)][missions[i].goal.rawValue]
+        }
+        o.missions = missions.filter(\.done); missions.removeAll(where: \.done); fillMissions(); coins += o.total
+        if let w = Theme.all.indices.first(where: { worldOpen($0) && !openBefore.contains($0) }) { o.unlocked = Theme.all[w].name }
+    }
+
+    // MARK: Disk
+    private static var url: URL {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Kitten Kart", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); return d.appendingPathComponent("save.json")
+    }
+    static func load() -> Save { var s = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Save.self, from: $0) } ?? Save(); s.fillMissions(); return s }
+    func write() { do { try JSONEncoder().encode(self).write(to: Save.url, options: .atomic) } catch { NSLog("Could not save: \(error)") } }
+}

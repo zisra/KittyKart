@@ -1,0 +1,4 @@
+# Built by build.sh
+*.app/
+
+.DS_Store
