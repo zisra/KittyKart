@@ -5,7 +5,9 @@ enum FreeRow: Int, CaseIterable { case world, layout, drawing, laps, rivals, sta
 
 struct FreeView: View { @Environment(AppModel.self) var app
     @State private var naming = ""
-    @State private var renaming = false
+    @State private var renaming: UUID?   // the drawing whose name is being typed
+    @State private var nameBox = CGRect.zero   // where the name box is, in the window
+    @State private var clicks: Any?   // watches for a click outside the name box
     @State private var deleting: DrawnTrack?
     @FocusState private var typing: Bool
     var body: some View { let f = app.free, t = app.theme, d = app.drawingChosen
@@ -35,7 +37,10 @@ struct FreeView: View { @Environment(AppModel.self) var app
             }.padding(24).padding(.horizontal, 14) // the same as the worlds screen, so Back sits clear of the window buttons
             if app.drawing { DrawView().arrive(.opacity.combined(with: .scale(scale: 0.96))) }
         }
-        .onChange(of: typing) { app.typing = typing; if !typing && renaming { finishRename() } }
+        .onChange(of: typing) { app.typing = typing; if !typing && renaming != nil { finishRename() } }
+        .onChange(of: app.drawingChosen?.id) { if renaming != nil { finishRename() } } // moved to another drawing: keep the name typed so far
+        .onChange(of: renaming) { watchClicks(renaming != nil) }
+        .onDisappear { watchClicks(false) }
         .confirmationDialog("Delete \u{201C}\(deleting?.name ?? "")\u{201D}?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("Delete", role: .destructive) { if let x = deleting { app.deleteDrawing(x.id) }; deleting = nil }
             Button("Cancel", role: .cancel) { deleting = nil }
@@ -51,15 +56,28 @@ struct FreeView: View { @Environment(AppModel.self) var app
     private var drawingRow: some View { let d = app.drawingChosen
         return row(.drawing, "Drawing", "scribble.variable", d?.name ?? "New drawing…", note: d.map { x in x.best(in: app.worldIndex).map { "Best lap here \(timeText($0))" } ?? "No laps here yet" } ?? "Press to draw one", extra: {
             if let d {
-                if renaming { TextField("Name", text: $naming).textFieldStyle(.plain).font(.round(15, .semibold)).padding(.horizontal, 10).frame(width: 170, height: 32).background(.white.opacity(0.18), in: .capsule).focused($typing).onSubmit { finishRename() } }
+                if renaming == d.id { TextField("Name", text: $naming).textFieldStyle(.plain).font(.round(15, .semibold)).padding(.horizontal, 10).frame(width: 170, height: 32).background(.white.opacity(0.18), in: .capsule).focused($typing).onSubmit { finishRename() }.onExitCommand { cancelRename() }
+                    .background(GeometryReader { g in Color.clear.onAppear { nameBox = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { nameBox = $1 } }) }
                 else { HStack(spacing: 6) {
-                    IconButton(symbol: "pencil", label: "Rename \(d.name)") { naming = d.name; renaming = true; typing = true }
+                    IconButton(symbol: "pencil", label: "Rename \(d.name)") { naming = d.name; renaming = d.id; typing = true }
                     IconButton(symbol: "trash", label: "Delete \(d.name)") { deleting = d }
                     IconButton(symbol: "plus", label: "Draw a new track") { app.openDrawing() } } }
             }
         })
     }
-    private func finishRename() { if let d = app.drawingChosen { app.renameDrawing(d.id, naming) }; renaming = false; typing = false }
+    /// Return or a click elsewhere keeps the new name; Escape puts the old one back.
+    private func finishRename() { if let id = renaming { app.renameDrawing(id, naming) }; renaming = nil; typing = false }
+    private func cancelRename() { renaming = nil; typing = false }
+    /// A click anywhere outside the name box keeps the name, and the click still does what it was for.
+    private func watchClicks(_ on: Bool) {
+        if let c = clicks { NSEvent.removeMonitor(c); clicks = nil }
+        guard on else { return }
+        clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in
+            let h = e.window?.contentView?.bounds.height ?? 0, p = CGPoint(x: e.locationInWindow.x, y: h - e.locationInWindow.y)
+            if !nameBox.insetBy(dx: -4, dy: -4).contains(p) { DispatchQueue.main.async { if renaming != nil { finishRename() } } }
+            return e
+        }
+    }
     private func row(_ r: FreeRow, _ title: String, _ symbol: String, _ value: String, note: String? = nil, @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
