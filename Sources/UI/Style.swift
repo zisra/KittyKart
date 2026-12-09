@@ -25,15 +25,16 @@ struct Shake: GeometryEffect { var n: CGFloat; var animatableData: CGFloat { get
     func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: sin(n * .pi*5)*7, y: 0)) } }
 
 /// Glass row used by every menu. The selected one takes the world's colour and leans forward.
+/// The colour switches at once, so a key press shows on the very next frame. Only the lean is animated.
 /// Mouse and keyboard share that one highlight: pointing at a row selects it, so there is no separate hover look.
 /// The glass never changes shape or tint. Interactive glass stretches towards the pointer and comes apart from the colour,
 /// and changing the tint of glass inside a GlassEffectContainer freezes the slide for a third of a second.
 struct MenuButton: View { let title: String, symbol: String, selected: Bool, tint: Color; var width: CGFloat = 270; let point: () -> Void, action: () -> Void; @Environment(\.calm) var calm
     var body: some View {
-        Button(action: action) { HStack(spacing: 14) { Image(systemName: symbol).font(.system(size: 18, weight: .bold)).frame(width: 26).symbolEffect(.bounce, value: selected); Text(title).font(.round(20)); Spacer(minLength: 0); Image(systemName: "chevron.right").font(.system(size: 13, weight: .heavy)).opacity(selected ? 0.9 : 0).offset(x: selected || calm ? 0 : -8) }
-            .foregroundStyle(.white).padding(.horizontal, 20).frame(width: width, height: 58).background { Capsule().fill(tint.opacity(0.8)).opacity(selected ? 1 : 0) }.contentShape(.capsule) }
+        Button(action: action) { HStack(spacing: 14) { Image(systemName: symbol).font(.system(size: 18, weight: .bold)).frame(width: 26).symbolEffect(.bounce, value: selected); Text(title).font(.round(20)); Spacer(minLength: 0); Image(systemName: "chevron.right").font(.system(size: 13, weight: .heavy)).opacity(selected ? 0.9 : 0) }
+            .foregroundStyle(.white).padding(.horizontal, 20).frame(width: width, height: 58).background { Capsule().fill(tint.opacity(0.8)).opacity(selected ? 1 : 0) }.animation(nil, value: selected).contentShape(.capsule) }
         .buttonStyle(.plain).glassEffect(.regular, in: .capsule).offset(x: selected && !calm ? 10 : 0)
-        .onContinuousHover { if case .active = $0 { point() } }.animation(Motion.of(.spring(duration: 0.3, bounce: 0.3)), value: selected)
+        .onContinuousHover { if case .active = $0 { point() } }.animation(Motion.of(.spring(duration: 0.18, bounce: 0.25)), value: selected)
     } }
 /// A quiet light under the pointer, for controls that are clicked rather than stepped through. It never changes their size.
 struct HoverLight: ViewModifier { var dark = false; @State private var on = false

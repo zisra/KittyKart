@@ -36,9 +36,9 @@ extension World {
     func taken(_ p: V3, _ r: Float = 0) -> Bool { reserved.contains { let d = V2($0.0.x - p.x, $0.0.z - p.z); return simd_length_squared(d) < ($0.1 + r)*($0.1 + r) } }
     private func piece(_ scale: Float = 1, _ f: (inout Mesh) -> Void) -> SCNNode { var m = Mesh(); m.at(.zero, scale: scale, f); let n = SCNNode(geometry: m.geometry([leafMat])); n.renderingOrder = -20; return n }
     /// Places one animal at `local`, measured from a clearing: x across, z towards the road.
-    private func settle(_ k: Critter, _ fur: Int, _ light: Int, scarf: Int? = nil, _ base: (p: V3, yaw: Float, s: Float), _ local: V3, turn: Float = 0, scale: Float = 1.25, _ habit: Resident.Habit = .wave, prop extra: ((inout Mesh) -> Void)? = nil) {
+    private func settle(_ k: Critter, _ fur: Int, _ light: Int, scarf: Int? = nil, bow: Int? = nil, _ base: (p: V3, yaw: Float, s: Float), _ local: V3, turn: Float = 0, scale: Float = 1.25, _ habit: Resident.Habit = .wave, prop extra: ((inout Mesh) -> Void)? = nil) {
         let q = simd_quatf(angle: base.yaw, axis: V3(0,1,0)).act(local); var p = base.p + q; if theme.hasGround && local.y == 0 { p.y = height(p) }
-        let n = piece(scale) { m in extra?(&m); m.critter(k, fur, light, scarf: scarf) }; var arm: SCNNode? = nil
+        let n = piece(scale) { m in extra?(&m); m.critter(k, fur, light, scarf: scarf, bow: bow) }; var arm: SCNNode? = nil
         if k != .duck && k != .penguin { let a = piece(scale) { $0.wavingArm(fur) }; a.simdPosition = V3(0.42,0.92,0.08)*scale; n.addChildNode(a); arm = a }
         root.addChildNode(n); life.residents.append(Resident(n, part: arm, at: p, yaw: base.yaw + turn, habit, rng2.f(0,1)))
     }
@@ -54,9 +54,9 @@ extension World {
         default: ringedPlanet(0.245)
         }
         // Market stalls, each with a shopkeeper
-        let keeper: [(Critter, Int, Int)] = [(.mouse,0xE9D8CC,0xFFF8F0),(.cat,0xFFF1E0,0xFFFFFF),(.frog,0xAEE0AA,0xF3FBDD),(.penguin,0x8C9CD8,0xFFFFFF),(.bunny,0xE6DCFF,0xFFFFFF)]
+        let keeper: [(Critter, Int, Int, Int?)] = [(.cat,0xFFFDF8,0xFFFFFF,0xFF7DBA),(.cat,0xFFF1E0,0xFFFFFF,0xFF8CC4),(.frog,0xAEE0AA,0xF3FBDD,nil),(.penguin,0x8C9CD8,0xFFFFFF,nil),(.bunny,0xE6DCFF,0xFFFFFF,0xFF9DBB)]
         for (k, (f, side)) in ([(0.075,1),(0.35,-1),(0.6,1),(0.8,-1)] as [(Float, Float)]).enumerated() { guard let c = clearing(f, side, out: 13.5, radius: 5) else { continue }; var g = rng2; _ = rng2.next(); footing(c.p, 4.6); let a = k % 2 == 0 ? t.accent : t.id == 0 ? 0x7CC4E8 : t.accent2
-            prop(c.p, yaw: c.yaw, scale: 1.5) { $0.stall(t.id, a, t.id == 2 ? 0xFFB07A : 0xFFB4EA, &g) }; let q = keeper[t.id]; settle(q.0, q.1, q.2, scarf: a, c, V3(0.3,1,-0.35)) }
+            prop(c.p, yaw: c.yaw, scale: 1.5) { $0.stall(t.id, a, t.id == 2 ? 0xFFB07A : 0xFFB4EA, &g) }; let q = keeper[t.id]; settle(q.0, q.1, q.2, scarf: a, bow: q.3, c, V3(0.3,1,-0.35)) }
         switch t.id {
         case 0:
             for (f, side) in [(0.12,-1),(0.69,1)] as [(Float, Float)] { guard let c = clearing(f, side, out: 12.5) else { continue }; prop(c.p + V3(0,0.06,0), yaw: c.yaw, scale: 1.35) { $0.picnic() }
@@ -82,7 +82,7 @@ extension World {
                 settle(.bunny, 0xFFFFFF, 0xFFFFFF, scarf: 0x48C6F0, c, V3(4.6,0,2.4)) }
             if let c = clearing(0.7, 1, out: 12.5) { prop(c.p, yaw: c.yaw, scale: 0.95) { $0.snowman() }; settle(.penguin, 0x7F8FD0, 0xFFFFFF, scarf: 0xFFD0A0, c, V3(2.4,0,0.6), turn: -0.9); settle(.mouse, 0xF1E4DA, 0xFFFFFF, scarf: 0xFF8FA8, c, V3(-2.5,0,0.3), turn: 0.9) }
         default:
-            for (f, side) in [(0.12,1),(0.43,1),(0.68,-1),(0.93,-1)] as [(Float, Float)] { guard let c = clearing(f, side, out: 12) else { continue }; footing(c.p, 4.2); settle(.bunny, 0xEFE6FF, 0xFFFFFF, scarf: 0xFF9BDC, c, V3(-1.4,0,0.6)); settle(.mouse, 0xCFE4FF, 0xFFFFFF, scarf: 0x9CEBFF, c, V3(1.5,0,0.2)); if f > 0.5 { settle(.cat, 0xFFE4F4, 0xFFFFFF, c, V3(0.1,0,-1.8), scale: 1) } }
+            for (f, side) in [(0.12,1),(0.43,1),(0.68,-1),(0.93,-1)] as [(Float, Float)] { guard let c = clearing(f, side, out: 12) else { continue }; footing(c.p, 4.2); settle(.bunny, 0xEFE6FF, 0xFFFFFF, scarf: 0xFF9BDC, c, V3(-1.4,0,0.6)); settle(.mouse, 0xCFE4FF, 0xFFFFFF, scarf: 0x9CEBFF, c, V3(1.5,0,0.2)); if f > 0.5 { settle(.cat, 0xFFE4F4, 0xFFFFFF, bow: 0xFF7FA6, c, V3(0.1,0,-1.8), scale: 1) } }
         }
         // The world's own finale
         if t.id == 0 { for k in 0..<6 { if let c = clearing([0.03,0.15,0.4,0.55,0.74,0.87][k], k % 2 == 0 ? -1 : 1, out: 30, radius: 6) { let col = [(0xFF8FB0,0xFFF8EE),(0x7CC4E8,0xFFF8EE),(0xC0A4F4,0xFFE3EE)][k % 3], n = piece(1.7) { $0.balloon(col.0, col.1) }; root.addChildNode(n); life.risers.append((n, c.p + V3(0,5.2,0), 46, Float(k)*0.11)) } } }
@@ -140,7 +140,7 @@ extension World {
                 func y(_ u: Float) -> Float { 12 - 1.5*4*u*(1-u) }; m.rope((0...12).map { let u = Float($0)/12; return d*u + V3(0,y(u),0) }, [0.05], lin(0x6B3B5E), seg: 4); let n = row % 2 == 0 ? 5 : 4
                 for k in 0..<n { let u = (Float(k) + (n == 5 ? 0.5 : 1))/Float(n == 5 ? 5 : 5), o = d*u + V3(0, y(u) - 1.15, 0), c = [0xF45A50,0xF27AA6,0xF58A58,0xA878F4][(k + row) % 4]; m.sway = 0.18; m.glow = 5000 + s; m.spin([(0.34,-0.85),(0.72,-0.5),(0.86,0),(0.72,0.5),(0.34,0.85)], lin(c)*0.75, top: mix(lin(c), lin(0xFFC8A0), 0.45), seg: 14, at: o, smoothRings: true); m.glow = 0; for e: Float in [-0.95,0.78] { m.tube(0.36, 0.17, lin(0x5E3654), at: o + V3(0,e,0), seg: 10) }; m.tube(0.05, 0.6, lin(0xFF9AB0), at: o - V3(0,1.5,0), seg: 5); m.sway = 0 } }
             row += 1; s += 11 }
-        for (k, u) in [Float(0.12),0.42,0.75].enumerated() { let side: Float = k % 2 == 0 ? 1 : -1; guard let c = clearing(mix(f0, f1, u), side, out: 12.5, radius: 5) else { continue }; var g = rng2; _ = rng2.next(); prop(c.p, yaw: c.yaw, scale: 1.5) { $0.stall(2, [0xE2506A,0x7C6CE0,0xE87CA8][k], 0xFFB07A, &g) }; settle([.cat,.mouse,.bunny][k], 0xFFF0E6, 0xFFFFFF, scarf: 0xFF8FB0, c, V3(0.3,1,-0.35)); settle(.frog, 0xAEE0AA, 0xF3FBDD, scarf: 0xFFB8A0, c, V3(4.6,0,1.4)); settle(.mouse, 0xE2D4F4, 0xFFFFFF, c, V3(-4.5,0,1.8), scale: 1.05) }
+        for (k, u) in [Float(0.12),0.42,0.75].enumerated() { let side: Float = k % 2 == 0 ? 1 : -1; guard let c = clearing(mix(f0, f1, u), side, out: 12.5, radius: 5) else { continue }; var g = rng2; _ = rng2.next(); prop(c.p, yaw: c.yaw, scale: 1.5) { $0.stall(2, [0xE2506A,0x7C6CE0,0xE87CA8][k], 0xFFB07A, &g) }; settle([.cat,.mouse,.bunny][k], 0xFFF0E6, 0xFFFFFF, scarf: 0xFF8FB0, bow: k == 0 ? 0xFF7DBA : nil, c, V3(0.3,1,-0.35)); settle(.frog, 0xAEE0AA, 0xF3FBDD, scarf: 0xFFB8A0, c, V3(4.6,0,1.4)); settle(.mouse, 0xE2D4F4, 0xFFFFFF, c, V3(-4.5,0,1.8), scale: 1.05) }
     }
     /// Aurora Peak: the road runs through a cave of glowing ice.
     private func iceCave(_ f0: Float, _ f1: Float) {

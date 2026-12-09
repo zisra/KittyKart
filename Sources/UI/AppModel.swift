@@ -49,7 +49,10 @@ struct Upgrade { let name: String, detail: String, symbol: String
     var screen = Screen.home
     var save: Save
     var paused = false
-    var settings = false
+    var settings = false { didSet { if !settings { askingReset = false } } }
+    /// The "Reset the game?" question. It starts on Cancel.
+    var askingReset = false
+    var resetIndex = 0
     var curtain = true
     /// The first curtain shows the logo. This stays true until the next one closes, so nothing swaps while the first is still opening.
     var launching = true
@@ -100,7 +103,10 @@ struct Upgrade { let name: String, detail: String, symbol: String
     @ObservationIgnored private var noticeCount = 0
     /// Real progress, kept safe in memory while Sandbox is on.
     @ObservationIgnored private var real: Save?
+    /// The volumes last applied, to tell a moved slider from one that was put back.
+    @ObservationIgnored private var heard = (0.0, 0.0)
     @ObservationIgnored private var restartCount = 0
+    @ObservationIgnored private var lastRepeat = 0.0
     /// Driving keys that are physically down, so a race can pick them up after a pause.
     @ObservationIgnored var stillHeld: () -> Set<Key> = { [] }
     let hud = HUDModel()
@@ -122,7 +128,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
         game = Game(world: w, racer: Racer.all[s.racer], paint: Paint.all[s.paint], trail: Trail.all[s.trail], sound: sound)
         picks = [s.racer, s.kart ?? 0, s.paint, s.trail, 0]
         game.onHUD = { [weak self] in self?.hud.apply($0) }; game.onEvent = { [weak self] in self?.handle($0) }
-        equip(); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted, fade: false); sound?.music(w.theme, racing: false)
+        heard = (s.music, s.effects); equip(); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted, fade: false); sound?.music(w.theme, racing: false)
         if muted { after(1.8) { [weak self] in self?.showSoundNotice() } } // so a silent launch explains itself
     }
     private func store() { if persist && !sandbox { save.write() } }
@@ -145,13 +151,13 @@ struct Upgrade { let name: String, detail: String, symbol: String
 
     func go(_ s: Screen) {
         sound?.play(.click); pointing = false; let leaving = screen
-        withAnimation(Motion.of(.spring(duration: 0.6, bounce: 0.18))) { screen = s; settings = false }
+        withAnimation(Motion.of(.spring(duration: 0.32, bounce: 0.12))) { screen = s; settings = false }
         if leaving == .garage { unlock = nil; wearSaved() }
         if s == .worlds { eventIndex = save.nextEvent(in: worldIndex) }
-        let shot: MenuShot = s == .garage ? .garage : s == .worlds ? .flyby : .hero; game.run { $0.shot = shot }
+        let shot: MenuShot = s == .garage ? garageShot : s == .worlds ? .flyby : .hero; game.run { $0.shot = shot }
     }
-    func selectWorld(_ i: Int) { guard i != worldIndex, Theme.all.indices.contains(i) else { return }; sound?.play(.move); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.25))) { worldIndex = i; eventIndex = save.nextEvent(in: i) }; browse() }
-    func selectEvent(_ i: Int) { guard i != eventIndex, (0..<3).contains(i) else { return }; sound?.play(.move); withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.25))) { eventIndex = i } }
+    func selectWorld(_ i: Int) { guard i != worldIndex, Theme.all.indices.contains(i) else { return }; sound?.play(.move); withAnimation(Motion.of(.spring(duration: 0.26, bounce: 0.15))) { worldIndex = i; eventIndex = save.nextEvent(in: i) }; browse() }
+    func selectEvent(_ i: Int) { guard i != eventIndex, (0..<3).contains(i) else { return }; sound?.play(.move); withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0))) { eventIndex = i } }
     private func refuse() { sound?.play(.deny); withAnimation(Motion.of(.default)) { refused += 1 } }
 
     func startEvent() {
@@ -176,7 +182,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
 
     private func show(_ u: Unlock) { sound?.play(.unlock); withAnimation(Motion.of(.easeOut(duration: 0.35))) { unlock = u }
         if u.kind != .world { game.run { $0.celebrate() }; after(3.4) { [weak self] in if self?.unlock == u { self?.dismissUnlock() } } } }
-    func dismissUnlock() { guard let u = unlock else { return }; withAnimation(Motion.of(.easeOut(duration: 0.35))) { unlock = nil }; if u.kind != .world, screen == .garage { game.run { $0.shot = .garage } } }
+    func dismissUnlock() { guard let u = unlock else { return }; withAnimation(Motion.of(.easeOut(duration: 0.35))) { unlock = nil }; if u.kind != .world, screen == .garage { let shot = garageShot; game.run { $0.shot = shot } } }
     func visit(_ w: Int) { unlock = nil; worldIndex = w; eventIndex = 0; leaveRace() }
     /// Shows a newly opened world before moving on from the results. Returns true if it did.
     private func showNewWorld() -> Bool { guard let w = newWorld, screen == .results, unlock == nil else { return false }; newWorld = nil; show(Unlock(kind: .world, id: w)); return true }
@@ -208,9 +214,9 @@ struct Upgrade { let name: String, detail: String, symbol: String
             self.onPauseButton = false; withAnimation(Motion.of(.easeOut(duration: 0.4))) { self.pauseButton = false }
         }
     }
-    func setPaused(_ p: Bool) { guard screen == .race, outcome == nil, !curtain else { return }; pointing = false; sound?.play(.click); sound?.duck(p); pauseIndex = 0; withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.2))) { paused = p; settings = false; controls = false }; cancelRestart(); game.releaseAll(); if !p { for k in stillHeld() { game.press(k) } }; game.run { $0.setPaused(p) } }
-    func setSettings(_ on: Bool) { sound?.play(.click); pointing = false; if on { settingsIndex = 0 }; withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.2))) { settings = on; controls = false } }
-    func setControls(_ on: Bool) { sound?.play(.click); pointing = false; withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.2))) { controls = on } }
+    func setPaused(_ p: Bool) { guard screen == .race, outcome == nil, !curtain else { return }; pointing = false; sound?.play(.click); sound?.duck(p); pauseIndex = 0; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { paused = p; settings = false; controls = false }; cancelRestart(); game.releaseAll(); if !p { for k in stillHeld() { game.press(k) } }; game.run { $0.setPaused(p) } }
+    func setSettings(_ on: Bool) { sound?.play(.click); pointing = false; if on { settingsIndex = 0 }; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { settings = on; controls = false } }
+    func setControls(_ on: Bool) { sound?.play(.click); pointing = false; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { controls = on; askingReset = false } }
     /// From the menu bar, at any time: a race pauses first.
     func openSettings() { guard !curtain, screen != .results else { return }; if screen == .race, !paused { setPaused(true) }; if controls { setControls(false) }; if !settings { setSettings(true) } }
     func openControls() { openSettings(); if settings, !controls { settingsIndex = SettingsRow.controls.rawValue; setControls(true) } }
@@ -222,13 +228,25 @@ struct Upgrade { let name: String, detail: String, symbol: String
         guard on != sandbox, !inRace else { return }; sound?.play(on ? .gift : .click)
         withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.3))) {
             if on { real = save; sandbox = true; save.openEverything() }
-            else if var s = real { // sound and display choices carry over; progress comes back exactly as it was
-                let changed = (s.music, s.effects, s.smooth, s.muted ?? false) != (save.music, save.effects, save.smooth, save.muted ?? false)
-                s.music = save.music; s.effects = save.effects; s.smooth = save.smooth; s.muted = save.muted; save = s; real = nil; sandbox = false; fullTank = false; showRate = false; game.run { $0.fullTank = false }; if changed { store() }
+            else if let s = real { // everything goes back exactly as it was, sound and display settings included
+                save = s; real = nil; sandbox = false; fullTank = false; showRate = false; newWorld = nil; teachNext = false; game.run { $0.fullTank = false }
+                heard = (s.music, s.effects); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted); view?.preferredFramesPerSecond = s.smooth ? 120 : 60
             }
         }
         wearSaved(); if !save.worldOpen(worldIndex) { worldIndex = save.world; browse() }; eventIndex = save.nextEvent(in: worldIndex)
     }
+    // MARK: Starting over
+
+    var canReset: Bool { !inRace && !sandbox }
+    func askReset() { guard settings, canReset else { refuse(); return }; sound?.play(.click); pointing = false; resetIndex = 0; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { askingReset = true } }
+    func cancelReset() { sound?.play(.click); pointing = false; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { askingReset = false } }
+    /// Erases all progress. Sound and display settings stay, because they belong to the Mac rather than the game being played.
+    func resetGame() {
+        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.smooth = save.smooth; s.muted = save.muted; s.fillMissions()
+        save = s; store(); newWorld = nil; teachNext = false; tab = .racers; picks[4] = 0; homeIndex = 0; worldIndex = 0; eventIndex = 0; wearSaved(); go(.home); browse()
+    }
+    func point(reset i: Int) { guard pointing, askingReset, resetIndex != i else { return }; resetIndex = i; sound?.play(.move) }
+
     /// Runs a testing tool and goes back to the race.
     func sandboxRun(_ f: @escaping (Game) -> Void) { guard sandbox, screen == .race, outcome == nil else { return }; if paused { setPaused(false) }; game.run { if $0.phase == .racing { f($0) } } }
     var muted: Bool { save.muted ?? false }
@@ -238,7 +256,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
         after(1.6) { [weak self] in guard let self, self.noticeCount == n else { return }; withAnimation(Motion.of(.easeOut(duration: 0.3))) { self.soundNotice = false } }
     }
     /// Moving a slider while muted turns the sound back on, as the volume keys do on a Mac.
-    func volumesChanged() { if muted { setMuted(false) }; sound?.volumes(music: save.music, effects: save.effects); store() }
+    func volumesChanged() { guard heard != (save.music, save.effects) else { return }; heard = (save.music, save.effects); if muted { setMuted(false) }; sound?.volumes(music: save.music, effects: save.effects); store() }
     func frameRateChanged() { view?.preferredFramesPerSecond = save.smooth ? 120 : 60; store() }
 
     // MARK: Garage
@@ -246,9 +264,11 @@ struct Upgrade { let name: String, detail: String, symbol: String
     func equip() { let r = Racer.all[picks[0]], c = Chassis.all[picks[1]], p = Paint.all[picks[2]], t = Trail.all[picks[3]], u = save.upgrades; game.run { $0.setPlayer(r, p, t, u, chassis: c) } }
     /// Back to what the player owns and uses, after trying things on.
     private func wearSaved() { picks = [save.racer, save.kart ?? 0, save.paint, save.trail, picks[4]]; equip() }
-    func pick(_ i: Int) { let n = [Racer.all.count, Chassis.all.count, Paint.all.count, Trail.all.count, 3][tab.rawValue]; let j = (i + n) % n; guard j != picks[tab.rawValue] else { return }; sound?.play(.move); withAnimation(Motion.of(.spring(duration: 0.35, bounce: 0.3))) { picks[tab.rawValue] = j }
+    func pick(_ i: Int) { let n = [Racer.all.count, Chassis.all.count, Paint.all.count, Trail.all.count, 3][tab.rawValue]; let j = (i + n) % n; guard j != picks[tab.rawValue] else { return }; sound?.play(.move); withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0.15))) { picks[tab.rawValue] = j }
         if tab != .upgrades { if owned { confirmPick(silent: true) }; equip() } }
-    func setTab(_ t: GarageTab) { guard t != tab else { return }; sound?.play(.move); withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.2))) { tab = t } }
+    func setTab(_ t: GarageTab) { guard t != tab else { return }; sound?.play(.move); withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.15))) { tab = t }; let shot = garageShot; game.run { $0.shot = shot } }
+    /// Trails are shown from behind, streaming. Everything else goes on the turntable.
+    private var garageShot: MenuShot { tab == .trails ? .trail : .garage }
     var owned: Bool { let i = picks[tab.rawValue]; switch tab { case .racers: return save.racers.contains(i); case .karts: return save.kartsOwned.contains(i); case .paint: return save.paints.contains(i); case .trails: return save.trails.contains(i); case .upgrades: return save.upgrades[i] >= 5 } }
     var price: Int { let i = picks[tab.rawValue]; switch tab { case .racers: return Racer.all[i].price; case .karts: return Chassis.all[i].price; case .paint: return Paint.all[i].price; case .trails: return Trail.all[i].price; case .upgrades: return save.upgrades[i] >= 5 ? 0 : Save.upgradeCosts[save.upgrades[i]] } }
     func confirmPick(silent: Bool = false) {
@@ -295,6 +315,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
         guard down, !curtain else { return true }
         let yes = k == .confirm || k == .boost
         if let u = unlock { if u.kind == .world && yes { visit(u.id) } else if u.kind != .world || k == .back { dismissUnlock() }; return true }
+        if askingReset { switch k { case .left, .right, .up, .down: resetIndex = 1 - resetIndex; sound?.play(.move); case .back: cancelReset(); default: if yes { resetIndex == 1 ? resetGame() : cancelReset() } }; return true }
         if settings { settingsKey(k, yes); return true }
         if paused { switch k { case .up: pauseIndex = (pauseIndex + 3) % 4; sound?.play(.move); case .down: pauseIndex = (pauseIndex + 1) % 4; sound?.play(.move); case .back: setPaused(false); case .restart: restart(); default: if yes { pauseAction(pauseIndex) } }; return true }
         switch screen {
@@ -305,6 +326,12 @@ struct Upgrade { let name: String, detail: String, symbol: String
         case .race: break
         }
         return true
+    }
+    /// Holding an arrow in a menu keeps moving, about eight steps a second at most. Switches and questions take one press at a time.
+    func keyRepeat(_ k: Key) {
+        guard [.up, .down, .left, .right].contains(k), !controls, !askingReset, unlock == nil, screen != .race || paused, CACurrentMediaTime() - lastRepeat > 0.12 else { return }
+        if settings, k == .left || k == .right, ![SettingsRow.music, .effects].contains(SettingsRow(rawValue: settingsIndex)!) { return }
+        lastRepeat = CACurrentMediaTime(); _ = key(k, down: true)
     }
     private func settingsKey(_ k: Key, _ yes: Bool) {
         let n = SettingsRow.allCases.count, r = SettingsRow(rawValue: settingsIndex)!
@@ -317,10 +344,11 @@ struct Upgrade { let name: String, detail: String, symbol: String
             let flip = yes || k == .left || k == .right; guard flip else { return }
             switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .smooth: save.smooth.toggle(); sound?.play(.click)
             case .controls: if yes || k == .right { setControls(true) }
-            case .sandbox: if inRace { refuse() } else { setSandbox(!sandbox) } }
+            case .sandbox: if inRace { refuse() } else { setSandbox(!sandbox) }
+            case .reset: if yes || k == .right { askReset() } }
         }
     }
-    func point(settings i: Int) { guard pointing, settings, !controls, settingsIndex != i else { return }; settingsIndex = i }
+    func point(settings i: Int) { guard pointing, settings, !controls, !askingReset, settingsIndex != i else { return }; settingsIndex = i }
     func homeAction(_ i: Int) { homeIndex = i; i == 0 ? go(.worlds) : i == 1 ? go(.garage) : setSettings(true) }
     /// Pointing at a menu row moves the same highlight the arrow keys do.
     func point(home i: Int) { guard pointing, screen == .home, !settings, !curtain, homeIndex != i else { return }; homeIndex = i; sound?.play(.move) }

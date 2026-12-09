@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         v.antialiasingMode = .multisampling4X; v.preferredFramesPerSecond = model.save.smooth ? 120 : 60; v.rendersContinuously = true; v.isPlaying = true; v.backgroundColor = .black; model.view = v; box.addSubview(v)
         let h = NSHostingView(rootView: RootView().environment(model)); h.frame = frame; h.autoresizingMask = [.width, .height]; h.sizingOptions = []; box.addSubview(h)
         window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "Kitten Kart"; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true; window.contentView = box; window.contentMinSize = NSSize(width: 1100, height: 760); window.collectionBehavior = .fullScreenPrimary
+        window.title = "Kitty Cart"; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true; window.contentView = box; window.contentMinSize = NSSize(width: 1100, height: 760); window.collectionBehavior = .fullScreenPrimary
         window.appearance = NSAppearance(named: .darkAqua); window.delegate = self; window.isReleasedWhenClosed = false; window.center(); if tour == nil, let f = WindowMemory.fit(WindowMemory.saved, NSScreen.screens.map(\.visibleFrame), least: window.contentMinSize) { window.setFrame(f, display: false) }; if CommandLine.arguments.contains("--sizes") { window.orderBack(nil) } else { window.makeKeyAndOrderFront(nil); NSApp.activate() }
         window.acceptsMouseMovedEvents = true; NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] e in if let self, e.window === self.window { self.model.pointerMoved(e.locationInWindow) }; return e }
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] e in self?.key(e) == true ? nil : e }
@@ -45,7 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if e.type == .keyDown, e.keyCode == 3, e.modifierFlags.intersection([.function, .shift, .option]) == .function { if !e.isARepeat { window.toggleFullScreen(nil) }; return true }
         if model.sandbox, e.type == .keyDown, !e.isARepeat, let i = [18, 19, 20, 21].firstIndex(of: e.keyCode) { model.sandboxRun { $0.open(Gift.allCases[i], $0.player) }; return true }
         guard let k = AppDelegate.keys[e.keyCode] else { return e.type == .keyDown }
-        return e.type == .keyDown && e.isARepeat ? true : model.key(k, down: e.type == .keyDown)
+        if e.type == .keyDown, e.isARepeat { model.keyRepeat(k); return true }
+        return model.key(k, down: e.type == .keyDown)
     }
     func windowWillEnterFullScreen(_ n: Notification) { withAnimation(.easeInOut(duration: 0.4)) { model.fullScreen = true } }
     func windowWillExitFullScreen(_ n: Notification) { withAnimation(.easeInOut(duration: 0.4)) { model.fullScreen = false } }

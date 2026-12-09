@@ -57,7 +57,7 @@ Decision, 8 December 2026: not now, and no trial version was made. SceneKit alre
 
 ## Sandbox mode in Settings
 
-**Done.** It is in Settings.
+**Done.** It is in Settings. The user later asked that no change made in it is kept, so sound and display settings also go back when it is turned off. Settings also has "Reset game", which asks first and is unavailable in Sandbox and during races.
 
 Noted 8 December 2026. Small, and useful for testing everything below, so do it early.
 
@@ -136,7 +136,7 @@ Suggested details:
 
 ## New karts for the garage: cute and cool
 
-**Done.** The new starter and all six karts below. Lap times are within 3% of each other, checked by `--selftest`.
+**Done.** The new starter and all six karts below. Lap times are within 3% of each other, checked by `--selftest`. The Trails tab shows the kart from behind with the chosen trail streaming, bought or not.
 
 Noted 8 December 2026. Today every racer drives the same kart in different paint. The goal is a garage of more complex, cooler karts in two styles, "cute" and "cool", with a level of detail that stays balanced with the rest of the game.
 

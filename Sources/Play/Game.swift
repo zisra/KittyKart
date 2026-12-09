@@ -4,7 +4,7 @@ enum Key: Hashable { case up, down, left, right, drift, boost, confirm, back, re
 /// How well the autopilot drives in tests: a beginner lifts off, a casual driver never boosts, an average one boosts but never drifts.
 enum Pilot: CaseIterable { case beginner, casual, average, skilled }
 enum Phase { case menu, countdown, racing, finished }
-enum MenuShot: Equatable { case hero, garage, flyby, reveal }
+enum MenuShot: Equatable { case hero, garage, trail, flyby, reveal }
 enum Gift: Int, CaseIterable { case turbo, shield, magnet, yarn }
 
 struct Controls { var gas: Float = 0, steer: Float = 0, drift = false, boost = false, stick = false }   // steer: + is left
@@ -145,7 +145,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     }
     static func giftNode(_ c: Int, _ ribbon: Int) -> SCNNode {
         let n = SCNNode(), b = material(c, .paint(0.2)), r = material(ribbon, .glow(0.5)); put(n, block(1.7,1.7,1.7,0.24), b, .zero); put(n, block(1.78,1.78,0.34,0.1), r, .zero); put(n, block(0.34,1.78,1.78,0.1), r, .zero)
-        for x: Float in [-1, 1] { put(n, hoop(0.28,0.1), r, V3(x*0.3,1.05,0), rot: V3(.pi/2,0,x*0.4)) }; return n
+        put(n, orb(0.22), r, V3(0,1.02,0)); for x: Float in [-1, 1] { put(n, hoop(0.3,0.11), r, V3(x*0.32,1.08,0), rot: V3(.pi/2,0,x*0.42)) }; return n
     }
     private func buildPickups() {
         let t = world.track, rush = spec.kind == .rush, groups = rush ? 15 : 9; var g = SeededRNG(UInt64(spec.world*31 + 5))
@@ -411,9 +411,10 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let beside = phase == .menu ? nil : karts.filter { $0 !== k && simd_distance($0.pos, k.pos) < 10 }.min { simd_distance_squared($0.pos, k.pos) < simd_distance_squared($1.pos, k.pos) }, look: Float = beside.map { (o: Kart) -> Float in let d = o.pos - k.pos; return clamp(wrapAngle(atan2(d.x, d.z) - k.heading), -1.05, 1.05) } ?? 0
         k.gaze += ((k.driftDir == 0 ? look : 0) - k.gaze)*ease(3.5, dt)
         if phase == .finished, k.finish != nil || k === player { let glad = pleased(k); k.cheer = clamp(k.cheer + (glad ? 1.4 : -2)*dt, 0, 1); k.sulk = clamp(k.sulk + (glad ? -2 : 1.2)*dt, 0, 1) } else if phase != .menu { k.cheer = max(0, k.cheer - dt*1.1) }
-        m.animate(speed: k.speed, steer: k.steer, time: clock + Float(k.racer.id)*1.7, dt: dt, boosting: k.boost > 0, cheer: k.cheer, sulk: k.sulk, gaze: k.gaze, shock: k.stun > 0 || (!k.grounded && k.air > 0.3))
+        let demo = phase == .menu && shot == .trail && k === player; m.stream(demo) // the garage shows a trail as if the kart were boosting
+        m.animate(speed: demo ? 34 : k.speed, steer: k.steer, time: clock + Float(k.racer.id)*1.7, dt: dt, boosting: k.boost > 0 || demo, cheer: k.cheer, sulk: k.sulk, gaze: k.gaze, shock: k.stun > 0 || (!k.grounded && k.air > 0.3))
         m.bubble.isHidden = k.shield <= 0 || (k.shield < 1.5 && sin(k.shield*25) > 0); m.halo.opacity += ((k.magnet > 0 && phase == .racing ? CGFloat(k.fade) : 0) - m.halo.opacity)*CGFloat(ease(6, dt)); m.halo.isHidden = m.halo.opacity < 0.01
-        m.trail.birthRate = k.boost > 0 ? 75 : 0; m.sparks.birthRate = k.driftDir != 0 && k.grounded ? 190 : 0
+        m.trail.birthRate = k.boost > 0 || demo ? 75 : 0; m.sparks.birthRate = k.driftDir != 0 && k.grounded ? 190 : 0
         m.sparks.particleColor = rgb([0xFFFFFF, 0xFFE9C0, 0x3FE0FF, 0xFF5FB8][k.driftLevel]); m.dust.birthRate = k.grounded && abs(k.lateral) > t.half + 0.9 && abs(k.speed) > 6 ? 45 : 0; m.dust.particleColor = rgb(world.theme.low)
         // What the ground does: petals and snow swirl up, puddles splash, tires leave marks
         let fast = k.grounded && abs(k.lateral) < t.half + 0.5 && k.speed > 13 && phase != .menu, slip = k.driftDir != 0, id = world.theme.id
@@ -434,6 +435,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             let a = k.heading + 0.62 + (calm ? 0 : sin(clock*0.22)*0.16), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.6 + V3(0,2.5 + (calm ? 0 : sin(clock*0.3)*0.25),0); look = k.pos + V3(0,1.95,0) - side*2.7; fov = 44
         case .reveal: // closer, face on, with room on the left for the name
             let a = k.heading + 0.5 + (calm ? 0 : sin(clock*0.5)*0.1), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.2 + V3(0,2.1,0); look = k.pos + V3(0,1.7,0) - side*1.5; fov = 42
+        case .trail: // from behind and to one side, so the trail streams past on the left
+            let a = k.heading - 2.2 + (calm ? 0 : sin(clock*0.25)*0.12), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*12.5 + V3(0,4.2,0); look = k.pos - k.forward*1.6 + V3(0,1.3,0) + side*2.6; fov = 48
         case .garage: // turntable on the left, panel on the right
             let a = k.heading + 0.5 + clock*(calm ? 0.06 : 0.3), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.4 + V3(0,3,0); look = k.pos + V3(0,1.55,0) + side*2.5; fov = 46
         }

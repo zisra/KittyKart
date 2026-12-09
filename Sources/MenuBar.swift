@@ -8,12 +8,12 @@ final class MenuBar: NSObject, NSMenuItemValidation {
         owner = d; super.init()
         func menu(_ title: String, _ f: (NSMenu) -> Void) -> NSMenu { let m = NSMenu(title: title), i = NSMenuItem(title: title, action: nil, keyEquivalent: ""); f(m); i.submenu = m; bar.addItem(i); return m }
         @discardableResult func add(_ m: NSMenu, _ t: String, _ a: Selector, _ k: String = "", _ mods: NSEvent.ModifierFlags = .command, mine: Bool = false) -> NSMenuItem { let i = m.addItem(withTitle: t, action: a, keyEquivalent: k); i.keyEquivalentModifierMask = mods; if mine { i.target = self }; items.append(i); return i }
-        _ = menu("Kitten Kart") { m in
-            add(m, "About Kitten Kart", #selector(NSApplication.orderFrontStandardAboutPanel(_:))); m.addItem(.separator()); add(m, "Settings…", #selector(settings), ",", mine: true); m.addItem(.separator())
-            add(m, "Hide Kitten Kart", #selector(NSApplication.hide(_:)), "h"); add(m, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]); add(m, "Show All", #selector(NSApplication.unhideAllApplications(_:))); m.addItem(.separator()); add(m, "Quit Kitten Kart", #selector(NSApplication.terminate(_:)), "q") }
+        _ = menu("Kitty Cart") { m in
+            add(m, "About Kitty Cart", #selector(NSApplication.orderFrontStandardAboutPanel(_:))); m.addItem(.separator()); add(m, "Settings…", #selector(settings), ",", mine: true); m.addItem(.separator())
+            add(m, "Hide Kitty Cart", #selector(NSApplication.hide(_:)), "h"); add(m, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]); add(m, "Show All", #selector(NSApplication.unhideAllApplications(_:))); m.addItem(.separator()); add(m, "Quit Kitty Cart", #selector(NSApplication.terminate(_:)), "q") }
         _ = menu("Game") { m in add(m, "Pause", #selector(pause), "\u{1B}", [], mine: true); add(m, "Restart", #selector(restart), "r", mine: true); m.addItem(.separator()); add(m, "Mute", #selector(mute), "m", [], mine: true) }
         let w = menu("Window") { m in add(m, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"); add(m, "Zoom", #selector(NSWindow.performZoom(_:))); add(m, "Close", #selector(NSWindow.performClose(_:)), "w"); m.addItem(.separator()); add(m, "Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]) }
-        let h = menu("Help") { m in add(m, "Kitten Kart Controls", #selector(controls), "?", mine: true); add(m, "Driving Lesson", #selector(lesson), mine: true) }
+        let h = menu("Help") { m in add(m, "Kitty Cart Controls", #selector(controls), "?", mine: true); add(m, "Driving Lesson", #selector(lesson), mine: true) }
         NSApp.windowsMenu = w; NSApp.helpMenu = h
     }
     private var model: AppModel { owner.model }

@@ -176,12 +176,12 @@ final class Sound {
             let mid = (a + b)/2 + bend*0.6; var w = SIMD8<Float>.zero; for h in 1...6 { let f = mid*Float(h), x = (f - mouth.0)/(mouth.0*0.4), y = (f - mouth.1)/(mouth.1*0.28); w[h-1] = exp(-x*x) + 0.5*exp(-y*y) + 0.16/Float(h) }; w /= max(0.5, w.sum())
             voices.append(Voice(from: a, to: b, dur: d, vol: 0.13*volume, t: -t, wave: .speech, pan: pan, bend: bend, rough: rough, tone: w)) }
         switch r.species {
-        case .kitten: let m: (Float, Float) = (1000, 2300); happy ? say(560, 700, 0.3, bend: 210, mouth: m) : say(470, 310, 0.38, bend: 60, mouth: m)
-        case .bear: let m: (Float, Float) = (420, 900); if happy { say(190, 225, 0.15, mouth: m); say(225, 270, 0.22, at: 0.18, mouth: m) } else { say(175, 118, 0.42, rough: 24, mouth: m) }
-        case .bunny: let m: (Float, Float) = (1300, 2900); if happy { for k in 0..<3 { say(860 + Float(k)*110, 1080 + Float(k)*120, 0.085, at: Float(k)*0.1, mouth: m) } } else { for k in 0..<2 { say(760, 560, 0.15, at: Float(k)*0.18, mouth: m) } }
-        case .frog: let m: (Float, Float) = (620, 1300); if happy { say(205, 250, 0.13, rough: 42, mouth: m); say(250, 330, 0.17, at: 0.17, rough: 48, mouth: m) } else { say(165, 115, 0.36, rough: 30, mouth: m) }
-        case .fox: let m: (Float, Float) = (1150, 2500); if happy { say(640, 920, 0.1, mouth: m); say(700, 1060, 0.13, at: 0.14, mouth: m) } else { say(620, 370, 0.32, bend: 50, mouth: m) }
-        case .penguin: let m: (Float, Float) = (760, 1700); happy ? say(330, 415, 0.26, bend: 60, rough: 34, mouth: m) : say(310, 205, 0.38, rough: 26, mouth: m)
+        case .kitty: let m: (Float, Float) = (1050, 2400); happy ? say(580, 740, 0.28, bend: 210, mouth: m) : say(490, 320, 0.36, bend: 60, mouth: m)
+        case .purin: let m: (Float, Float) = (520, 1150); if happy { say(240, 290, 0.14, mouth: m); say(290, 355, 0.2, at: 0.17, mouth: m) } else { say(220, 145, 0.38, rough: 18, mouth: m) }
+        case .melody: let m: (Float, Float) = (1350, 2950); if happy { for k in 0..<3 { say(880 + Float(k)*110, 1100 + Float(k)*120, 0.085, at: Float(k)*0.1, mouth: m) } } else { for k in 0..<2 { say(760, 560, 0.15, at: Float(k)*0.18, mouth: m) } }
+        case .keroppi: let m: (Float, Float) = (640, 1320); if happy { say(215, 265, 0.13, rough: 42, mouth: m); say(265, 345, 0.17, at: 0.17, rough: 48, mouth: m) } else { say(170, 120, 0.36, rough: 30, mouth: m) }
+        case .kuromi: let m: (Float, Float) = (1220, 2650); if happy { say(660, 960, 0.1, mouth: m); say(720, 1100, 0.13, at: 0.14, mouth: m) } else { say(640, 380, 0.32, bend: 50, mouth: m) }
+        case .sam: let m: (Float, Float) = (760, 1700); happy ? say(330, 415, 0.26, bend: 60, rough: 34, mouth: m) : say(310, 205, 0.38, rough: 26, mouth: m)
         }
     }
     func play(_ e: Effect) {

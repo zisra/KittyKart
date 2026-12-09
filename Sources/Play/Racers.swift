@@ -1,24 +1,24 @@
 import SceneKit
 
-enum Species { case kitten, bear, bunny, frog, fox, penguin }
+enum Species { case kitty, purin, melody, keroppi, kuromi, sam }
 
 struct Racer: Identifiable {
     let id: Int, name: String, blurb: String, species: Species
     let fur: Int, light: Int, mark: Int, trim: Int, paint: Int
     let speed: Float, accel: Float, handling: Float, price: Int
     static let all = [
-        Racer(id: 0, name: "Clementine", blurb: "A balanced all-rounder.", species: .kitten, fur: 0xFFC79A, light: 0xFFF6EA, mark: 0xF5A876, trim: 0x9FDCD0, paint: 0, speed: 1, accel: 1, handling: 1, price: 0),
-        Racer(id: 1, name: "Biscuit", blurb: "High top speed, slow pick-up.", species: .bear, fur: 0xD9B596, light: 0xFFF3E2, mark: 0xA88470, trim: 0xF5A3B0, paint: 1, speed: 1.03, accel: 0.84, handling: 0.94, price: 0),
-        Racer(id: 2, name: "Juniper", blurb: "The quickest pick-up, with a lower top speed.", species: .bunny, fur: 0xD6C8F7, light: 0xFBF7FF, mark: 0xFFD3E2, trim: 0xFFD98F, paint: 2, speed: 0.985, accel: 1.35, handling: 1.02, price: 300),
-        Racer(id: 3, name: "Pip", blurb: "The best handling.", species: .frog, fur: 0xAEE0AA, light: 0xF3FBDD, mark: 0x7DB884, trim: 0xFFB9A3, paint: 3, speed: 0.99, accel: 1.05, handling: 1.15, price: 500),
-        Racer(id: 4, name: "Maple", blurb: "Above average at everything.", species: .fox, fur: 0xF7A88E, light: 0xFFF7EF, mark: 0xA8727C, trim: 0xAFC0FA, paint: 5, speed: 1.02, accel: 1.1, handling: 1.04, price: 900),
-        Racer(id: 5, name: "Captain Plum", blurb: "The highest top speed.", species: .penguin, fur: 0xA193D2, light: 0xFFFFFF, mark: 0xFFC885, trim: 0xFFE6A3, paint: 6, speed: 1.045, accel: 1.0, handling: 1.02, price: 1400),
+        Racer(id: 0, name: "Hello Kitty", blurb: "A balanced all-rounder.", species: .kitty, fur: 0xFFFDF8, light: 0xFFFFFF, mark: 0xFF7DBA, trim: 0xFF7DBA, paint: 0, speed: 1, accel: 1, handling: 1, price: 0),
+        Racer(id: 1, name: "Pompompurin", blurb: "High top speed, slow pick-up.", species: .purin, fur: 0xFFE07D, light: 0xFFF6D6, mark: 0x7A4B3A, trim: 0x7A4B3A, paint: 1, speed: 1.03, accel: 0.84, handling: 0.94, price: 0),
+        Racer(id: 2, name: "My Melody", blurb: "The quickest pick-up, with a lower top speed.", species: .melody, fur: 0xFF9AC6, light: 0xFFFFFF, mark: 0xFFD452, trim: 0xFFC7DF, paint: 3, speed: 0.985, accel: 1.35, handling: 1.02, price: 300),
+        Racer(id: 3, name: "Keroppi", blurb: "The best handling.", species: .keroppi, fur: 0x9BE068, light: 0xFFFDF5, mark: 0xF24B64, trim: 0xF24B64, paint: 4, speed: 0.99, accel: 1.05, handling: 1.15, price: 500),
+        Racer(id: 4, name: "Kuromi", blurb: "Above average at everything.", species: .kuromi, fur: 0x342E46, light: 0xFFFDFB, mark: 0xFF7EB6, trim: 0xC79CFF, paint: 6, speed: 1.02, accel: 1.1, handling: 1.04, price: 900),
+        Racer(id: 5, name: "Tuxedosam", blurb: "The highest top speed.", species: .sam, fur: 0x7CC4F2, light: 0xFFFFFF, mark: 0xFFC44D, trim: 0xFF6B8B, paint: 2, speed: 1.045, accel: 1.0, handling: 1.02, price: 1400),
     ]
 }
 struct Paint: Identifiable {
     let id: Int, name: String, body: Int, accent: Int, metal: CGFloat, price: Int
     static let all = [
-        Paint(id: 0, name: "Rose Pink", body: 0xFF7FAE, accent: 0xFFF4EA, metal: 0, price: 0), Paint(id: 1, name: "Amber", body: 0xFFC23E, accent: 0x7C4A2E, metal: 0, price: 0),
+        Paint(id: 0, name: "Rose Pink", body: 0xFF7DBA, accent: 0xFFF6FA, metal: 0, price: 0), Paint(id: 1, name: "Amber", body: 0xFFC442, accent: 0x7A4B3A, metal: 0, price: 0),
         Paint(id: 2, name: "Sky Blue", body: 0x4FB8F0, accent: 0xFFF4EA, metal: 0, price: 120), Paint(id: 3, name: "Lavender", body: 0xA98BFF, accent: 0xFFE27A, metal: 0, price: 120),
         Paint(id: 4, name: "Mint Chrome", body: 0x7FE8C8, accent: 0x2E5A66, metal: 0.85, price: 350), Paint(id: 5, name: "Vermilion", body: 0xF0563A, accent: 0x3A2A44, metal: 0.3, price: 250),
         Paint(id: 6, name: "Midnight Plum", body: 0x4A3A8C, accent: 0xFF9BD8, metal: 0.6, price: 450), Paint(id: 7, name: "Champagne Gold", body: 0xF2C46A, accent: 0xFFFFFF, metal: 1, price: 900),
@@ -29,7 +29,7 @@ struct Trail: Identifiable {
     static let all = [
         Trail(id: 0, name: "Stardust", symbol: "star.fill", colors: [0xFFD25E,0xFFF3B8], price: 0), Trail(id: 1, name: "Hearts", symbol: "heart.fill", colors: [0xFF6F9C,0xFFC0D8], price: 200),
         Trail(id: 2, name: "Autumn Leaves", symbol: "leaf.fill", colors: [0xFF8A3D,0xFFC94F], price: 300), Trail(id: 3, name: "Snowfall", symbol: "snowflake", colors: [0xBDEBFF,0xFFFFFF], price: 400),
-        Trail(id: 4, name: "Balloons", symbol: "balloon.fill", colors: [0xC9A0FF,0x7CE8FF], price: 700),
+        Trail(id: 4, name: "Balloons", symbol: "balloon.fill", colors: [0xC9A0FF,0x7CE8FF], price: 700), Trail(id: 5, name: "Ribbons", symbol: "bow", colors: [0xFF7DBA,0xFFD0E8], price: 500),
     ]
 }
 
@@ -105,10 +105,15 @@ final class KartModel {
         wake.particleSize = [0.13, 0.1, 0.13, 0.2, 0.1][t.id]; wake.blendMode = t.id == 4 ? .additive : .alpha; wake.particleIntensity = t.id == 2 ? 0.75 : 1
     }
     static let dot = drawImage(64, 64) { c in c.drawRadialGradient(CGGradient(colorsSpace: nil, colors: [NSColor.white.cgColor, NSColor(white: 1, alpha: 0).cgColor] as CFArray, locations: nil)!, startCenter: CGPoint(x: 32, y: 32), startRadius: 0, endCenter: CGPoint(x: 32, y: 32), endRadius: 31, options: []) }
+    static let bowParticle = drawImage(96, 96) { c in
+        c.translateBy(x: 48, y: 48); c.scaleBy(x: 82, y: 82); c.setFillColor(.white); c.addPath(Motif.bowIcon); c.fillPath()
+    }
     func setTrail(_ t: Trail) {
-        let img = NSImage(systemSymbolName: t.symbol, accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 60, weight: .bold).applying(.init(paletteColors: [.white])))!
+        let img: Any = t.symbol == "bow" ? KartModel.bowParticle : NSImage(systemSymbolName: t.symbol, accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 60, weight: .bold).applying(.init(paletteColors: [.white])))!
         trail.particleImage = img; trail.particleColor = rgb(t.colors[0]); trail.particleColorVariation = SCNVector4(0.05, 0.25, 0, 0)
     }
+    /// A parked kart leaves its trail in a heap, so in the garage it's blown back in a stream, the way it looks at speed.
+    func stream(_ on: Bool) { let v: CGFloat = on ? 10 : 3; guard trail.particleVelocity != v else { return }; trail.particleVelocity = v; trail.particleVelocityVariation = on ? 3 : 1.5; trail.spreadingAngle = on ? 16 : 40; trail.emittingDirection = SCNVector3(0, on ? 0.08 : 0.6, -1) }
     func setPaint(_ p: Paint) {
         for m in bodyPaint { m.diffuse.contents = rgb(p.body); m.metalness.contents = NSNumber(value: Double(p.metal)); m.roughness.contents = NSNumber(value: p.metal > 0 ? 0.28 : 0.36) }
         for m in accentPaint { m.diffuse.contents = rgb(p.accent) }; for m in glowPaint { m.diffuse.contents = rgb(p.accent); m.emission.contents = rgb(p.accent) }; under?.multiply.contents = rgb(p.accent)
@@ -142,54 +147,148 @@ final class KartModel {
     func setGhost() { root.opacity = 0.32; root.castsShadow = false; root.enumerateHierarchy { n, _ in n.castsShadow = false } }
 
     private func buildDriver(_ r: Racer) {
-        let f = material(r.fur, .fur), l = material(r.light, .fur), mk = material(r.mark, .fur), tr = material(r.trim, .fur), white = material(0xFFFFFF, .plain), dark = material(0x4A3852, .plain), soft = material(0xFFE3A8, .plain)
-        put(driver, orb(0.72), f, V3(0,1.35,-0.3), scale: V3(1,1.1,0.9)); put(driver, orb(0.5), l, V3(0,1.35,0.09), scale: V3(1,1.1,0.8))
-        for (k, x) in [Float(-1), 1].enumerated() { let a = arms[k]; a.simdPosition = V3(x*0.58,1.68,-0.12); driver.addChildNode(a); put(a, pill(0.19, 1.05), f, V3(-x*0.06,-0.14,0.42), rot: V3(1.25,0,x*0.22)); put(a, orb(0.23), r.species == .penguin ? f : l, V3(-x*0.18,-0.26,0.9)) }
+        let f = material(r.fur, .fur), l = material(r.light, .fur), mk = material(r.mark, .fur), tr = material(r.trim, .fur), white = material(0xFFFFFF, .plain), dark = material(0x3A2D46, .plain), yellow = material(0xFFD43B, .plain), blush = material(0xFFB0C4, .fur)
+        let hooded = r.species == .melody || r.species == .kuromi, frog = r.species == .keroppi, sam = r.species == .sam
+        func bow3D(_ parent: SCNNode, _ mat: SCNMaterial, _ knot: SCNMaterial, at p: V3, scale s: Float = 1, rot: V3 = .zero) {
+            let n = SCNNode(); n.simdPosition = p; n.simdScale = V3(repeating: s); n.simdEulerAngles = rot; parent.addChildNode(n)
+            put(n, orb(0.18), knot, .zero, scale: V3(0.95, 1.05, 0.85))
+            for side: Float in [-1, 1] {
+                put(n, orb(0.32), mat, V3(side*0.32, 0, 0), scale: V3(1.12, 0.88, 0.56), rot: V3(0, 0, side*0.14))
+                put(n, spike(0.11, 0.27, 0.36), mat, V3(side*0.2, 0, 0), scale: V3(1, 1, 0.58), rot: V3(0, 0, side * .pi/2))
+            }
+        }
+        // Torso & clothes
+        if r.species == .kitty {
+            let blue = material(0x4688EA, .fur)
+            put(driver, orb(0.72), blue, V3(0,1.35,-0.3), scale: V3(1,1.1,0.9)); put(driver, orb(0.46), yellow, V3(0,1.52,0.02), scale: V3(0.95,0.95,0.75))
+            put(driver, block(0.76, 0.58, 0.44, 0.16), blue, V3(0,1.24,0.24)); for x: Float in [-1, 1] { put(driver, pill(0.095, 0.62), blue, V3(x*0.28,1.62,0.12), rot: V3(0.28,0,0)); put(driver, orb(0.075), yellow, V3(x*0.24,1.44,0.46), scale: V3(1,1,0.5)) }
+        } else {
+            put(driver, orb(0.72), f, V3(0,1.35,-0.3), scale: V3(1,1.1,0.9)); put(driver, orb(0.5), l, V3(0,1.35,0.09), scale: V3(1,1.1,0.8))
+        }
+        if frog {
+            for k in -1...1 { put(driver, block(0.14, 0.52, 0.14, 0.05), k % 2 == 0 ? mk : white, V3(Float(k)*0.2, 1.48, 0.44), rot: V3(-0.12,0,0)) }
+            bow3D(driver, mk, white, at: V3(0, 1.88, 0.4), scale: 0.55)
+        } else if sam {
+            bow3D(driver, tr, tr, at: V3(0, 1.9, 0.42), scale: 0.62)
+        } else if r.species == .kuromi {
+            for k in 0..<8 { let a = Float(k)/8*2 * .pi; put(driver, orb(0.17), k % 2 == 0 ? tr : mk, V3(sin(a)*0.56, 1.92, cos(a)*0.54 - 0.22), scale: V3(1, 0.75, 1)) }
+        }
+        for (k, x) in [Float(-1), 1].enumerated() {
+            let a = arms[k]; a.simdPosition = V3(x*0.58,1.68,-0.12); driver.addChildNode(a)
+            put(a, pill(0.19, 1.05), r.species == .kitty ? yellow : f, V3(-x*0.06,-0.14,0.42), rot: V3(1.25,0,x*0.22))
+            put(a, orb(0.23), sam || frog ? f : l, V3(-x*0.18,-0.26,0.9))
+        }
         put(driver, hoop(0.5, 0.17), tr, V3(0,2.02,-0.25))
         for x: Float in [-0.16, 0.2] { let n = SCNNode(); n.simdPosition = V3(x,2.0,-0.72); driver.addChildNode(n); scarf.append(n); put(n, block(0.28,0.08,1.1,0.04), tr, V3(0,0,-0.55)) }
-        head.simdPosition = V3(0,2.85,-0.2); driver.addChildNode(head); head.addChildNode(eyes); put(head, orb(1, 56), f, .zero, scale: V3(1.12,0.95,1))
-        let frog = r.species == .frog
+
+        // Head & face geometry
+        head.simdPosition = V3(0,2.85,-0.2); driver.addChildNode(head); head.addChildNode(eyes)
+        let hs = r.species == .kitty ? V3(1.18,0.92,0.98) : frog ? V3(1.18,0.86,0.96) : r.species == .purin ? V3(1.15,0.94,0.98) : V3(1.12,0.95,1.0)
+        if hooded {
+            put(head, orb(1, 56), f, V3(0,0.02,-0.04), scale: V3(1.15,0.98,0.98))
+            put(head, orb(1, 48), l, V3(0,-0.09,0.22), scale: V3(0.91,0.75,0.8))
+        } else {
+            put(head, orb(1, 56), f, .zero, scale: hs)
+        }
+        let faceCenter = hooded ? V3(0,-0.09,0.22) : .zero, faceSize = hooded ? V3(0.91,0.75,0.8) : hs
+        func faceZ(_ x: Float, _ y: Float) -> Float {
+            let qx = x/faceSize.x, qy = (y - faceCenter.y)/faceSize.y
+            return faceCenter.z + faceSize.z * sqrt(max(0.01, 1 - qx*qx - qy*qy))
+        }
+
         for x: Float in [-1, 1] {
-            let e = frog ? V3(x*0.52,0.84,0.6) : V3(x*0.5,-0.02,0.86); if frog { put(head, orb(0.42), f, V3(x*0.5,0.8,0.25)) }
-            if r.species == .penguin { put(head, orb(0.5), l, V3(x*0.36,-0.02,0.6), scale: V3(1,1.15,0.72)) }
-            let g = SCNNode(); g.simdPosition = e + (r.species == .penguin ? V3(-x*0.05,0,0.09) : .zero); eyes.addChildNode(g)
-            put(g, orb(0.125), dark, V3(0,0,0.04), scale: V3(1,1.25,0.5)) // one soft dot
-            var h = Mesh(); h.rope((0...8).map { let a = Float($0)/4 - 1; return V3(a*0.15, 0.08 - a*a*0.15, 0.07 - a*a*0.03) }, [0.036], V3(1,1,1), seg: 7); put(glad, h.geometry([dark]), dark, g.simdPosition) // and a happy, closed one
-            put(head, orb(0.17), material(0xFFB3BE, .fur), V3(x*0.8,-0.3,0.62), scale: V3(1,0.68,0.35))
+            if frog { put(head, orb(0.45), white, V3(x*0.48,0.82,0.24)); put(head, orb(0.49), f, V3(x*0.48,0.78,0.18), scale: V3(1,0.94,0.88)) }
+            if sam { put(head, orb(0.5), l, V3(x*0.33,-0.05,0.61), scale: V3(1,1.12,0.74)) }
+            let ex = frog ? x*0.48 : hooded ? x*0.38 : sam ? x*0.30 : x*0.46, ey = frog ? Float(0.84) : hooded ? -0.04 : -0.02
+            let ez = frog ? Float(0.65) : sam ? 0.95 : faceZ(ex, ey) - 0.01
+            let g = SCNNode(); g.simdPosition = V3(ex, ey, ez); eyes.addChildNode(g)
+            let ew: Float = frog ? 1.25 : 0.95, eh: Float = r.species == .kitty ? 1.32 : frog ? 1.35 : 1.2
+            put(g, orb(0.12), dark, V3(0,0,0.03), scale: V3(ew, eh, 0.45))
+            if r.species == .kuromi { put(g, block(0.12,0.035,0.04,0.01), dark, V3(x*0.09,0.13,0.02), rot: V3(0,0,x*0.45)) }
+            var h = Mesh(); h.rope((0...8).map { let a = Float($0)/4 - 1; return V3(a*0.14, 0.07 - a*a*0.14, 0.06 - a*a*0.025) }, [0.034], V3(1,1,1), seg: 7); put(glad, h.geometry([dark]), dark, g.simdPosition)
+            let bx = frog ? x*0.84 : hooded ? x*0.6 : r.species == .kitty ? x*0.66 : x*0.76, by = frog ? Float(-0.18) : hooded ? -0.26 : r.species == .kitty ? -0.32 : -0.28
+            put(head, orb(0.17), blush, V3(bx, by, faceZ(bx, by) - 0.03), scale: V3(1.05,0.68,0.35))
         }
-        // A small smile that follows the curve of the face
+        // Smile / frown / cheer mouth hugging the face surface
         for n in [smiling, frowning, open, glad] { head.addChildNode(n) }; frowning.isHidden = true; open.isHidden = true; glad.isHidden = true
-        func smile(_ half: Float, _ y: Float, _ dip: Float, out: Float = 0.01) {
-            curve(smiling, half, y, dip, out); curve(frowning, half*0.85, y - dip*1.1, -dip*0.8, out)
-            let v = y - dip*0.7, z = sqrt(max(0.01, 1 - pow(v/0.95, 2))) + out; put(open, orb(1), material(0x9C3F5C, .plain), V3(0, v, z - 0.02), scale: V3(half*0.72, half*0.72, 0.05)); put(open, orb(1), material(0xFF9AA8, .plain), V3(0, v - half*0.3, z + 0.008), scale: V3(half*0.45, half*0.3, 0.04))
-        }
         func curve(_ n: SCNNode, _ half: Float, _ y: Float, _ dip: Float, _ out: Float) {
-            var m = Mesh(); m.rope((0...12).map { let a = Float($0)/6 - 1, x = a*half, v = y - (1 - a*a)*dip; return V3(x, v, sqrt(max(0.01, 1 - pow(x/1.12, 2) - pow(v/0.95, 2))) + out) }, [0.028], V3(1,1,1), seg: 8)
+            var m = Mesh(); m.rope((0...12).map { let a = Float($0)/6 - 1, x = a*half, v = y - (1 - a*a)*dip; return V3(x, v, faceZ(x, v) + out) }, [0.026], V3(1,1,1), seg: 8)
             put(n, m.geometry([dark]), dark, .zero)
         }
-        if frog { smile(0.34, -0.12, 0.13) }
-        else if r.species == .penguin { put(head, orb(0.2), mk, V3(0,-0.2,1.0), scale: V3(1.15,0.62,0.95)) }
-        else { put(head, orb(0.4), l, V3(0,-0.36,0.72), scale: V3(1.05,0.66,0.72)); put(head, orb(0.075), r.species == .bear || r.species == .fox ? dark : material(0xF08C9C, .plain), V3(0,-0.21,0.99), scale: V3(1.3,0.85,0.7)); smile(0.13, -0.36, 0.06, out: 0.125) }
+        func smile(_ half: Float, _ y: Float, _ dip: Float, out: Float = 0.015, showRest: Bool = true) {
+            if showRest { curve(smiling, half, y, dip, out); curve(frowning, half*0.85, y - dip*1.1, -dip*0.8, out) }
+            let v = y - dip*0.7, z = faceZ(0, v) + out; put(open, orb(1), material(0x9C3F5C, .plain), V3(0, v, z - 0.02), scale: V3(half*0.72, half*0.72, 0.05)); put(open, orb(1), material(0xFF9AA8, .plain), V3(0, v - half*0.3, z + 0.008), scale: V3(half*0.45, half*0.3, 0.04))
+        }
+        if frog { smile(0.32, -0.08, 0.14) }
+        else if sam { put(head, orb(0.2), mk, V3(0,-0.2,0.99), scale: V3(1.15,0.62,0.95)); smile(0.1, -0.34, 0.04, out: 0.06, showRest: false) }
+        else {
+            let ny: Float = hooded ? -0.19 : -0.17, nCol = r.species == .kitty || r.species == .melody ? yellow : mk
+            put(head, orb(0.08), nCol, V3(0, ny, faceZ(0, ny) + 0.02), scale: V3(1.35, 0.88, 0.65))
+            smile(r.species == .kitty ? 0.105 : 0.13, hooded ? -0.35 : -0.33, 0.055)
+        }
+
+        // Signature ears, hats, bows, whiskers and tails
         tail.simdPosition = KartModel.tailRoom[chassis.id].0; tail.simdScale = KartModel.tailRoom[chassis.id].1; driver.addChildNode(tail)
         switch r.species {
-        case .kitten:
-            for x: Float in [-1, 1] { put(head, spike(0.06,0.42,0.8), f, V3(x*0.66,0.92,0), scale: V3(1,1,0.6), rot: V3(0,0,-x*0.4)); put(head, spike(0.03,0.26,0.55), material(0xFFDCD0, .fur), V3(x*0.66,0.89,0.13), scale: V3(1,1,0.6), rot: V3(0,0,-x*0.4)) }
-            put(head, hoop(0.97,0.07), l, V3(0,0.4,-0.02), scale: V3(1.08,1,1), rot: V3(-0.22,0,0))
-            for x: Float in [-0.32, 0.32] { put(head, hoop(0.25,0.075), soft, V3(x,0.6,0.86), rot: V3(.pi/2 - 0.5,0,0)); put(head, orb(0.24), material(0xB8E8F0, .paint(0)), V3(x,0.6,0.85), scale: V3(1,1,0.45), rot: V3(-0.5,0,0)) }
-            for i in 0..<9 { let t = Float(i)/8; put(tail, orb(0.23), i == 8 ? l : f, V3(sin(t*3.4)*0.45,t*1.5,-0.5 - sin(t*2.6)*0.5)) }
-        case .fox:
-            for x: Float in [-1, 1] { put(head, spike(0.04,0.46,1.05), f, V3(x*0.64,1.0,-0.02), scale: V3(1,1,0.55), rot: V3(0,0,-x*0.32)); put(head, spike(0.02,0.2,0.42), mk, V3(x*0.75,1.33,-0.01), scale: V3(1,1,0.62), rot: V3(0,0,-x*0.32)); put(head, spike(0.02,0.26,0.6), l, V3(x*0.63,0.92,0.14), scale: V3(1,1,0.5), rot: V3(0,0,-x*0.32)); put(head, orb(0.48), l, V3(x*0.6,-0.34,0.45), scale: V3(1,0.75,0.9)) }
-            for i in 0..<9 { let t = Float(i)/8, s = CGFloat(0.2 + sin(t * .pi*0.86)*0.36); put(tail, orb(s), i > 6 ? l : f, V3(sin(t*2)*0.3,t*1.7,-0.5 - sin(t*2.3)*0.75)) }
-        case .bear:
-            for x: Float in [-1, 1] { put(head, orb(0.36), f, V3(x*0.78,0.72,0), scale: V3(1,1,0.6)); put(head, orb(0.22), l, V3(x*0.78,0.72,0.14), scale: V3(1,1,0.5)) }
-            put(head, spike(0.25,0.6,0.5), tr, V3(0,1.05,-0.05)); put(head, hoop(0.58,0.13), l, V3(0,0.84,-0.05)); put(head, orb(0.26), l, V3(0,1.42,-0.05)); put(tail, orb(0.3), f, V3(0,0.2,-0.3))
-        case .bunny:
-            for x: Float in [-1, 1] { put(head, pill(0.25,1.6), f, V3(x*0.42,1.45,-0.1), scale: V3(1,1,0.6), rot: V3(-0.2,0,-x*0.18)); put(head, pill(0.14,1.2), mk, V3(x*0.42,1.45,0.02), scale: V3(1,1,0.5), rot: V3(-0.2,0,-x*0.18)) }
-            for a in 0..<5 { let t = Float(a)*1.257; put(head, orb(0.15), white, V3(0.75 + cos(t)*0.2,0.68 + sin(t)*0.2,0.42), scale: V3(1,1,0.6)) }; put(head, orb(0.13), tr, V3(0.75,0.68,0.5)); put(tail, orb(0.4), white, V3(0,0.2,-0.4))
-        case .frog:
-            put(head, rod(0.05,0.4), mk, V3(0,1.1,-0.1)); for x: Float in [-1, 1] { put(head, orb(0.28), material(0xD2EFA6, .fur), V3(x*0.26,1.35,-0.1), scale: V3(1,0.32,0.65), rot: V3(0,0,x*0.4)) }
-        case .penguin:
-            put(head, rod(0.82,0.32), white, V3(0,0.82,-0.05), rot: V3(-0.08,0,0)); put(head, orb(0.92), white, V3(0,1.0,-0.08), scale: V3(1,0.36,1)); put(head, block(1.15,0.07,0.5,0.035), material(0x7D6FB0, .plain), V3(0,0.7,0.82), rot: V3(0.28,0,0)); put(head, hoop(0.83,0.05), soft, V3(0,0.74,-0.03)); put(head, orb(0.15), soft, V3(0,0.88,0.78), scale: V3(1,1,0.5)); put(tail, orb(0.28), f, V3(0,-0.1,-0.35), scale: V3(1,0.5,1.4))
+        case .kitty:
+            for x: Float in [-1, 1] {
+                put(head, spike(0.11,0.45,0.56), f, V3(x*0.7,0.82,0), scale: V3(1,1,0.6), rot: V3(0,0,-x*0.42))
+                put(head, orb(0.11), f, V3(x*0.81,1.06,0), scale: V3(1,0.85,0.6))
+                put(head, spike(0.05,0.24,0.38), blush, V3(x*0.7,0.8,0.13), scale: V3(1,1,0.5), rot: V3(0,0,-x*0.42))
+                for (dy0, dy1) in [(0.16,0.23), (0.04,0.03), (-0.08,-0.17)] as [(Float, Float)] {
+                    let y0 = -0.16 + dy0, y1 = -0.16 + dy1; var wm = Mesh()
+                    wm.rope([V3(x*0.86, y0, 0.62), V3(x*1.1, (y0+y1)*0.5, 0.4), V3(x*1.34, y1, 0.2)], [0.027], V3(1,1,1), seg: 8)
+                    put(head, wm.geometry([dark]), dark, .zero)
+                }
+            }
+            let pinkBow = material(0xFF7DBA, .paint(0)), ice = material(0xF0F7FF, .plain), iceRim = material(0xA8D4FF, .plain), gem = material(0x6C88FF, .paint(0.15)), gemTop = material(0x9EC2FF, .glow(0.35))
+            let b = SCNNode(); b.simdPosition = V3(0.62, 0.78, 0.5); b.simdScale = V3(repeating: 1.05); b.simdEulerAngles = V3(-0.24, 0.36, -0.42); head.addChildNode(b)
+            put(b, orb(0.18), pinkBow, .zero, scale: V3(0.95, 1.05, 0.78))
+            for s: Float in [-1, 1] {
+                put(b, orb(0.33), pinkBow, V3(s*0.33, 0, 0), scale: V3(1.12, 0.9, 0.56), rot: V3(0, 0, s*0.14))
+                put(b, spike(0.11, 0.27, 0.36), pinkBow, V3(s*0.2, 0, 0), scale: V3(1, 1, 0.58), rot: V3(0, 0, s * .pi/2))
+                for (px, py, sx, sy) in [(Float(0), s*0.23, Float(0.62), Float(1.42)), (s*0.21, Float(0), Float(1.32), Float(0.62))] {
+                    put(b, orb(0.145), iceRim, V3(px, py, 0.145), scale: V3(sx*1.12, sy*1.12, 0.28))
+                    put(b, orb(0.145), ice, V3(px, py, 0.165), scale: V3(sx, sy, 0.32))
+                }
+            }
+            put(b, block(0.24, 0.24, 0.09, 0.03), gem, V3(0, 0, 0.195)); put(b, block(0.14, 0.14, 0.06, 0.02), gemTop, V3(0, 0, 0.225))
+            for i in 0..<8 { let t = Float(i)/7; put(tail, orb(0.22), f, V3(sin(t*3.2)*0.35, t*1.4, -0.45 - sin(t*2.4)*0.45)) }
+        case .purin:
+            for x: Float in [-1, 1] { put(head, pill(0.26, 1.0), f, V3(x*1.02, 0.06, 0.04), scale: V3(0.86, 1, 0.62), rot: V3(0.08, 0, x*0.46)) }
+            put(head, orb(0.72), mk, V3(0, 0.88, -0.02), scale: V3(1.06, 0.3, 1.06), rot: V3(-0.08, 0, 0.05))
+            put(head, rod(0.055, 0.2), mk, V3(-0.01, 1.06, -0.04), rot: V3(0, 0, 0.05)); put(head, orb(0.065), mk, V3(-0.02, 1.15, -0.04))
+            put(tail, orb(0.26), f, V3(0, 0.2, -0.32))
+        case .melody:
+            put(head, pill(0.26, 1.54), f, V3(-0.44, 1.44, -0.08), scale: V3(1, 1, 0.65), rot: V3(-0.14, 0, 0.14))
+            var ear = Mesh(); ear.rope([V3(0.42,0.82,-0.08), V3(0.47,1.15,-0.07), V3(0.51,1.42,-0.02), V3(0.54,1.60,0.12), V3(0.58,1.62,0.34)], [0.24, 0.25, 0.24, 0.21, 0.15], V3(1,1,1), seg: 16)
+            put(head, ear.geometry([f]), f, .zero, scale: V3(1, 1, 0.82)); put(head, orb(0.15), f, V3(0.58, 1.62, 0.28), scale: V3(1, 1, 0.82))
+            let fl = SCNNode(); fl.simdPosition = V3(0.75, 0.64, 0.44); fl.simdEulerAngles = V3(-0.38, 0.48, -0.25); head.addChildNode(fl)
+            for a in 0..<5 { let t = Float(a)*1.257; put(fl, orb(0.155), white, V3(cos(t)*0.21, sin(t)*0.21, 0), scale: V3(1, 1, 0.55)) }
+            put(fl, orb(0.13), yellow, V3(0, 0, 0.07)); put(tail, orb(0.4), l, V3(0, 0.2, -0.4))
+        case .keroppi:
+            put(tail, orb(0.16), f, V3(0, 0.12, -0.22))
+        case .kuromi:
+            for x: Float in [-1, 1] {
+                put(head, spike(0.06, 0.36, 1.06), f, V3(x*0.56, 1.18, -0.08), scale: V3(1, 1, 0.65), rot: V3(-0.1, 0, -x*0.28))
+                put(head, orb(0.19), mk, V3(x*0.72, 1.66, -0.13))
+            }
+            let sk = SCNNode(); sk.simdPosition = V3(0, 0.64, 0.73); sk.simdEulerAngles = V3(-0.65, 0, 0); head.addChildNode(sk)
+            put(sk, orb(0.18), mk, .zero, scale: V3(1.12, 0.9, 0.42)); put(sk, block(0.16, 0.1, 0.08, 0.03), mk, V3(0, -0.12, 0.01))
+            for x: Float in [-1, 1] {
+                put(sk, spike(0.015, 0.065, 0.14), mk, V3(x*0.14, 0.18, 0), scale: V3(1, 1, 0.5), rot: V3(0, 0, -x*0.35))
+                put(sk, orb(0.054), dark, V3(x*0.075, -0.01, 0.068), scale: V3(1, 1.1, 0.5))
+                put(sk, block(0.018, 0.06, 0.03, 0.006), dark, V3(x*0.032, -0.135, 0.048))
+            }
+            for i in 0..<8 { let t = Float(i)/7; put(tail, orb(0.095), f, V3(sin(t*3.2)*0.3, t*1.3, -0.45 - sin(t*2.4)*0.45)) }
+            put(tail, spike(0.02, 0.22, 0.34), f, V3(0, 1.42, -0.58), scale: V3(1.1, 1, 0.45), rot: V3(0.3, 0, 0))
+        case .sam:
+            put(head, rod(0.76, 0.28), white, V3(0, 0.82, -0.05), rot: V3(-0.08, 0, 0))
+            put(head, orb(0.86), white, V3(0, 0.98, -0.06), scale: V3(1, 0.38, 1))
+            put(head, hoop(0.77, 0.055), material(0x4A90E2, .plain), V3(0, 0.72, -0.04), rot: V3(-0.08, 0, 0))
+            bow3D(head, material(0x4A90E2, .plain), material(0x4A90E2, .plain), at: V3(0.64, 0.72, 0.38), scale: 0.34, rot: V3(0, 1.0, 0))
+            put(head, orb(0.13), white, V3(0, 1.15, -0.06), scale: V3(1, 0.85, 1))
+            put(tail, orb(0.28), f, V3(0, -0.1, -0.35), scale: V3(1, 0.5, 1.4))
         }
     }
 
