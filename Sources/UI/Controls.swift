@@ -66,7 +66,7 @@ struct SettingsView: View { @Environment(AppModel.self) var app
                 line(.mute, "Mute", nil, "speaker.slash.fill") { toggle(Binding(get: { app.muted }, set: { app.setMuted($0) })) }
                 Group { line(.music, "Music", nil, "music.note") { Slider(value: $app.save.music).tint(app.tint).frame(width: 220).accessibilityLabel("Music") }; line(.effects, "Effects", nil, "speaker.wave.2.fill") { Slider(value: $app.save.effects).tint(app.tint).frame(width: 220).accessibilityLabel("Effects") } }.opacity(app.muted ? 0.5 : 1)
                 Button { app.setControls(true) } label: { line(.controls, "Keyboard controls", nil, "keyboard.fill") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain)
-                line(.look, "Look", app.look.note, "paintpalette.fill") { HStack(spacing: 10) {
+                line(.look, "Look", nil, "paintpalette.fill") { HStack(spacing: 10) {
                     IconButton(symbol: "chevron.left", label: "Previous look") { app.setLook(app.look.id - 1) }
                     LookSwatch(look: app.look).frame(width: 30, height: 30); Text(app.look.name).frame(width: 96).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity)
                     IconButton(symbol: "chevron.right", label: "Next look") { app.setLook(app.look.id + 1) } }.accessibilityElement(children: .contain).accessibilityValue(app.look.name) }

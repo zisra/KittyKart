@@ -126,7 +126,7 @@ enum DevTools {
         for t in Theme.all.indices where pick == nil || pick == t {
             let w = World(Theme.all[t]), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera
             g.park(); g.update(1/60); g.player.model.root.isHidden = true; let c = g.rig.camera; c.camera!.fieldOfView = 60; c.camera!.wantsDepthOfField = false
-            for f in pick == nil ? [chosen[t]] : stride(from: Float(0), to: 1, by: 0.05).map { $0 } {
+            for f in pick == nil ? [chosen[t]] : Array(stride(from: Float(0), to: 1, by: 0.05)) {
                 let s = w.track.length*f; c.simdPosition = w.track.position(s - 10, lateral: -1.5, up: 3.2); c.simdLook(at: w.track.position(s + 22, lateral: 0.5, up: 1.6), up: V3(0,1,0), localFront: V3(0,0,-1))
                 w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush(); let big = pick == nil
                 write(r.snapshot(atTime: 1, with: big ? CGSize(width: 1280, height: 720) : CGSize(width: 480, height: 270), antialiasingMode: .multisampling4X), big ? "\(dir)/\(names[t]).jpg" : "\(dir)/\(t)-\(String(format: "%02d", Int(f*100))).jpg")
@@ -153,7 +153,7 @@ enum DevTools {
         let l = Maker.limits; print("limits: corner \(l.curve), slope \(l.slope), length \(l.length)")
         for t in Theme.all { print("  \(t.name): own track \(Maker.check(Track(t)).joined(separator: ", "))") }
         var g = SeededRNG(7)
-        for style in Theme.all.indices { var tries: [Int] = [], bad = 0, fallback = 0, lengths: [Float] = []; let t0 = Date()
+        for style in Theme.all.indices { var bad = 0, fallback = 0, lengths: [Float] = []; let t0 = Date()
             for _ in 0..<per { let code = Maker.newCode(style: style, using: &g); guard let t = Maker.theme(for: code) else { bad += 1; continue }
                 if t.code == nil { fallback += 1; continue }; let k = Track(t); if !Maker.check(k).isEmpty { bad += 1 }; lengths.append(k.length)
                 if Maker.theme(for: code.uppercased().replacingOccurrences(of: "-", with: " "))!.points != t.points { bad += 1 } }

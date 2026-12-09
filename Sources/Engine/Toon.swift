@@ -104,7 +104,7 @@ enum Toon {
 
 /// A drawing style for the whole game. Each has one thing you'd spot at a glance, even in a small picture.
 struct Look: Equatable {
-    let id: Int, name: String, note: String
+    let id: Int, name: String
     /// Shading: where the light splits into lit and shaded, how much of the real gradient is kept, felt grain, rim light and gloss.
     var hard: SIMD2<Float>, keep: Float, felt: Float, rim: Float, gloss: Float
     /// Outlines: width (0 for none), where they fade, and their ink, as in `Toon.ink`.
@@ -114,23 +114,23 @@ struct Look: Equatable {
 
     static let all = [
         // Fuzzy felt on everything plush, soft light, thin plum lines that fade with distance
-        Look(id: 0, name: "Soft Plush", note: "Felt and soft light", hard: SIMD2(0.03, 0.3), keep: 0.25, felt: 0.2, rim: 1, gloss: 0,
+        Look(id: 0, name: "Soft Plush", hard: SIMD2(0.03, 0.3), keep: 0.25, felt: 0.2, rim: 1, gloss: 0,
              width: 0.0026, fadeFrom: 38, fadeTo: 80, inkPower: 1, inkScale: V3(0.42,0.36,0.44), inkBase: V3(0.09,0.05,0.12), inkMix: 0.3,
              saturation: 1, contrast: 0, bloom: 1, vignette: 0.22, tint: V3(1,1,1), paper: 0),
         // A crisp two-tone shadow edge and bold dark lines
-        Look(id: 1, name: "Cel Anime", note: "Crisp shadows, bold lines", hard: SIMD2(0.15, 0.175), keep: 0.02, felt: 0, rim: 0.45, gloss: 0,
+        Look(id: 1, name: "Cel Anime", hard: SIMD2(0.15, 0.175), keep: 0.02, felt: 0, rim: 0.45, gloss: 0,
              width: 0.0048, fadeFrom: 60, fadeTo: 130, inkPower: 1, inkScale: V3(0.16,0.14,0.2), inkBase: V3(0.03,0.02,0.06), inkMix: 0.5,
              saturation: 1.14, contrast: 0.1, bloom: 0.8, vignette: 0.08, tint: V3(1,1,1), paper: 0),
         // An illustrated page: paper grain, a soft vignette, very soft light, warm brown lines and quiet pastels
-        Look(id: 2, name: "Storybook", note: "Paper, pencil and pastels", hard: SIMD2(-0.25, 0.65), keep: 0.6, felt: 0, rim: 0.3, gloss: 0,
+        Look(id: 2, name: "Storybook", hard: SIMD2(-0.25, 0.65), keep: 0.6, felt: 0, rim: 0.3, gloss: 0,
              width: 0.0017, fadeFrom: 30, fadeTo: 70, inkPower: 1, inkScale: V3(0.34,0.24,0.17), inkBase: V3(0.2,0.1,0.05), inkMix: 0.65,
              saturation: 0.86, contrast: -0.03, bloom: 0.6, vignette: 0.45, tint: V3(1.04,1.0,0.92), paper: 0.6),
         // No lines at all; smooth shading and round glossy highlights
-        Look(id: 3, name: "Clay Toy", note: "Glossy, smooth, no lines", hard: SIMD2(-0.1, 0.8), keep: 0.9, felt: 0, rim: 0.4, gloss: 1,
+        Look(id: 3, name: "Clay Toy", hard: SIMD2(-0.1, 0.8), keep: 0.9, felt: 0, rim: 0.4, gloss: 1,
              width: 0, fadeFrom: 38, fadeTo: 80, inkPower: 1, inkScale: V3(0.42,0.36,0.44), inkBase: V3(0.09,0.05,0.12), inkMix: 0.3,
              saturation: 1.12, contrast: 0.1, bloom: 1.1, vignette: 0.12, tint: V3(1.01,1,1.01), paper: 0),
         // Strong colour, a glowing rim and bold lines in a deeper shade of each colour
-        Look(id: 4, name: "Candy Pop", note: "Bright, glowing edges", hard: SIMD2(0.05, 0.22), keep: 0.2, felt: 0, rim: 3.4, gloss: 0,
+        Look(id: 4, name: "Candy Pop", hard: SIMD2(0.05, 0.22), keep: 0.2, felt: 0, rim: 3.4, gloss: 0,
              width: 0.0038, fadeFrom: 45, fadeTo: 95, inkPower: 1.9, inkScale: V3(0.7,0.55,0.75), inkBase: V3(0.12,0,0.14), inkMix: 0.1,
              saturation: 1.5, contrast: 0.1, bloom: 1.25, vignette: 0.14, tint: V3(1.02,0.98,1.03), paper: 0),
     ]
