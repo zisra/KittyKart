@@ -58,7 +58,7 @@ struct ControlsView: View { @Environment(AppModel.self) var app
 
 // MARK: Settings
 
-enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, smooth, sandbox, reset }
+enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, look, smooth, sandbox, reset }
 struct SettingsView: View { @Environment(AppModel.self) var app
     var body: some View { @Bindable var app = app
         ZStack {
@@ -66,6 +66,10 @@ struct SettingsView: View { @Environment(AppModel.self) var app
                 line(.mute, "Mute", nil, "speaker.slash.fill") { toggle(Binding(get: { app.muted }, set: { app.setMuted($0) })) }
                 Group { line(.music, "Music", nil, "music.note") { Slider(value: $app.save.music).tint(app.tint).frame(width: 220).accessibilityLabel("Music") }; line(.effects, "Effects", nil, "speaker.wave.2.fill") { Slider(value: $app.save.effects).tint(app.tint).frame(width: 220).accessibilityLabel("Effects") } }.opacity(app.muted ? 0.5 : 1)
                 Button { app.setControls(true) } label: { line(.controls, "Keyboard controls", nil, "keyboard.fill") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain)
+                line(.look, "Look", app.look.note, "paintpalette.fill") { HStack(spacing: 10) {
+                    IconButton(symbol: "chevron.left", label: "Previous look") { app.setLook(app.look.id - 1) }
+                    LookSwatch(look: app.look).frame(width: 30, height: 30); Text(app.look.name).frame(width: 96).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity)
+                    IconButton(symbol: "chevron.right", label: "Next look") { app.setLook(app.look.id + 1) } }.accessibilityElement(children: .contain).accessibilityValue(app.look.name) }
                 line(.smooth, "120 frames a second", "Smoother on ProMotion displays, uses more battery", "gauge.with.dots.needle.67percent") { toggle($app.save.smooth) }.onChange(of: app.save.smooth) { app.frameRateChanged() }
                 line(.sandbox, "Sandbox", app.inRace ? "Leave the race to change this" : "Try everything. Your progress is kept safe.", "shippingbox.fill") { toggle(Binding(get: { app.sandbox }, set: { app.setSandbox($0) })).disabled(app.inRace) }.opacity(app.inRace ? 0.6 : 1)
                 Button { app.askReset() } label: { line(.reset, "Reset game", app.inRace ? "Leave the race to do this" : app.sandbox ? "Turn off Sandbox to do this" : "Erase all progress and start again", "arrow.counterclockwise") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain).disabled(!app.canReset).opacity(app.canReset ? 1 : 0.6)
@@ -107,3 +111,16 @@ struct SandboxTools: View { @Environment(AppModel.self) var app
 /// Fills while R is held, so a stray tap beside the driving keys never throws a race away.
 struct RestartHold: View { @Environment(AppModel.self) var app
     var body: some View { HStack(spacing: 12) { ZStack { Circle().stroke(.white.opacity(0.25), lineWidth: 5); Circle().trim(from: 0, to: app.restartHold).stroke(.white, style: .init(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)); Text("R").font(.round(14)) }.frame(width: 36, height: 36); Text("Hold to restart").font(.round(17)) }.foregroundStyle(.white).padding(.leading, 12).padding(.trailing, 20).frame(height: 56).glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.38)), in: .capsule) } }
+
+/// A little ball drawn in a look, so the Settings row shows what it does.
+struct LookSwatch: View { let look: Look
+    var body: some View { let c = Color(hex: 0xFF8FC3), d = Color(hex: 0xC2508C)
+        ZStack { switch look.id {
+            case 1: Circle().fill(c); Circle().trim(from: 0, to: 0.5).rotation(.degrees(25)).fill(d) ; Circle().stroke(Color(hex: 0x2A1830), lineWidth: 2.6) // two tones, bold line
+            case 2: Circle().fill(RadialGradient(colors: [Color(hex: 0xF6D4E2), Color(hex: 0xD8A9BE)], center: .init(x: 0.35, y: 0.3), startRadius: 1, endRadius: 18)); Circle().stroke(Color(hex: 0x7A5138), lineWidth: 1) // quiet pastel, pencil brown
+            case 3: Circle().fill(RadialGradient(colors: [c, d], center: .init(x: 0.4, y: 0.35), startRadius: 2, endRadius: 17)); Ellipse().fill(.white.opacity(0.85)).frame(width: 8, height: 5).offset(x: -5, y: -7) // glossy, no line
+            case 4: Circle().fill(Color(hex: 0xFF3FA4)); Circle().stroke(Color(hex: 0xFFE3F4), lineWidth: 2).blur(radius: 1.2).padding(1.5); Circle().stroke(Color(hex: 0x9A0F5A), lineWidth: 2.2) // bright, glowing rim, deep line
+            default: Circle().fill(RadialGradient(colors: [c, d.opacity(0.9)], center: .init(x: 0.35, y: 0.3), startRadius: 2, endRadius: 20)); Circle().stroke(Color(hex: 0x6B3A63), lineWidth: 1.4) // soft, plum line
+        } }.accessibilityHidden(true)
+    }
+}

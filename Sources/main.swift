@@ -68,6 +68,7 @@ if args.count > 2, args[1] == "--sounds" { DevTools.sounds(args[2]); exit(0) }
 if args.count > 2, args[1] == "--icon" { DevTools.icon(args[2]); exit(0) }
 if args.count > 2, args[1] == "--moments" { DevTools.moments(args[2]); exit(0) }
 if args.count > 2, args[1] == "--cast" { DevTools.cast(args[2]); exit(0) }
+if args.count > 2, args[1] == "--looks" { DevTools.looks(args[2]); exit(0) }
 if args.count > 2, args[1] == "--scenes" { DevTools.scenes(args[2], only: args.count > 3 ? Int(args[3]) : nil); exit(0) }
 if args.count > 1, args[1] == "--trials" { DevTools.trials(args.count > 2 ? Int(args[2]) ?? 3 : 3); exit(0) }
 if args.count > 1, args[1] == "--balance" { DevTools.balance(args.count > 2 ? Int(args[2]) ?? 5 : 5); exit(0) }

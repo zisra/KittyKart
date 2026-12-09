@@ -42,7 +42,7 @@ func material(_ h: Int, _ f: Finish) -> SCNMaterial {
     func rough(_ v: Double) { m.roughness.contents = NSNumber(value: v) }
     switch f {
     case .fur: rough(0.92)  // a velvety edge, so the cast looks like plush toys
-        m.shaderModifiers = Toon.felt("float kr=pow(1.-saturate(dot(_surface.normal,_surface.view)),2.4); _output.color.rgb+=(_surface.diffuse.rgb*.8+.2)*float3(1.,.96,.9)*kr*.42;"); _ = Toon.register(m)
+        m.shaderModifiers = Toon.felt("float kr=pow(1.-saturate(dot(_surface.normal,_surface.view)),2.4); _output.color.rgb+=(_surface.diffuse.rgb*.8+.2)*float3(1.,.96,.9)*kr*.42*krim;"); _ = Toon.register(m)
     case .paint(let metal): rough(metal > 0 ? 0.28 : 0.36); m.metalness.contents = NSNumber(value: Double(metal)); m.clearCoat.contents = NSNumber(value: 1); m.clearCoatRoughness.contents = NSNumber(value: 0.05); edgeLight(m, 0.3)
     case .plain: rough(0.55); edgeLight(m, 0.22)
     case .rubber: rough(0.8); m.shaderModifiers = [.fragment: Toon.fragment()]; _ = Toon.register(m)
@@ -52,7 +52,7 @@ func material(_ h: Int, _ f: Finish) -> SCNMaterial {
     return m
 }
 /// A soft edge of warm light, so karts, coins and gifts stand out from any background.
-func edgeLight(_ m: SCNMaterial, _ k: Float) { m.shaderModifiers = [.fragment: Toon.fragment("float kr=pow(1.-saturate(dot(_surface.normal,_surface.view)),2.6); _output.color.rgb+=(_surface.diffuse.rgb*.6+.4)*float3(1.,.95,.86)*kr*\(k);")]; _ = Toon.register(m) }
+func edgeLight(_ m: SCNMaterial, _ k: Float) { m.shaderModifiers = [.fragment: Toon.fragment("float kr=pow(1.-saturate(dot(_surface.normal,_surface.view)),2.6); _output.color.rgb+=(_surface.diffuse.rgb*.6+.4)*float3(1.,.95,.86)*kr*\(k)*krim;")]; _ = Toon.register(m) }
 private func makeMaterial(_ h: Int, _ f: Finish) -> SCNMaterial { material(h, f) }
 @discardableResult
 func put(_ parent: SCNNode, _ g: SCNGeometry, _ m: SCNMaterial, _ p: V3, scale: V3 = V3(1,1,1), rot: V3 = .zero) -> SCNNode {
@@ -191,7 +191,7 @@ final class KartModel {
             put(driver, orb(0.72), blue, V3(0,1.35,-0.3), scale: V3(1,1.1,0.9)); put(driver, orb(0.46), yellow, V3(0,1.52,0.02), scale: V3(0.95,0.95,0.75))
             put(driver, block(0.76, 0.58, 0.44, 0.16), blue, V3(0,1.24,0.24)); for x: Float in [-1, 1] { put(driver, pill(0.095, 0.62), blue, V3(x*0.28,1.62,0.12), rot: V3(0.28,0,0)); put(driver, orb(0.075), yellow, V3(x*0.24,1.44,0.46), scale: V3(1,1,0.5)) }
         } else if frog { // his red-and-white striped shirt: the stripes are drawn by the shader, so they stay crisp on the soft shape
-            let shirt = makeMaterial(0xFFFFFF, .fur); shirt.shaderModifiers = Toon.felt("float kr=pow(1.-saturate(dot(_surface.normal,_surface.view)),2.4); _output.color.rgb+=(_surface.diffuse.rgb*.8+.2)*float3(1.,.96,.9)*kr*.42; float ku=in.kobj.x*4.4, kd=abs(fract(ku)-.5), kw=fwidth(ku)*.8; _output.color.rgb*=mix(float3(1.), float3(.93,.17,.24), smoothstep(.25-kw,.25+kw,kd));")
+            let shirt = makeMaterial(0xFFFFFF, .fur); shirt.shaderModifiers = Toon.felt("float kr=pow(1.-saturate(dot(_surface.normal,_surface.view)),2.4); _output.color.rgb+=(_surface.diffuse.rgb*.8+.2)*float3(1.,.96,.9)*kr*.42*krim; float ku=in.kobj.x*4.4, kd=abs(fract(ku)-.5), kw=fwidth(ku)*.8; _output.color.rgb*=mix(float3(1.), float3(.93,.17,.24), smoothstep(.25-kw,.25+kw,kd));")
             put(driver, orb(0.72), shirt, V3(0,1.35,-0.3), scale: V3(1,1.1,0.9)); put(driver, orb(0.5), shirt, V3(0,1.35,0.09), scale: V3(1,1.1,0.8))
             bow3D(driver, material(0x2B2430, .plain), material(0x2B2430, .plain), at: V3(0, 1.88, 0.4), scale: 0.5) // a black bow tie
         } else {

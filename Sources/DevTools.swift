@@ -85,14 +85,37 @@ enum DevTools {
     }
     static func assets(_ dir: String) {
         for r in Racer.all { let tall = r.species == .melody || r.species == .kuromi; let m = KartModel(r); m.animate(speed: 30, steer: 0, time: 0.4, dt: 0, boosting: false, cheer: 0); m.head.simdPosition = .zero; write(studio(m.head, eye: V3(1.2,0.35,6.2), look: V3(0,tall ? 0.52 : 0.25,0), fov: tall ? 33 : 28, size: 256), "\(dir)/racer-\(r.id).png") }
-        for c in Chassis.all { let m = KartModel(Racer.all[0], paint: Paint.all[[2,0,4,3,5,1,6][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true; write(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,[0.75,1.3,1.2,0.9,0.8,1.7,0.75][c.id],0), fov: [30,30,28,30,33,34,30][c.id], size: 256), "\(dir)/kart-\(c.id).png") }
-        let coin = Game.coinNode(); coin.simdEulerAngles.y = 0.45; write(studio(coin, eye: V3(0,0.2,4), look: .zero, fov: 25, size: 128), "\(dir)/coin.png")
-        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
-        for t in Theme.all {
-            let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; g.player.model.root.isHidden = true; w.update(time: 20, camera: .zero)
-            let s = w.track.length*[Float(0.93),0.49,0.76,0.4,0.18][t.id], c = g.rig.camera; c.simdPosition = w.track.position(s, lateral: -3, up: 9); c.simdLook(at: w.track.position(s + 45, up: 5), up: V3(0,1,0), localFront: V3(0,0,-1)); w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush()
-            write(r.snapshot(atTime: 1, with: CGSize(width: 640, height: 360), antialiasingMode: .multisampling4X), "\(dir)/world-\(t.id).jpg")
+        for l in Look.all { Toon.setLook(l); let x = l.id == 0 ? "" : "~\(l.id)" // karts, coins and worlds in every look
+            for c in Chassis.all { let m = KartModel(Racer.all[0], paint: Paint.all[[2,0,4,3,5,1,6][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true; write(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,[0.75,1.3,1.2,0.9,0.8,1.7,0.75][c.id],0), fov: [30,30,28,30,33,34,30][c.id], size: 256), "\(dir)/kart-\(c.id)\(x).png") }
+            let coin = Game.coinNode(); coin.simdEulerAngles.y = 0.45; write(studio(coin, eye: V3(0,0.2,4), look: .zero, fov: 25, size: 128), "\(dir)/coin\(x).png")
+            let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+            for t in Theme.all {
+                let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; g.player.model.root.isHidden = true; w.update(time: 20, camera: .zero)
+                let s = w.track.length*[Float(0.93),0.49,0.76,0.4,0.18][t.id], c = g.rig.camera; c.simdPosition = w.track.position(s, lateral: -3, up: 9); c.simdLook(at: w.track.position(s + 45, up: 5), up: V3(0,1,0), localFront: V3(0,0,-1)); w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush()
+                write(r.snapshot(atTime: 1, with: CGSize(width: 640, height: 360), antialiasingMode: .multisampling4X), "\(dir)/world-\(t.id)\(x).jpg")
+            }
         }
+        Toon.setLook(Look.all[0])
+    }
+
+    /// The same scenes in every look, side by side, to keep the looks distinct: `--looks folder`. Racers are left out; karts, coins and scenery are in.
+    static func looks(_ dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        func paper(_ i: NSImage, _ l: Look) -> NSImage { guard l.paper > 0 else { return i }; let o = NSImage(size: i.size); o.lockFocus(); i.draw(at: .zero, from: .zero, operation: .copy, fraction: 1); NSColor(srgbRed: 0.96, green: 0.9, blue: 0.8, alpha: 0.1).setFill(); NSRect(origin: .zero, size: i.size).fill(using: .sourceOver)
+            let g = Paper.grainImage; var y: CGFloat = 0; while y < i.size.height { var x: CGFloat = 0; while x < i.size.width { g.draw(at: NSPoint(x: x, y: y), from: .zero, operation: .sourceOver, fraction: CGFloat(l.paper)); x += g.size.width }; y += g.size.height }; o.unlockFocus(); return o }
+        for l in Look.all { Toon.setLook(l)
+            for (t, f) in [(0, Float(0.27)), (2, 0.52), (3, 0.03)] {
+                let w = World(Theme.all[t]), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[2], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera
+                g.park(); g.update(1/60); g.player.model.driver.isHidden = true; let c = g.rig.camera; c.camera!.fieldOfView = 58
+                let k = g.player; let s = w.track.length*f; k.s = s; k.pos = w.track.position(s, lateral: 1); k.heading = w.track.heading(s); g.update(1/60); g.player.model.driver.isHidden = true
+                c.simdPosition = w.track.position(s - 9, lateral: -2.5, up: 3.6); c.simdLook(at: w.track.position(s + 14, lateral: 1, up: 1.2), up: V3(0,1,0), localFront: V3(0,0,-1)); w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush()
+                write(paper(r.snapshot(atTime: 1, with: CGSize(width: 960, height: 600), antialiasingMode: .multisampling4X), l), "\(dir)/\(l.id)-world\(t).jpg")
+            }
+            let m = KartModel(Racer.all[0], paint: Paint.all[2], chassis: Chassis.all[0]); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true
+            write(paper(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,0.75,0), fov: 30, size: 600, back: NSColor(srgbRed: 0.55, green: 0.62, blue: 0.75, alpha: 1)), l), "\(dir)/\(l.id)-kart.jpg")
+        }
+        Toon.setLook(Look.all[0])
     }
 
     static func selftest(_ dir: String) {
@@ -144,7 +167,9 @@ enum DevTools {
                 src.data.withUnsafeBytes { b in for i in stride(from: 0, to: src.vectorCount, by: 2) { let v = b.loadUnaligned(fromByteOffset: src.dataOffset + i*src.dataStride, as: V3.self), p = m*V4(v, 1); if let y = deck[cell(p.x, p.z)], heights.contains(p.y - y) { blocked += 1; first = V3(p.x, p.y - y, p.z) } } } }
             check(blocked == 0, "\(t.name): nothing stands in the road\(blocked == 0 ? "" : " (\(blocked) points, one at \(first), \(w.nearest(first)/k.length) round)")"); check(w.life.residents.count > 9 && w.life.residents.allSatisfy { k.terrain($0.home.x, $0.home.z).distance > k.half + 2 }, "\(t.name): \(w.life.residents.count) residents, all off the road")
             do { let g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.park(); var low = Float.infinity // the menu camera never dips into the ground between shots
-                for sh in [MenuShot.hero, .flyby, .hero, .garage, .flyby, .trail, .flyby, .reveal, .hero] { g.shot = sh; for _ in 0..<150 { g.update(1/60); let c = g.rig.camera.simdPosition; low = min(low, c.y - k.hasGroundHeight(c)) } }
+                var leap: Float = 0 // home to worlds is one long glide: no cut on the way
+                for sh in [MenuShot.hero, .flyby, .hero, .garage, .flyby, .trail, .flyby, .reveal, .hero, .flyby, .hero] { g.shot = sh; var was = g.rig.camera.simdPosition; for i in 0..<240 { g.update(1/60); let c = g.rig.camera.simdPosition; low = min(low, c.y - k.hasGroundHeight(c)); if sh == .flyby && i > 0 { leap = max(leap, simd_distance(c, was)) }; was = c } }
+                check(leap < 8, "\(t.name): from home to the worlds screen the camera glides all the way (biggest step \(String(format: "%.1f", leap)) m)")
                 for f: Float in [0.2, 0.35, 0.5, 0.65, 0.8] { g.start(EventSpec(world: t.id, kind: .race), on: w, ghost: []); g.autopilot = true; var n = 0; while g.player.s < k.length*f && n < 9000 { g.update(1/60); n += 1 } // back from a race: the kart jumps home
                     g.park(); for sh in [f < 0.5 ? MenuShot.hero : .flyby, .hero] { g.shot = sh; for _ in 0..<150 { g.update(1/60); let c = g.rig.camera.simdPosition; low = min(low, c.y - k.hasGroundHeight(c)) } } }; g.autopilot = false
                 check(low > 0.6, "\(t.name): the menu camera stays above ground (lowest \(String(format: "%.1f", low)))")

@@ -122,7 +122,7 @@ struct Popup: Identifiable, Equatable {
     var event: EventSpec { EventSpec(world: worldIndex, kind: EventKind(rawValue: eventIndex)!) }
 
     init(save s: Save, sound: Sound?, persist: Bool) {
-        save = s; worldIndex = s.world; self.sound = sound; self.persist = persist
+        save = s; worldIndex = s.world; self.sound = sound; self.persist = persist; Toon.setLook(Look.all[min(max(s.look ?? 0, 0), Look.all.count - 1)])
         let w = World(Theme.all[s.world]); worlds = [s.world: w]
         game = Game(world: w, racer: Racer.all[s.racer], paint: Paint.all[s.paint], trail: Trail.all[s.trail], sound: sound)
         picks = [s.racer, s.kart ?? 0, s.paint, s.trail]
@@ -258,6 +258,9 @@ struct Popup: Identifiable, Equatable {
     }
     /// Moving a slider while muted turns the sound back on, as the volume keys do on a Mac.
     func volumesChanged() { guard heard != (save.music, save.effects) else { return }; heard = (save.music, save.effects); if muted { setMuted(false) }; sound?.volumes(music: save.music, effects: save.effects); store() }
+    var look: Look { Look.all[min(max(save.look ?? 0, 0), Look.all.count - 1)] }
+    /// Every material, the camera and the pictures change together, at once.
+    func setLook(_ id: Int) { let n = Look.all.count, l = Look.all[(id % n + n) % n]; guard l != look else { return }; save.look = l.id; store(); Toon.setLook(l); Art.clear(); game.run { $0.rig.dress($0.world.theme) }; sound?.play(.click) }
     func frameRateChanged() { view?.preferredFramesPerSecond = save.smooth ? 120 : 60; store() }
 
     // MARK: Garage
@@ -343,7 +346,7 @@ struct Popup: Identifiable, Equatable {
         case .down: settingsIndex = (settingsIndex + 1) % n
         default:
             let flip = yes || k == .left || k == .right; guard flip else { return }
-            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .smooth: save.smooth.toggle()
+            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .smooth: save.smooth.toggle(); case .look: setLook(look.id + (k == .left ? -1 : 1))
             case .controls: if yes || k == .right { setControls(true) }
             case .sandbox: if inRace { refuse() } else { setSandbox(!sandbox) }
             case .reset: if yes || k == .right { askReset() } }

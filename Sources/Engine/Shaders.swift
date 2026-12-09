@@ -72,17 +72,17 @@ struct Shaders {
         let m = base(.physicallyBased, rough: 0.82); m.isDoubleSided = doubleSided
         m.shaderModifiers = [.geometry: wind,
             .surface: t.lampsWait ? "#pragma arguments\nfloat klit;\n#pragma body\nfloat kgw=_surface.diffuseTexcoord.y; if(kgw>=99.){ float kbig=step(4999.,kgw), ks=kgw-(kbig>0.?5000.:100.); kgw=(ks>\(length - 80)?1.:smoothstep(0.,12.,klit-ks))*(kbig>0.?1.15:4.9)+.1; } _surface.emission.rgb+=_surface.diffuse.rgb*kgw;" : "#pragma body\n_surface.emission.rgb+=_surface.diffuse.rgb*_surface.diffuseTexcoord.y;",
-            .fragment: "#pragma arguments\n\(Toon.arguments)\n\(calmArguments)\n#pragma declaration\n\(noiseCode)\n\(Toon.feltCode)\n\(calmDeclaration)\n#pragma body\n\(cam)\n\(Toon.shade)\n_output.color.rgb*=kk_felt(kwp,length(_surface.position));\nfloat krim=pow(1.-saturate(dot(_surface.normal,_surface.view)),3.); _output.color.rgb+=_surface.diffuse.rgb*krim*kk_sky(float3(0,.25,0))*.45; \(calm) _output.color.rgb=kk_fog(_output.color.rgb,kwp,kcam);"]
+            .fragment: "#pragma arguments\n\(Toon.arguments)\n\(calmArguments)\n#pragma declaration\n\(noiseCode)\n\(Toon.feltCode)\n\(calmDeclaration)\n#pragma body\n\(cam)\n\(Toon.shade)\n_output.color.rgb*=kk_felt(kwp,length(_surface.position),kfelt);\nfloat kre=pow(1.-saturate(dot(_surface.normal,_surface.view)),3.); _output.color.rgb+=_surface.diffuse.rgb*kre*kk_sky(float3(0,.25,0))*.45*krim; \(calm) _output.color.rgb=kk_fog(_output.color.rgb,kwp,kcam);"]
         m.setValue(NSValue(scnVector4: SCNVector4(0, 0, 0, 0)), forKey: "kcheer"); if t.lampsWait { m.setValue(NSNumber(value: Float(1e6)), forKey: "klit") }
         return clockwork(Toon.register(m))
     }
     /// Outlines for the scenery, in the same style as the karts': they sway with the wind, and fade into the haze.
     func outline() -> SCNMaterial {
         let m = base(.constant); m.cullMode = .front
-        m.shaderModifiers = [.geometry: wind + "\n" + Toon.extrude,
-            .fragment: "#pragma declaration\n\(noiseCode)\n#pragma body\n\(cam)\nfloat3 col=mix(_surface.diffuse.rgb*float3(.42,.36,.44),float3(.09,.05,.12),.3); _output.color.rgb=kk_fog(col,kwp,kcam);"]
+        m.shaderModifiers = [.geometry: wind.replacingOccurrences(of: "#pragma arguments\n", with: "#pragma arguments\n\(Toon.inkArguments)\n") + "\n" + Toon.extrude,
+            .fragment: "#pragma arguments\n\(Toon.inkArguments)\n#pragma declaration\n\(noiseCode)\n#pragma body\n\(cam)\nfloat3 col=\(Toon.inkCode.replacingOccurrences(of: "KC", with: "_surface.diffuse.rgb")); _output.color.rgb=kk_fog(col,kwp,kcam);"]
         m.setValue(NSValue(scnVector4: SCNVector4(0, 0, 0, 0)), forKey: "kcheer")
-        return clockwork(m)
+        return clockwork(Toon.registerInk(m))
     }
     /// Drifts of tiny flowers, painted into nearby grass.
     private var petals: String { """

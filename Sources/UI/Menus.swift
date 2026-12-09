@@ -4,6 +4,7 @@ struct RootView: View {
     @Environment(AppModel.self) var app
     var body: some View {
         ZStack {
+            if app.look.paper > 0 { Paper().opacity(Double(app.look.paper)).allowsHitTesting(false).accessibilityHidden(true).ignoresSafeArea() } // Storybook's page, over the world and under the menus
             switch app.screen {
             case .home: HomeView().arrive(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
             case .worlds: WorldsView().arrive(.opacity.combined(with: .scale(scale: 1.04)))
@@ -146,3 +147,22 @@ struct PauseView: View { @Environment(AppModel.self) var app
 struct ControlsHint: View { var showMute = false; @Environment(AppModel.self) var app
     var body: some View { HStack(spacing: 22) { if app.padActive { item([.steer], "Steer"); item([.drive], "Accelerate"); item([.brake], "Brake") } else { item([.steer, .drive, .brake], "Drive") }; item([.drift], "Drift, or trick in the air"); item([.boost], "Boost"); if showMute && !app.padActive { item([.mute], app.muted ? "Unmute" : "Mute") } }.font(.round(14, .semibold)).foregroundStyle(.white).padding(.horizontal, 22).frame(height: 50).glassEffect(.regular, in: .capsule) }
     private func item(_ k: [Hint.Act], _ t: String) -> some View { HStack(spacing: 5) { ForEach(k, id: \.self) { Hint($0) }; Text(t).padding(.leading, 4) }.fixedSize() } }
+
+/// A sheet of drawing paper laid over the world: fine fibres and a warm tooth, tiled. Drawn once.
+struct Paper: View {
+    static var grainImage: NSImage { grain }
+    private static let grain: NSImage = {
+        let n = 384; var rng = SystemRandomNumberGenerator()
+        let img = drawImage(n, n) { c in
+            for _ in 0..<5200 { let x = CGFloat.random(in: 0..<CGFloat(n), using: &rng), y = CGFloat.random(in: 0..<CGFloat(n), using: &rng), r = CGFloat.random(in: 0.6...1.6, using: &rng), dark = Bool.random(using: &rng)
+                c.setFillColor(dark ? CGColor(srgbRed: 0.42, green: 0.3, blue: 0.2, alpha: CGFloat.random(in: 0.05...0.13, using: &rng)) : CGColor(srgbRed: 1, green: 0.97, blue: 0.9, alpha: CGFloat.random(in: 0.08...0.2, using: &rng)))
+                for dx in [-n, 0, n] { for dy in [-n, 0, n] { c.fillEllipse(in: CGRect(x: x + CGFloat(dx) - r, y: y + CGFloat(dy) - r, width: r*2, height: r*2)) } } }
+            c.setLineCap(.round)
+            for _ in 0..<420 { let x = CGFloat.random(in: 0..<CGFloat(n), using: &rng), y = CGFloat.random(in: 0..<CGFloat(n), using: &rng), a = CGFloat.random(in: 0..<(.pi), using: &rng), l = CGFloat.random(in: 4...14, using: &rng)
+                c.setStrokeColor(CGColor(srgbRed: 0.45, green: 0.33, blue: 0.22, alpha: CGFloat.random(in: 0.05...0.11, using: &rng))); c.setLineWidth(CGFloat.random(in: 0.5...1, using: &rng))
+                for dx in [-n, 0, n] { for dy in [-n, 0, n] { c.move(to: CGPoint(x: x + CGFloat(dx), y: y + CGFloat(dy))); c.addLine(to: CGPoint(x: x + CGFloat(dx) + cos(a)*l, y: y + CGFloat(dy) + sin(a)*l)); c.strokePath() } } }
+        }
+        return NSImage(cgImage: img, size: NSSize(width: n, height: n))
+    }()
+    var body: some View { ZStack { Color(hex: 0xF5E6CC).opacity(0.1); Image(nsImage: Paper.grain).resizable(resizingMode: .tile) } }
+}
