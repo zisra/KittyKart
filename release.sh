@@ -6,7 +6,7 @@ APP="Kitty Kart.app"; FILE="KittyKart"; STAGE="$(mktemp -d)"; trap 'rm -rf "$STA
 VERSION="${1:?Which version? For example: ./release.sh 2.1}" ./build.sh
 codesign --verify --strict "$APP"
 # The build draws the menu pictures on the graphics chip. A machine without a working one could leave them empty
-for f in world-{0..4}.jpg racer-{0..5}.png kart-{0..6}.png; do [ "$(stat -f %z "$APP/Contents/Resources/$f")" -gt 8000 ] || { echo "$f looks empty"; exit 1; }; done
+for f in world-{0..4}.jpg racer-{0..5}.png kart-{0..7}.png; do [ "$(stat -f %z "$APP/Contents/Resources/$f")" -gt 8000 ] || { echo "$f looks empty"; exit 1; }; done
 rm -rf dist; mkdir dist
 ditto -c -k --keepParent "$APP" "dist/$FILE.zip"
 # The disk image opens on a styled window: the app on the left, Applications on the right, an arrow between. The window is 28 points taller than the 660x400 picture to make room for its title bar.

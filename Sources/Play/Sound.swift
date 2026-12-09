@@ -120,7 +120,7 @@ final class Sound {
     private func kart(_ dt: Float) -> SIMD2<Float> {
         let v = max(0, car.speed), on = car.speed >= 0, shift: [Float] = [0, 11, 20, 29, 38, 90]
         if v > shift[gear + 1] { gear += 1 } else if gear > 0 && v < shift[gear] - 2 { gear -= 1 }
-        let within: Float = min(1.25, (v - shift[gear])/(gear == 4 ? 18 : 10)), pitch: Float = [1, 1.16, 1.1, 1.06, 1.22, 0.86, 0.8][car.kart]
+        let within: Float = min(1.25, (v - shift[gear])/(gear == 4 ? 18 : 10)), pitch: Float = [1, 1.16, 1.1, 1.06, 1.22, 0.86, 0.8, 0.94][car.kart]
         let want: Float = (50 + Float(gear)*9 + 44*max(0, within))*pitch*(car.air ? 1.16 : 1)*(car.boost ? 1.1 : 1)
         humVol += ((on ? 0.0085 + min(0.006, v*0.00016) : 0) - humVol)*dt*6; humFreq += (want - humFreq)*dt*10; hum += humFreq*dt*0.5; hum -= floor(hum)
         let p: Float = hum*4*Float.pi; var e: Float = sin(p) + 0.55*sin(2*p) + 0.34*sin(3*p + 0.6); e += 0.2*sin(4*p) + 0.14*sin(6*p + 1.1); e *= 1 + 0.22*sin(p*0.5) // every other beat is a little stronger

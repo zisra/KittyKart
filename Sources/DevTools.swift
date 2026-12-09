@@ -28,7 +28,7 @@ enum DevTools {
     /// Every kart from behind and from the front, parked and boosting. `--karts folder`
     static func karts(_ dir: String) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        for c in Chassis.all { for (k, (eye, boost)) in ([(V3(3.4,4,-8.2),false),(V3(4.6,3.2,7.6),false),(V3(0,4.4,-9),true)] as [(V3, Bool)]).enumerated() { let m = KartModel(Racer.all[[0,2,4,2,1,5,0][c.id]], paint: Paint.all[[2,0,3,3,5,1,6][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: boost ? 50 : 0, steer: 0.1, time: 0.4, dt: 1/60, boosting: boost, cheer: 0) }; write(studio(m.root, eye: eye, look: V3(0,1.6,0), fov: 34, size: 520, back: NSColor(white: 0.5, alpha: 1)), "\(dir)/\(c.id)-\(k).png") } }
+        for c in Chassis.all { for (k, (eye, boost)) in ([(V3(3.4,4,-8.2),false),(V3(4.6,3.2,7.6),false),(V3(0,4.4,-9),true)] as [(V3, Bool)]).enumerated() { let m = KartModel(Racer.all[[0,2,4,2,1,5,0,3][c.id]], paint: Paint.all[[2,0,3,3,5,1,6,2][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: boost ? 50 : 0, steer: 0.1, time: 0.4, dt: 1/60, boosting: boost, cheer: 0) }; write(studio(m.root, eye: eye, look: V3(0,1.6,0), fov: 34, size: 520, back: NSColor(white: 0.5, alpha: 1)), "\(dir)/\(c.id)-\(k).png") } }
     }
     /// Redraws the picture layers of the app icon. Only needed if the racer or kart changes. `--icon "Icon/KittyKart.icon/Assets"`
     static func icon(_ dir: String) {
@@ -86,7 +86,7 @@ enum DevTools {
     static func assets(_ dir: String) {
         for r in Racer.all { let tall = r.species == .melody || r.species == .kuromi; let m = KartModel(r); m.animate(speed: 30, steer: 0, time: 0.4, dt: 0, boosting: false, cheer: 0); m.head.simdPosition = .zero; write(studio(m.head, eye: V3(1.2,0.35,6.2), look: V3(0,tall ? 0.52 : 0.25,0), fov: tall ? 33 : 28, size: 256), "\(dir)/racer-\(r.id).png") }
         for l in Look.all { Toon.setLook(l); let x = l.id == 0 ? "" : "~\(l.id)" // karts, coins and worlds in every look
-            for c in Chassis.all { let m = KartModel(Racer.all[0], paint: Paint.all[[2,0,4,3,5,1,6][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true; write(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,[0.75,1.3,1.2,0.9,0.8,1.7,0.75][c.id],0), fov: [30,30,28,30,33,34,30][c.id], size: 256), "\(dir)/kart-\(c.id)\(x).png") }
+            for c in Chassis.all { let m = KartModel(Racer.all[0], paint: Paint.all[[2,0,4,3,5,1,6,2][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true; write(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,[0.75,1.3,1.2,0.9,0.8,1.7,0.75,1.2][c.id],0), fov: [30,30,28,30,33,34,30,31][c.id], size: 256), "\(dir)/kart-\(c.id)\(x).png") }
             let coin = Game.coinNode(); coin.simdEulerAngles.y = 0.45; write(studio(coin, eye: V3(0,0.2,4), look: .zero, fov: 25, size: 128), "\(dir)/coin\(x).png")
             let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
             for t in Theme.all {
@@ -133,10 +133,10 @@ enum DevTools {
             }
         }
         guard pick == nil else { return }
-        // The karts, empty, in a 4 and 3 arrangement on a soft pink to lilac ground
-        let all = SCNNode(), paints = [2, 0, 4, 3, 5, 1, 6]
+        // The karts, empty, in two rows of four on a soft pink to lilac ground
+        let all = SCNNode(), paints = [2, 0, 4, 3, 5, 1, 6, 2]
         for (i, c) in Chassis.all.enumerated() { let m = KartModel(Racer.all[0], paint: Paint.all[paints[i]], chassis: c); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true
-            let row = i < 4 ? 0 : 1, col = row == 0 ? Float(i) - 1.5 : Float(i - 4) - 1; let h = SCNNode(); h.simdPosition = V3(col*8.2, 0, Float(row)*9 - 4.5); h.simdEulerAngles = V3(0, 0.6, 0); h.addChildNode(m.root); all.addChildNode(h) }
+            let row = i < 4 ? 0 : 1, col = Float(i % 4) - 1.5; let h = SCNNode(); h.simdPosition = V3(col*8.2, 0, Float(row)*9 - 4.5); h.simdEulerAngles = V3(0, 0.6, 0); h.addChildNode(m.root); all.addChildNode(h) }
         let shot = studio(all, eye: V3(0, 17, 29), look: V3(0, 0.2, 0.6), fov: 33, width: 1280, height: 720)
         let px = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1280, pixelsHigh: 720, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: px) // exactly 1280x720, not doubled for the screen
