@@ -2,10 +2,6 @@
 
 Ideas that haven't been built. Do not build them, even when asked to follow this file, unless the user asks for them by name.
 
-## Rename everything to Kitty Kart
-
-The game is called Kitty Cart (`KittyCart`) today. Rename every use to Kitty Kart (`KittyKart`), since "kart" is the word for the go-karts in the game: the title in the game and menus, the app name and bundle name in build.sh, the executable, release.sh and the download file names (KittyKart.dmg and KittyKart.zip), the icon document and its asset names, the README and its download link, the release workflow, and the GitHub repository (zisra/KittyCart). Also point the local git remote at the new repository; it still uses the old zisra/KittenKart address. Check whether changing the bundle identifier (local.kittycart.game) or the save folder would lose players' saved progress, and carry saves over if it would.
-
 ## Update the README pictures and text
 
 After the visual overhaul (toon shading, smoother models and more detail) is finished, the README still shows the old look. Retake the pictures in docs/ (strawberry-meadow.jpg, mochi-bay.jpg, lantern-garden.jpg, aurora-peak.jpg, stardust-skyway.jpg, karts.jpg) in the new style, from the same views, and check logo.png and download.png still match. Then update the README text, for example anything describing racer or kart stats, upgrades or how the game looks. If the Looks below get built, take the pictures in the default look.
@@ -13,6 +9,12 @@ After the visual overhaul (toon shading, smoother models and more detail) is fin
 ## Draw your own track
 
 Draw a loop with the mouse and get a track code for it, built on the track maker.
+
+- In Free race, a "Draw" choice next to the world's own track and New track: draw one closed loop over a top-down view of the chosen world, and the game smooths it into a track in that world's style.
+- Run it through the track maker's own quality check (no crossings or crowding, no corner sharper than the hand-made tracks, not too steep, the right length, a straight start). If it fails, say why in plain words and point to the problem spot, rather than refusing silently. Add the jump and the boost pad automatically if the drawing has none.
+- Hills come from the world's own ground, so drawing stays a simple 2D loop.
+- Give each drawn track a code too, so it can be raced again. A drawn shape can't fit in three cute words, so either save drawn tracks in the save file with a name, or make a longer code. Decide which when it's built.
+- Keep it simple: one loop, an undo and a clear button, no editing tools beyond that.
 
 ## Comfort settings
 

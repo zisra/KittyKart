@@ -30,7 +30,7 @@ enum DevTools {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         for c in Chassis.all { for (k, (eye, boost)) in ([(V3(3.4,4,-8.2),false),(V3(4.6,3.2,7.6),false),(V3(0,4.4,-9),true)] as [(V3, Bool)]).enumerated() { let m = KartModel(Racer.all[[0,2,4,2,1,5,0][c.id]], paint: Paint.all[[2,0,3,3,5,1,6][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: boost ? 50 : 0, steer: 0.1, time: 0.4, dt: 1/60, boosting: boost, cheer: 0) }; write(studio(m.root, eye: eye, look: V3(0,1.6,0), fov: 34, size: 520, back: NSColor(white: 0.5, alpha: 1)), "\(dir)/\(c.id)-\(k).png") } }
     }
-    /// Redraws the picture layers of the app icon. Only needed if the racer or kart changes. `--icon "Icon/KittyCart.icon/Assets"`
+    /// Redraws the picture layers of the app icon. Only needed if the racer or kart changes. `--icon "Icon/KittyKart.icon/Assets"`
     static func icon(_ dir: String) {
         let k = KartModel(Racer.all[0]); for _ in 0..<40 { k.animate(speed: 30, steer: 0.25, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }
         write(studio(k.root, eye: V3(4.1,3.1,8), look: V3(0.08,1.78,0), fov: 33.5, size: 1024), "\(dir)/racer.png")
@@ -65,7 +65,7 @@ enum DevTools {
                 c.setStrokeColor(col(0xFFFFFF, 0.9)); c.setLineWidth(15); c.addPath(head); c.strokePath(); c.setStrokeColor(col(0xFF6FAE)); c.setLineWidth(8); c.addPath(head); c.strokePath()
                 // What to do, in the game's rounded type
                 let font = NSFont(descriptor: NSFont.systemFont(ofSize: 25, weight: .heavy).fontDescriptor.withDesign(.rounded)!, size: 25)!
-                let line = NSAttributedString(string: "Drag Kitty Cart into Applications", attributes: [.font: font, .foregroundColor: NSColor(srgbRed: 0.36, green: 0.2, blue: 0.47, alpha: 1)])
+                let line = NSAttributedString(string: "Drag Kitty Kart into Applications", attributes: [.font: font, .foregroundColor: NSColor(srgbRed: 0.36, green: 0.2, blue: 0.47, alpha: 1)])
                 NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
                 line.draw(at: NSPoint(x: 330 - line.size().width/2, y: 34)); NSGraphicsContext.restoreGraphicsState()
             }
@@ -235,6 +235,13 @@ enum DevTools {
         func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
         func tap(_ m: AppModel, _ k: Key) { _ = m.key(k, down: true); _ = m.key(k, down: false) }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kk-\(UUID())"); try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); Save.testFolder = dir; defer { Save.testFolder = nil; try? FileManager.default.removeItem(at: dir) }
+        do { // the rename: a Kitty Cart save comes across once, the same, and the old one is left alone. Uses a copy of the real save when there is one.
+            let fm = FileManager.default, real = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("KittyCart/save.json")
+            let old = dir.appendingPathComponent("KittyCart/save.json"), new = dir.appendingPathComponent("KittyKart/save.json"); try? fm.createDirectory(at: old.deletingLastPathComponent(), withIntermediateDirectories: true); try? fm.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
+            var made = Save(); made.coins = 777; made.stars = ["0-0": 3]; let bytes = (try? Data(contentsOf: real)) ?? (try! JSONEncoder().encode(made)); try! bytes.write(to: old)
+            let moved = Save.carryOver(from: old, to: new), again = Save.carryOver(from: old, to: new), a = try? JSONDecoder().decode(Save.self, from: Data(contentsOf: old)), b = try? JSONDecoder().decode(Save.self, from: Data(contentsOf: new))
+            check(moved && !again && a != nil && (try? Data(contentsOf: new)) == bytes && (try? Data(contentsOf: old)) == bytes && b?.coins == a?.coins && b?.stars == a?.stars, "an old Kitty Cart save comes across once, unchanged (\(fm.fileExists(atPath: real.path) ? "a copy of the real save" : "a made-up save"))")
+            try? fm.removeItem(at: old.deletingLastPathComponent()); try? fm.removeItem(at: new.deletingLastPathComponent()) }
         let s = tourSave(); s.write(); let disk = try! Data(contentsOf: Save.url), m = AppModel(save: s, sound: nil, persist: true); m.curtain = false
         check(s.nextEvent(in: 0) == 1 && s.nextEvent(in: 1) == 1 && s.nextEvent(in: 2) == 1, "the worlds screen points at stars still to earn")
 

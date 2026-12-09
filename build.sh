@@ -1,23 +1,23 @@
 #!/bin/bash
-# Builds "Kitty Cart.app" next to this script. Needs Xcode 26 or later. VERSION=2.1 ./build.sh sets the version shown in About.
+# Builds "Kitty Kart.app" next to this script. Needs Xcode 26 or later. VERSION=2.1 ./build.sh sets the version shown in About.
 set -euo pipefail
 cd "$(dirname "$0")"
-APP="Kitty Cart.app"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT; NEW="$TMP/$APP"
+APP="Kitty Kart.app"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT; NEW="$TMP/$APP"
 mkdir -p "$NEW/Contents/MacOS" "$NEW/Contents/Resources"
-swiftc -O -swift-version 5 -target "$(uname -m)-apple-macosx26.0" $(find Sources -name '*.swift') -o "$NEW/Contents/MacOS/KittyCart"
-"$NEW/Contents/MacOS/KittyCart" --assets "$NEW/Contents/Resources"
+swiftc -O -swift-version 5 -target "$(uname -m)-apple-macosx26.0" $(find Sources -name '*.swift') -o "$NEW/Contents/MacOS/KittyKart"
+"$NEW/Contents/MacOS/KittyKart" --assets "$NEW/Contents/Resources"
 # The icon is an Icon Composer document, so macOS can draw its light, dark, clear and tinted versions
-xcrun actool Icon/KittyCart.icon --compile "$NEW/Contents/Resources" --app-icon KittyCart --platform macosx --minimum-deployment-target 26.0 --output-partial-info-plist "$TMP/icon.plist" --errors >"$TMP/icon.log" || { cat "$TMP/icon.log"; exit 1; }
-[ -f "$NEW/Contents/Resources/Assets.car" ] && [ -f "$NEW/Contents/Resources/KittyCart.icns" ] || { echo "The icon didn't compile:"; cat "$TMP/icon.log"; exit 1; }
+xcrun actool Icon/KittyKart.icon --compile "$NEW/Contents/Resources" --app-icon KittyKart --platform macosx --minimum-deployment-target 26.0 --output-partial-info-plist "$TMP/icon.plist" --errors >"$TMP/icon.log" || { cat "$TMP/icon.log"; exit 1; }
+[ -f "$NEW/Contents/Resources/Assets.car" ] && [ -f "$NEW/Contents/Resources/KittyKart.icns" ] || { echo "The icon didn't compile:"; cat "$TMP/icon.log"; exit 1; }
 cat > "$NEW/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Kitty Cart</string>
-<key>CFBundleIdentifier</key><string>local.kittycart.game</string>
-<key>CFBundleExecutable</key><string>KittyCart</string>
-<key>CFBundleIconFile</key><string>KittyCart</string>
-<key>CFBundleIconName</key><string>KittyCart</string>
+<key>CFBundleName</key><string>Kitty Kart</string>
+<key>CFBundleIdentifier</key><string>local.kittykart.game</string>
+<key>CFBundleExecutable</key><string>KittyKart</string>
+<key>CFBundleIconFile</key><string>KittyKart</string>
+<key>CFBundleIconName</key><string>KittyKart</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>2.0</string>
 <key>CFBundleVersion</key><string>2</string>

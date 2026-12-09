@@ -128,10 +128,16 @@ struct Save: Codable {
 
     // MARK: Disk
     static var testFolder: URL?   // the self-test never touches real progress
-    static var url: URL {
-        if let t = testFolder { return t.appendingPathComponent("save.json") }
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("KittyCart", isDirectory: true)
-        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); return d.appendingPathComponent("save.json")
+    static var url: URL { testFolder.map { $0.appendingPathComponent("save.json") } ?? home }
+    private static let home: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], d = base.appendingPathComponent("KittyKart", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); let u = d.appendingPathComponent("save.json")
+        carryOver(from: base.appendingPathComponent("KittyCart/save.json"), to: u); return u
+    }()
+    /// The game used to be called Kitty Cart and saved under that name. The first time, its save is copied across; the old one stays put, as a backup.
+    @discardableResult static func carryOver(from old: URL, to new: URL) -> Bool {
+        let fm = FileManager.default; guard !fm.fileExists(atPath: new.path), fm.fileExists(atPath: old.path) else { return false }
+        return (try? fm.copyItem(at: old, to: new)) != nil
     }
     static func load() -> Save { var s = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Save.self, from: $0) } ?? Save(); s.fillMissions(); return s }
     func write() { guard everythingOpen != true else { return } // never Sandbox's copy

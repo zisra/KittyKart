@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/logo.png" width="320" alt="Kitty Cart">
+<img src="docs/logo.png" width="320" alt="Kitty Kart">
 
 **A kart racing game for the Mac, based on Hello Kitty.**
 
-<a href="https://github.com/zisra/KittyCart/releases/latest/download/KittyCart.dmg"><img src="docs/download.png" width="250" alt="Download for Mac"></a>
+<a href="https://github.com/zisra/KittyKart/releases/latest/download/KittyKart.dmg"><img src="docs/download.png" width="250" alt="Download for Mac"></a>
 
-[ZIP](https://github.com/zisra/KittyCart/releases/latest/download/KittyCart.zip) · [All versions](https://github.com/zisra/KittyCart/releases)
+[ZIP](https://github.com/zisra/KittyKart/releases/latest/download/KittyKart.zip) · [All versions](https://github.com/zisra/KittyKart/releases)
 
 Needs macOS 26 or later and Apple silicon (M1 or newer).
 
@@ -24,7 +24,7 @@ Five worlds, each with a race, a coin rush and a time trial. Play with the keybo
 
 The app isn't notarized by Apple, so macOS blocks it at first. You only need to do this once:
 
-1. Drag **Kitty Cart** to Applications, open it, and close the warning.
+1. Drag **Kitty Kart** to Applications, open it, and close the warning.
 2. Go to **System Settings > Privacy & Security** and scroll down to **Security**.
 3. Click **Open Anyway** and enter your password.
 
