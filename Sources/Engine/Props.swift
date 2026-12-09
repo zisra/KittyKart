@@ -3,6 +3,7 @@ import simd
 /// Every prop is modelled in code around its own origin, standing on y = 0.
 extension Mesh {
     mutating func roundTree(_ low: Int, _ high: Int, _ g: inout SeededRNG, bark: Int = 0x8A5E46, lush: Int = 300) {
+        if lush == 0 { farTree(low, high, bark: bark, &g); return }
         let b = lin(bark), lean = V3(g.f(-0.5,0.5), 0, g.f(-0.5,0.5)), l = lin(low), h = lin(high)
         sway = 0; rope([V3(0,-0.6,0), V3(0.05,1.2,0), lean*0.5 + V3(0,2.6,0), lean + V3(0,4.2,0)], [0.62,0.38,0.3,0.2], b * 0.8, top: b)
         rope([lean*0.4 + V3(0,2.2,0), lean + V3(1.1,3.6,0.4)], [0.2,0.1], b); rope([lean*0.4 + V3(0,2.5,0), lean + V3(-1.0,3.9,-0.5)], [0.18,0.1], b)
@@ -12,21 +13,29 @@ extension Mesh {
         foliage(lean + V3(-1.45,4.5,-0.6), V3(1.55,1.3,1.5), l, h, count: lush/2, size: 0.27, &g)
         sway = 0
     }
-    mutating func pine(_ low: Int, _ high: Int, snow: Bool, _ g: inout SeededRNG) {
-        let l = lin(low), h = lin(high), white = lin(0xF6FAFF)
-        glow = snow ? 0.08 : 0; tube(0.3, 2, lin(0x6E4B3C), at: V3(0,-0.5,0), seg: 7); sway = 0.25
-        for k in 0..<5 {
-            let y = 1.3 + Float(k)*1.35, r = 2.35 - Float(k)*0.42, off = g.f(0, 6), n = 9
-            for j in 0..<n { // drooping skirts of needles
-                let a0 = off + Float(j)/Float(n)*2 * .pi, a1 = off + Float(j+1)/Float(n)*2 * .pi, am = (a0+a1)/2
-                let top = V3(0, y + 1.9, 0), p0 = V3(cos(a0)*r*0.86, y+0.1, sin(a0)*r*0.86), p1 = V3(cos(a1)*r*0.86, y+0.1, sin(a1)*r*0.86), tipP = V3(cos(am)*r*1.12, y-0.28, sin(am)*r*1.12)
-                let nn = simd_normalize(V3(cos(am), 0.75, sin(am))), hi = snow ? mix(h, white, 0.7) : h
-                tri(top, p1, tipP, hi, normal: nn, tip: l); tri(top, tipP, p0, hi, normal: nn, tip: l)
-                tri(V3(0,y+0.5,0), p0, tipP, l*0.5, normal: V3(0,-1,0)); tri(V3(0,y+0.5,0), tipP, p1, l*0.5, normal: V3(0,-1,0))
-            }
-            if snow { ball(V3(0, y+1.05, 0), V3(r*0.46, 0.5, r*0.46), white, bump: 0.1, seg: 8) }
-        }
-        sway = 0; glow = 0
+    /// A tree seen from far off: the same shape and colours in a few soft puffs.
+    mutating func farTree(_ low: Int, _ high: Int, bark: Int = 0x8A5E46, _ g: inout SeededRNG) {
+        let l = lin(low), h = lin(high), b = lin(bark); spin([(0.55,-0.8),(0.25,3.6)], b*0.8, top: b, seg: 6); sway = 0.55
+        ball(V3(0,5.3,0), V3(2.25,2,2.25), l, top: h, bump: 0.14, seg: 10)
+        for k in 0..<4 { let a = Float(k)*1.5708 + g.f(-0.5,0.5); ball(V3(cos(a)*1.5, g.f(4.1,5.5), sin(a)*1.5), g.f(1.05,1.45), l, top: h, bump: 0.08, seg: 7) }; sway = 0
+    }
+    /// Plump tiers with a scalloped hem, and snow lying on top of each.
+    mutating func pine(_ low: Int, _ high: Int, snow: Bool, fine: Bool = true, _ g: inout SeededRNG) {
+        tube(0.32, 2, lin(0x8A6250), at: V3(0,-0.5,0), seg: 8); sway = 0.2
+        for k in 0..<4 { pineTier(y: 1.15 + Float(k)*1.5, r: 2.3 - Float(k)*0.47, h: 2.5 - Float(k)*0.2, lin(low), lin(high), snow: snow, seg: fine ? 28 : 14, turn: g.f(0,6)) }
+        sway = 0
+    }
+    mutating func farPine(_ low: Int, _ high: Int, _ g: inout SeededRNG) {
+        for k in 0..<2 { pineTier(y: 0.7 + Float(k)*2, r: 2.1 - Float(k)*0.6, h: 3.2, lin(low), lin(high), snow: true, seg: 10, turn: g.f(0,6)) }
+    }
+    private mutating func pineTier(y: Float, r: Float, h: Float, _ l: V3, _ hi: V3, snow: Bool, seg: Int, turn: Float) {
+        let prof: [(Float, Float)] = [(0.04,1),(0.2,0.84),(0.46,0.5),(0.76,0.2),(1,0),(0.9,-0.07),(0.35,0.1)], white = lin(0xF8FBFF), base = p.count, waves: Float = seg > 12 ? 7 : 5
+        for (j, (pr, py)) in prof.enumerated() { for b in 0...seg {
+            let a = Float(b % seg)/Float(seg)*2 * .pi + turn, hem = sin(a*waves), q = r*pr*(1 + 0.1*hem*pr), under = j > 4, d = V3(sin(a), 0, cos(a))
+            let leafy = mix(hi, l, smooth(0.45, 1, pr)), frost = snow && !under ? smooth(0.12, -0.12, pr - 0.72 - 0.12*hem) : 0
+            vertex(V3(0, y + py*h - 0.14*h*(hem < 0 ? -hem*0.5 : 0)*pr, 0) + d*q, under ? V3(0,-1,0) + d*0.3 : d + V3(0, 0.75, 0), under ? l*0.55 : mix(leafy, white, frost*0.94))
+        } }
+        for a in 0..<(prof.count-1) { for b in 0..<seg { let x = UInt32(base + a*(seg+1) + b), z = x + UInt32(seg+1); i += [x, z, x+1, x+1, z, z+1] } }
     }
     mutating func palm(_ g: inout SeededRNG) {
         let lean = V3(g.f(1.2,2.6), 0, 0), bark = lin(0xA97C55); var pts: [V3] = [], rad: [Float] = []
@@ -34,12 +43,16 @@ extension Mesh {
         sway = 0.15; rope(pts, rad, bark*0.7, top: bark); let c = pts.last!; sway = 0.8
         for k in 0..<10 {
             let a = Float(k)/10*2 * .pi + g.f(-0.15,0.15), d = V3(cos(a),0,sin(a)), side = V3(-d.z,0,d.x), len = g.f(3.1,4.1), up = g.f(0.5,1.5); var prev = c, pw: Float = 0.12
-            for j in 1...6 { let t = Float(j)/6, q = c + d*len*t + V3(0, up*sin(t*2.2)*1.1 - t*t*2.5, 0), w = 0.72*sin(min(t*1.05,1) * .pi*0.93 + 0.1)
-                let col = mix(lin(0x3F8E4B), lin(0xB9DA5E), t), nn = simd_normalize(V3(0,1,0) + d*0.35)
+            for j in 1...9 { let t = Float(j)/9, q = c + d*len*t + V3(0, up*sin(t*2.2)*1.1 - t*t*2.5, 0), w = 0.72*sin(min(t*1.05,1) * .pi*0.93 + 0.1)
+                let col = mix(lin(0x46A06A), lin(0xC6E694), t), nn = simd_normalize(V3(0,1,0) + d*0.35)
                 for s: Float in [-1,1] { leaf(prev, prev + side*s*pw - V3(0,pw*0.4,0), q + side*s*w - V3(0,w*0.4,0), q, col, normal: simd_normalize(nn + side*s*0.5)) }
                 prev = q; pw = w }
         }
         sway = 0.15; for k in 0..<3 { let a = Float(k)*2.1; ball(c + V3(cos(a)*0.35,-0.35,sin(a)*0.35), 0.3, lin(0x8B5A3A), seg: 7) }; sway = 0
+    }
+    mutating func farPalm(_ g: inout SeededRNG) {
+        let lean = V3(g.f(0.8,2), 0, 0), top = lean + V3(0,6.6,0); rope([V3(0,-1,0), lean*0.3 + V3(0,3,0), top], [0.4,0.3,0.22], lin(0xA97C62), seg: 4)
+        for k in 0..<7 { let a = Float(k)*0.9 + g.f(-0.15,0.15), d = V3(cos(a),0,sin(a)), s = V3(-d.z,0,d.x)*0.75, mid = top + d*1.8 + V3(0,0.55,0); leaf(top, top, mid + s, mid - s, lin(0x46A06A), normal: V3(0,1,0) + d*0.4, tip: lin(0x86CC7E)); leaf(mid - s, mid + s, top + d*3.5 - V3(0,1.1,0), top + d*3.5 - V3(0,1.1,0), lin(0x86CC7E), normal: V3(0,0.8,0) + d*0.6, tip: lin(0xC6E694)) }
     }
     mutating func rock(_ col: Int, _ g: inout SeededRNG, snow: Bool = false) {
         let c = lin(col), k = g.f(0.6,1.3); ball(V3(g.f(0,40),0,0) * 0 + V3(0,0.35,0), V3(1.5*k,1.05,1.2), c*0.65, top: snow ? lin(0xF8FBFF) : c*1.1, bump: 0.34, seg: 9)
@@ -63,7 +76,7 @@ extension Mesh {
             ball(top + V3(0,0.05,0), s*0.55, lin(0xFFD25E), seg: 5); glow = 0
         }; sway = 0
     }
-    private mutating func window(_ o: V3, _ lit: Bool, yaw: Float = 0) {
+    mutating func window(_ o: V3, _ lit: Bool, yaw: Float = 0) {
         at(o, yaw: yaw) { m in m.box(.zero, V3(0.95,1.05,0.12), lin(0xFFFAF0), round: 0.05); m.glow = lit ? 2.2 : 0.15; m.box(V3(0,0,0.05), V3(0.72,0.82,0.08), lin(lit ? 0xFFC770 : 0x9FD6EE), round: 0.03); m.glow = 0
             m.box(V3(0,0,0.1), V3(0.07,0.82,0.05), lin(0xFFFAF0), round: 0.01); m.box(V3(0,0,0.1), V3(0.72,0.07,0.05), lin(0xFFFAF0), round: 0.01) }
     }
@@ -122,9 +135,10 @@ extension Mesh {
             for k in 0..<10 { let q0 = Float(k)/10*6.2832, q1 = Float(k+1)/10*6.2832, c = lin(k % 2 == 0 ? a : 0xFFF8EE), d = V3(sin((q0+q1)/2),1.2,cos((q0+q1)/2)); m.tri(V3(sin(q0)*2.1,2.7,cos(q0)*2.1), V3(sin(q1)*2.1,2.7,cos(q1)*2.1), V3(0,3.6,0), c, normal: simd_normalize(d)); m.tri(V3(sin(q1)*2.1,2.7,cos(q1)*2.1), V3(sin(q0)*2.1,2.7,cos(q0)*2.1), V3(0,3.5,0), c*0.5, normal: V3(0,-1,0)) } }
         box(V3(1.9,0.1,0.3), V3(1.3,0.1,2.6), lin(a), round: 0.05); ball(V3(-1.5,0.4,1), 0.42, lin(0xFFFFFF), top: lin(a), seg: 10)
     }
-    mutating func lantern(_ col: Int) {
+    /// `after` is how far the race must get before it lights up.
+    mutating func lantern(_ col: Int, after s: Float) {
         box(V3(0,0.15,0), V3(0.9,0.5,0.9), lin(0x5B5478), round: 0.1); tube(0.13, 3.5, lin(0x4A3A5E), seg: 8); box(V3(0,3.5,0), V3(1.7,0.14,0.14), lin(0x4A3A5E), round: 0.04)
-        for s: Float in [-1,1] { let o = V3(s*0.72,2.65,0); sway = 0.1; glow = 5; spin([(0.2,-0.48),(0.4,-0.3),(0.48,0),(0.4,0.3),(0.2,0.48)], lin(col)*0.8, top: lin(0xFFC878), seg: 12, at: o, smoothRings: true); glow = 0; for y: Float in [-0.55,0.45] { tube(0.23, 0.1, lin(0x4A3A5E), at: o + V3(0,y,0), seg: 8) }; tube(0.02, 0.4, lin(0x4A3A5E), at: o + V3(0,0.5,0), seg: 4); sway = 0 }
+        for e: Float in [-1,1] { let o = V3(e*0.72,2.65,0); sway = 0.1; glow = 100 + s; spin([(0.2,-0.48),(0.4,-0.3),(0.48,0),(0.4,0.3),(0.2,0.48)], lin(col)*0.8, top: lin(0xFFC878), seg: 12, at: o, smoothRings: true); glow = 0; for y: Float in [-0.55,0.45] { tube(0.23, 0.1, lin(0x4A3A5E), at: o + V3(0,y,0), seg: 8) }; tube(0.02, 0.4, lin(0x4A3A5E), at: o + V3(0,0.5,0), seg: 4); sway = 0 }
     }
     mutating func pagoda(_ roof: Int, tiers: Int = 3) {
         box(V3(0,0,0), V3(9,1.2,9), lin(0x7D769C), round: 0.2)
@@ -144,6 +158,7 @@ extension Mesh {
         glow = gl; for k in 0..<6 { let h = k == 0 ? g.f(4.5,6.5) : g.f(1.4,3.4), r = h*0.15, an = Float(k)*1.26
             at(k == 0 ? V3(0,-0.4,0) : V3(cos(an)*0.9,-0.4,sin(an)*0.9), yaw: -an + .pi/2, pitch: k == 0 ? 0.06 : g.f(0.25,0.6)) { m in m.spin([(r*0.8,0),(r,h*0.72),(0,h)], lin(a), top: lin(b), seg: 6) } }; glow = 0
     }
+    /// An arch of cut ice over the road: flat facets, deep blue at the feet and pale at the crown, capped with snow.
     mutating func snowman() {
         let w = lin(0xF8FBFF), s = lin(0xC3D6F0); ball(V3(0,0.9,0), 1.2, s, top: w, seg: 14); ball(V3(0,2.45,0), 0.85, s, top: w, seg: 14); ball(V3(0,3.65,0), 0.62, s, top: w, seg: 14)
         for x: Float in [-0.2,0.2] { ball(V3(x,3.78,0.55), 0.08, lin(0x2B2440), seg: 6) }; at(V3(0,3.6,0.55), pitch: .pi/2) { m in m.spin([(0.12,0),(0,0.75)], lin(0xFF8B3D), seg: 8) }
@@ -156,10 +171,15 @@ extension Mesh {
         for q in 0..<rows { for k in 0..<seg { let u = UInt32(base + q*(seg+1) + k), v = u + UInt32(seg+1); i += [u,v,u+1,u+1,v,v+1] } }
         if rings { for k in 0..<64 { let a0 = Float(k)/64*6.2832, a1 = Float(k+1)/64*6.2832; for (r0, r1, c) in [(Float(1.35),Float(1.6),lin(0xFFE3B8)),(1.66,2.0,lin(0xFFB4E4)),(2.05,2.2,lin(0xB9D9FF))] { leaf(V3(cos(a0)*r*r0,0,sin(a0)*r*r0), V3(cos(a1)*r*r0,0,sin(a1)*r*r0), V3(cos(a1)*r*r1,0,sin(a1)*r*r1), V3(cos(a0)*r*r1,0,sin(a0)*r*r1), c, normal: V3(0,1,0)) } } }; glow = 0
     }
-    mutating func island(_ g: inout SeededRNG, r: Float) {
-        let rk = lin(0x7A62B0); ball(V3(0,-r*0.5,0), V3(r*0.82,r*0.95,r*0.82), rk*0.45, top: rk, bump: 0.3, seg: 14); ball(V3(0,-0.3,0), V3(r,r*0.22,r), lin(0x5E9E9A), top: lin(0x9FE8C0), bump: 0.12, seg: 18)
-        for _ in 0..<4 { let a = g.f(0,6.28), q = g.f(0.15,0.65)*r; at(V3(cos(a)*q, r*0.13, sin(a)*q), yaw: a, scale: r*0.13) { m in m.roundTree(g.pick([0xD45CA8,0x7C5CE0,0x3FA8C8]), g.pick([0xFFB4E4,0xC9B4FF,0xA8F0FF]), &g, bark: 0x5A4080, lush: 150) } }
-        at(V3(r*0.2,r*0.12,-r*0.3), scale: r*0.12) { m in m.crystal(0x7CE8FF, 0xFF9BE4, &g, glow: 1.6) }
+    /// A floating garden on an upside-down swirl of soft-serve rock.
+    mutating func island(_ g: inout SeededRNG, r: Float, home: Bool = false) {
+        let hi = lin(0xE3C4F6), lo = lin(0x9C86E0); glow = 0.12
+        for (y, w, h) in [(-0.22,0.93,0.34),(-0.56,0.72,0.36),(-0.9,0.48,0.32),(-1.18,0.26,0.28),(-1.4,0.11,0.2)] as [(Float,Float,Float)] { ball(V3(0.05*sin(y*9),y,0.05*cos(y*9))*r, V3(w,h,w)*r, mix(lo, lin(0xF2A8DC), -y*0.35), top: hi, bump: 0.05, seg: 18) }
+        ball(V3(0,-0.02*r,0), V3(r,r*0.17,r), lin(0x74CDB8), top: lin(0xB4F0D2), bump: 0.06, seg: 22)
+        for k in 0..<9 { let a = Float(k)*0.698 + g.f(-0.2,0.2); ball(V3(cos(a)*0.93,-0.07 - g.f(0,0.07),sin(a)*0.93)*r, V3(0.17,g.f(0.1,0.2),0.17)*r, lin(0x74CDB8), top: lin(0xA6E8CA), seg: 8) } // icing over the edge
+        for _ in 0..<(home ? 2 : 4) { let a = g.f(0.6,5.2), q = g.f(0.3,0.68)*r, w = g.pick([(0xE27AB8,0xFFCBEA),(0x9478EA,0xDACBFF),(0x5CB8D4,0xBCF2FF)]); at(V3(cos(a)*q, r*0.12, sin(a)*q), yaw: a, scale: r*0.12) { m in m.roundTree(w.0, w.1, &g, bark: 0x7A5EA4, lush: 120); m.glow = 0.12 } }
+        glow = 0; if home { at(V3(0,r*0.13,0), yaw: g.f(0,6), scale: r*0.1) { $0.cottage(0xFFF1FA, g.pick([0xFF9BD0,0x9C8CF0,0x7CC8EC]), lit: true, &g) } }
+        else { at(V3(r*0.2,r*0.12,-r*0.3), scale: r*0.12) { m in m.crystal(0x7CE8FF, 0xFF9BE4, &g, glow: 0.9) } }
     }
     /// A round little spectator. `phase` offsets its hop.
     mutating func fan(_ fur: Int, ears: Int, shirt: Int, phase: Float) {
@@ -170,7 +190,7 @@ extension Mesh {
     }
     mutating func stand(_ col: Int, _ g: inout SeededRNG) {
         let c = lin(col); for k in 0..<4 { let y = Float(k)*0.95; box(V3(0,y*0.5+0.2,-Float(k)*1.6), V3(17,y+0.9,1.6), lin(0xFFF3E2)*0.9, round: 0.08, top: k % 2 == 0 ? c : lin(0xFFF3E2))
-            for j in 0..<11 where g.f(0,1) < 0.86 { at(V3(Float(j)*1.48 - 7.4 + g.f(-0.2,0.2), y+0.65, -Float(k)*1.6), scale: g.f(0.85,1.05)) { m in m.fan(g.pick([0xF7B27A,0xFFF3E2,0xB98562,0xC3B2EC,0xD7D3DE,0x8ED081,0xFFC4B0]), ears: Int(g.f(0,2.99)), shirt: g.pick([0xFF6F9C,0x48C6F0,0xFFC36B,0xB98CFF,0x6BCB8B]), phase: g.f(0,1)) } } }
+            for j in 0..<11 where g.f(0,1) < 0.86 { at(V3(Float(j)*1.48 - 7.4 + g.f(-0.2,0.2), y+0.65, -Float(k)*1.6), scale: g.f(0.85,1.05)) { m in m.fan(g.pick([0xFFD0A8,0xFFF6EA,0xE0C0A4,0xD9CCF7,0xECE8F2,0xB9E4B4,0xFFD9CC]), ears: Int(g.f(0,2.99)), shirt: g.pick([0xFFA3C0,0x94DCF5,0xFFDA9C,0xD0B6FF,0xA2DFB5]), phase: g.f(0,1)) } } }
         for x: Float in [-8.6,0,8.6] { tube(0.16, 7.4, lin(0xFFF8EE), at: V3(x,0,-6), seg: 8) }
         for k in 0..<9 { sway = 0.12; let x0 = Float(k)*2 - 9, q = k % 2 == 0 ? c : lin(0xFFF8EE); leaf(V3(x0,7.5,-6.4), V3(x0+2,7.5,-6.4), V3(x0+2,6.4,1.2), V3(x0,6.4,1.2), q, normal: simd_normalize(V3(0,1,0.15))); leaf(V3(x0,6.4,1.2), V3(x0+2,6.4,1.2), V3(x0+1.5,5.7,1.25), V3(x0+0.5,5.7,1.25), q, normal: V3(0,0.4,1)); sway = 0 }
     }
@@ -179,7 +199,6 @@ extension Mesh {
         rope((0...14).map { q(Float($0)/14) }, [0.035], lin(0xFFF8EE), seg: 4); let n = Int(simd_distance(a, b) / 1.15), d = simd_normalize(b - a), nn = simd_normalize(simd_cross(d, V3(0,1,0)) + V3(0,0.4,0))
         for k in 0..<n { let o = q((Float(k)+0.5)/Float(n)), c = lin(cols[k % cols.count]); glow = glowing; sway = 0.3; if glowing > 0 { ball(o - V3(0,0.3,0), V3(0.2,0.27,0.2), c, seg: 8) } else { leaf(o - d*0.38, o + d*0.38, o - V3(0,0.85,0), o - V3(0,0.85,0), c, normal: nn) } }; sway = 0; glow = 0
     }
-    mutating func cloud(_ g: inout SeededRNG) { var x: Float = -13; while x < 13 { let r = (6.5 - abs(x)*0.32)*g.f(0.75,1.2); ball(V3(x, r*0.4, g.f(-2.5,2.5)), V3(r*1.15,r*0.85,r), V3(1,1,1), bump: 0.2, seg: 22); for _ in 0..<3 { let q = r*g.f(0.35,0.6), a = g.f(-1.2,1.2); ball(V3(x + sin(a)*r, r*0.4 + cos(a)*r*0.72, g.f(-3,3)), q, V3(1,1,1), bump: 0.2, seg: 16) }; x += r*0.7 } }
     mutating func chevron(_ col: Int, left: Bool) {
         for x: Float in [-1.6,1.6] { tube(0.1, 2.6, lin(0xFFF8EE), at: V3(x,-0.6,0), seg: 6) }; box(V3(0,2.2,0), V3(4.4,1.6,0.2), lin(0xFFF8EE), round: 0.1); glow = 0.5
         for k in -1...1 { for s: Float in [-1,1] { at(V3(Float(k)*1.3 + (left ? -0.15 : 0.15), 2.2 + s*0.28, 0.13), roll: (left ? 1 : -1)*s*0.75) { m in m.box(.zero, V3(0.9,0.24,0.06), lin(col), round: 0.03) } } }; glow = 0

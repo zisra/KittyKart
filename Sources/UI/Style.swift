@@ -25,21 +25,26 @@ struct Shake: GeometryEffect { var n: CGFloat; var animatableData: CGFloat { get
     func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: sin(n * .pi*5)*7, y: 0)) } }
 
 /// Glass row used by every menu. The selected one takes the world's colour and leans forward.
-struct MenuButton: View { let title: String, symbol: String, selected: Bool, tint: Color; var width: CGFloat = 270; let action: () -> Void
-    @State private var hover = false
+/// Mouse and keyboard share that one highlight: pointing at a row selects it, so there is no separate hover look.
+/// The glass never changes shape or tint. Interactive glass stretches towards the pointer and comes apart from the colour,
+/// and changing the tint of glass inside a GlassEffectContainer freezes the slide for a third of a second.
+struct MenuButton: View { let title: String, symbol: String, selected: Bool, tint: Color; var width: CGFloat = 270; let point: () -> Void, action: () -> Void; @Environment(\.calm) var calm
     var body: some View {
-        Button(action: action) { HStack(spacing: 14) { Image(systemName: symbol).font(.system(size: 18, weight: .bold)).frame(width: 26).symbolEffect(.bounce, value: selected); Text(title).font(.round(20)); Spacer(minLength: 0); Image(systemName: "chevron.right").font(.system(size: 13, weight: .heavy)).opacity(selected ? 0.9 : 0).offset(x: selected ? 0 : -8) }
-            .foregroundStyle(.white).padding(.horizontal, 20).frame(width: width, height: 58).contentShape(.capsule) }
-        .buttonStyle(.plain).glassEffect(selected ? .regular.tint(tint.opacity(0.75)).interactive() : .regular.interactive(), in: .capsule)
-        .scaleEffect(hover ? 1.03 : 1).offset(x: selected ? 10 : 0).onHover { hover = $0 }.animation(.spring(duration: 0.35, bounce: 0.4), value: selected).animation(.spring(duration: 0.3), value: hover)
+        Button(action: action) { HStack(spacing: 14) { Image(systemName: symbol).font(.system(size: 18, weight: .bold)).frame(width: 26).symbolEffect(.bounce, value: selected); Text(title).font(.round(20)); Spacer(minLength: 0); Image(systemName: "chevron.right").font(.system(size: 13, weight: .heavy)).opacity(selected ? 0.9 : 0).offset(x: selected || calm ? 0 : -8) }
+            .foregroundStyle(.white).padding(.horizontal, 20).frame(width: width, height: 58).background { Capsule().fill(tint.opacity(0.8)).opacity(selected ? 1 : 0) }.contentShape(.capsule) }
+        .buttonStyle(.plain).glassEffect(.regular, in: .capsule).offset(x: selected && !calm ? 10 : 0)
+        .onContinuousHover { if case .active = $0 { point() } }.animation(Motion.of(.spring(duration: 0.3, bounce: 0.3)), value: selected)
     } }
+/// A quiet light under the pointer, for controls that are clicked rather than stepped through. It never changes their size.
+struct HoverLight: ViewModifier { var dark = false; @State private var on = false
+    func body(content: Content) -> some View { content.brightness(on ? (dark ? -0.08 : 0.1) : 0).onHover { on = $0 }.animation(.easeOut(duration: 0.15), value: on) } }
 struct IconButton: View { let symbol: String, label: String, action: () -> Void
     var body: some View { Button(action: action) { Image(systemName: symbol).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).frame(width: 42, height: 42).contentShape(.circle) }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).help(label).accessibilityLabel(label) } }
 
 struct Wallet: View { @Environment(AppModel.self) var app
     var body: some View { GlassEffectContainer(spacing: 10) { HStack(spacing: 10) {
         HStack(spacing: 7) { Image(systemName: "star.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Color(hex: 0xFFD25E)); HStack(spacing: 5) { Text("\(app.save.totalStars)").contentTransition(.numericText()); Text("/ 45").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 42).glassEffect(.regular, in: .capsule)
-        HStack(spacing: 7) { CoinIcon(size: 22); Text("\(app.save.coins)").contentTransition(.numericText(value: Double(app.save.coins))) }.padding(.horizontal, 16).frame(height: 42).glassEffect(.regular, in: .capsule).modifier(Shake(n: CGFloat(app.refused)))
+        HStack(spacing: 7) { CoinIcon(size: 22); if app.sandbox { Image(systemName: "infinity") } else { Text("\(app.save.coins)").contentTransition(.numericText(value: Double(app.save.coins))) } }.padding(.horizontal, 16).frame(height: 42).glassEffect(.regular, in: .capsule).modifier(Shake(n: CGFloat(app.refused)))
     }.font(.round(17).monospacedDigit()).foregroundStyle(.white) } } }
 
 extension View {

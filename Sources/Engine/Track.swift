@@ -1,6 +1,6 @@
 import simd
 
-struct Spot { let s: Float, lat: Float }
+struct Spot { let s: Float, lat: Float; var r: Float = 0 }
 
 /// A closed circuit with hills and banked corners, sampled evenly along its centre line.
 /// "lateral" is the distance to the right of the centre.
@@ -9,7 +9,7 @@ final class Track {
     private(set) var points: [V3] = [], flat: [V3] = [], tangents: [V3] = [], bank: [Float] = [], curve: [Float] = [], bridge: [Float] = []
     private(set) var length: Float = 0, step: Float = 0
     let count = 720
-    private(set) var ramps: [Spot] = [], pads: [Spot] = [], gifts: [Spot] = [], lamps: [V3] = []
+    private(set) var ramps: [Spot] = [], pads: [Spot] = [], gifts: [Spot] = [], puddles: [Spot] = [], lamps: [V3] = []
     static let rampLength: Float = 9, rampHeight: Float = 1.9, rampHalf: Float = 3.4
 
     init(_ t: Theme) {
@@ -65,6 +65,9 @@ final class Track {
         for k in 0..<3 { if let s = best(95) { ramps.append(Spot(s: s, lat: [0, -3, 3][k])) } }
         for k in 0..<3 { if let s = best(62) { pads.append(Spot(s: s, lat: [3.5, -3.5, 0][k])) } }
         for _ in 0..<3 { if let s = best(48) { for l: Float in [-5.4, -1.8, 1.8, 5.4] { gifts.append(Spot(s: s, lat: l)) } } }
+        if theme.road == .beach { // rain left over from the afternoon
+            for (f, lat, r) in [(0.155,-4.6,2.4),(0.185,3.8,1.9),(0.235,-2,2.2),(0.4,4.6,2.3),(0.63,-4.4,2.5),(0.648,1.6,1.7),(0.7,4.4,2.2),(0.87,-3.6,2.3),(0.965,5,2)] as [(Float, Float, Float)] { puddles.append(Spot(s: length*f, lat: lat, r: r)) }
+        }
         if theme.night && theme.hasGround {
             var s: Float = 12, side: Float = 1
             while s < length - 8 { lamps.append(position(s, lateral: side * (half + 2.6))); s += 24; side = -side }

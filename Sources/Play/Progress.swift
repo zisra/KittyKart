@@ -2,7 +2,7 @@ import Foundation
 
 enum EventKind: Int, CaseIterable, Codable { case race, rush, trial
     var title: String { ["Grand Prix", "Coin Rush", "Time Trial"][rawValue] }
-    var symbol: String { ["flag.checkered", "pawprint.circle.fill", "stopwatch.fill"][rawValue] }
+    var symbol: String { ["flag.checkered", "centsign.circle.fill", "stopwatch.fill"][rawValue] }
 }
 struct EventSpec: Equatable {
     let world: Int, kind: EventKind
@@ -20,7 +20,7 @@ struct EventSpec: Equatable {
         }
     }
     var summary: String {
-        switch kind { case .race: "3 laps, 6 racers"; case .rush: "Grab what you can in 60 seconds"; case .trial: "2 laps against your own ghost" }
+        switch kind { case .race: "3 laps, 6 racers"; case .rush: "Collect coins for 60 seconds"; case .trial: "2 laps against your own ghost" }
     }
 }
 func timeText(_ t: Float, short: Bool = false) -> String { short ? String(format: "%d:%02d", Int(t)/60, Int(t) % 60) : String(format: "%d:%05.2f", Int(t)/60, t.truncatingRemainder(dividingBy: 60)) }
@@ -38,10 +38,10 @@ struct Mission: Codable, Identifiable, Equatable {
         let n = Int(target)
         switch goal {
         case .coins: return "Collect \(n) coins"; case .drift: return "Drift for \(n) seconds"; case .tricks: return "Land \(n) tricks"; case .podiums: return n == 1 ? "Finish on a podium" : "Finish on \(n) podiums"
-        case .boost: return "Boost for \(n) seconds"; case .draft: return "Slipstream for \(n) seconds"; case .gifts: return "Open \(n) gifts"; case .launches: return n == 1 ? "Nail a rocket start" : "Nail \(n) rocket starts"
+        case .boost: return "Boost for \(n) seconds"; case .draft: return "Slipstream for \(n) seconds"; case .gifts: return "Open \(n) gifts"; case .launches: return n == 1 ? "Get a rocket start" : "Get \(n) rocket starts"
         }
     }
-    var symbol: String { ["pawprint.circle.fill","arrow.trianglehead.turn.up.right.circle.fill","sparkles","trophy.fill","flame.fill","wind","gift.fill","bolt.fill"][goal.rawValue] }
+    var symbol: String { ["centsign.circle.fill","arrow.trianglehead.turn.up.right.circle.fill","sparkles","trophy.fill","flame.fill","wind","gift.fill","bolt.fill"][goal.rawValue] }
     static func make(_ g: Goal, tier: Int) -> Mission {
         let k = 1 + Float(min(tier, 12))*0.22, base: Float = [60,15,4,1,12,6,5,1][g.rawValue]
         return Mission(goal: g, target: (base*k).rounded(), reward: 80 + min(tier, 12)*20)
@@ -61,15 +61,27 @@ struct Save: Codable {
     var racers: Set<Int> = [0, 1], paints: Set<Int> = [0, 1], trails: Set<Int> = [0], racer = 0, paint = 0, trail = 0
     var upgrades = [0, 0, 0], missions: [Mission] = [], missionTier = 0, world = 0
     var music = 0.7, effects = 0.9, smooth = true
+    var muted: Bool? // optional, like any setting added later: a missing required one would make older saves unreadable
+
+    var kart: Int?, karts: Set<Int>?, taught: Bool?   // `taught`: the first race's lesson is over
+    var kartsOwned: Set<Int> { karts ?? [0] }
+
+    var everythingOpen: Bool? // only ever set on Sandbox's temporary copy
 
     static let upgradeCosts = [100, 200, 350, 550, 800]
     static let prizes = [120, 80, 60, 40, 30, 20]
     var totalStars: Int { stars.values.reduce(0, +) }
     func stars(_ e: EventSpec) -> Int { stars[e.id] ?? 0 }
-    func worldOpen(_ w: Int) -> Bool { totalStars >= Theme.all[w].stars }
+    func worldOpen(_ w: Int) -> Bool { everythingOpen == true || totalStars >= Theme.all[w].stars }
     /// Each event opens once you have a star in the one before it.
-    func open(_ e: EventSpec) -> Bool { worldOpen(e.world) && (e.kind == .race || stars(EventSpec(world: e.world, kind: EventKind(rawValue: e.kind.rawValue - 1)!)) > 0) }
+    func open(_ e: EventSpec) -> Bool { worldOpen(e.world) && (e.kind == .race || everythingOpen == true || stars(EventSpec(world: e.world, kind: EventKind(rawValue: e.kind.rawValue - 1)!)) > 0) }
 
+    /// Where to point the player: the first open event without a star, or failing that the first with stars left to earn.
+    func nextEvent(in w: Int) -> Int {
+        let open = EventKind.allCases.map { EventSpec(world: w, kind: $0) }.filter(open)
+        return (open.first { stars($0) == 0 } ?? open.first { stars($0) < 3 })?.kind.rawValue ?? 0
+    }
+    mutating func openEverything() { everythingOpen = true; racers = Set(Racer.all.map(\.id)); paints = Set(Paint.all.map(\.id)); trails = Set(Trail.all.map(\.id)); karts = Set(Chassis.all.map(\.id)) }
     mutating func fillMissions() {
         while missions.count < 3 {
             let used = Set(missions.map(\.goal)), free = Mission.Goal.allCases.filter { !used.contains($0) }
@@ -98,7 +110,9 @@ struct Save: Codable {
     }
 
     // MARK: Disk
-    private static var url: URL {
+    static var testFolder: URL?   // the self-test never touches real progress
+    static var url: URL {
+        if let t = testFolder { return t.appendingPathComponent("save.json") }
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Kitten Kart", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); return d.appendingPathComponent("save.json")
     }

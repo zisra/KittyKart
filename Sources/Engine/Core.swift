@@ -56,6 +56,8 @@ struct Mesh {
     var p: [V3] = [], n: [V3] = [], c: [V4] = [], t: [V2] = [], i: [UInt32] = []
     var m = matrix_identity_float4x4
     var sway: Float = 0, glow: Float = 0
+    /// Triangles too small to be worth a shadow. Drawn with the rest, skipped in the shadow passes.
+    var fine: [UInt32] = []
 
     mutating func vertex(_ pos: V3, _ nor: V3, _ col: V3, sway w: Float? = nil) {
         let q = m * V4(pos, 1), r = m * V4(nor, 0)
@@ -145,14 +147,28 @@ struct Mesh {
     /// A soft cloud of leaves: shading normals point out from the centre, so it reads as one fluffy mass.
     mutating func foliage(_ o: V3, _ r: V3, _ low: V3, _ high: V3, count: Int, size: Float, _ g: inout SeededRNG) {
         ball(o, r * 0.9, low * 0.85, top: mix(low, high, 0.7), bump: 0.12, seg: 12)
-        for k in 0..<count {
-            let y = 1 - 2 * (Float(k) + 0.5) / Float(count), a = Float(k) * 2.39996 + g.f(-0.2, 0.2), q = sqrt(max(0, 1 - y*y))
-            let d = V3(cos(a)*q, y, sin(a)*q), pos = o + d * r * g.f(0.88, 1.05)
-            let j = simd_normalize(d + V3(g.f(-0.55,0.55), g.f(-0.4,0.6), g.f(-0.55,0.55)))
-            let x = simd_normalize(simd_cross(j, V3(0.13, 1, 0.21))) * size * g.f(0.7, 1.25), z = simd_normalize(simd_cross(x, j)) * size * g.f(0.8, 1.3)
-            let col = mix(low, high, clamp(smooth(-0.9, 0.95, d.y) + g.f(-0.16, 0.16), 0, 1))
-            leaf(pos - z, pos + x * 0.62, pos + z, pos - x * 0.62, col, normal: simd_normalize(d + V3(0, 0.25, 0)))
+        func tone(_ d: V3) -> V3 { mix(low, high, clamp(smooth(-0.9, 0.95, d.y) + g.f(-0.1, 0.1), 0, 1)) }
+        let puffs = clamp(count / 11, 9, 26)
+        for k in 0..<puffs { // each puff keeps some of the crown's own roundness, so the shading stays soft
+            let y = 1 - 1.75 * (Float(k) + 0.5) / Float(puffs), a = Float(k) * 2.39996 + g.f(-0.3, 0.3), q = sqrt(max(0, 1 - y*y)), d = V3(cos(a)*q, y, sin(a)*q)
+            let c = o + d * r * 0.74, w = r * g.f(0.36, 0.5), col = tone(d), b0 = p.count, rows = 5, seg = 8
+            for u in 0...rows { for v in 0...seg { let th = Float(u)/Float(rows) * .pi, ph = Float(v % seg)/Float(seg)*2 * .pi, e = V3(sin(th)*sin(ph), cos(th), sin(th)*cos(ph)); vertex(c + e*w, simd_normalize(e + d*0.9), mix(col*0.82, col*1.06, smooth(-0.8, 0.9, e.y))) } }
+            gridIndices(b0, rows, seg)
         }
+        for k in 0..<(count*3/5) { // small leaves, cupped round the crown
+            let y = 1 - 2 * (Float(k) + 0.5) / Float(count*3/5), a = Float(k) * 2.39996 + g.f(-0.2, 0.2), q = sqrt(max(0, 1 - y*y))
+            let d = V3(cos(a)*q, y, sin(a)*q), pos = o + d * r * g.f(0.98, 1.12), j = simd_normalize(d + V3(g.f(-0.5,0.5), g.f(-0.3,0.6), g.f(-0.5,0.5))), s = size * g.f(0.5, 0.85)
+            let x = simd_normalize(simd_cross(j, V3(0.13, 1, 0.21))) * s * 0.52, z = simd_normalize(simd_cross(x, j)) * s, col = tone(d), nn = simd_normalize(d + V3(0, 0.25, 0)), b0 = UInt32(p.count)
+            for e in [z*1.1, z*0.35 + x, x*0.8 - z*0.55, -z, -x*0.8 - z*0.55, z*0.35 - x] { vertex(pos + e, nn, col) }
+            for (u, v) in [(1,2),(2,3),(3,4),(4,5)] as [(UInt32, UInt32)] { fine += [b0, b0+u, b0+v, b0, b0+v, b0+u] }
+        }
+    }
+    /// Moves the fine triangles into a mesh of their own.
+    mutating func takeFine() -> Mesh? {
+        if fine.isEmpty { return nil }
+        var o = Mesh(), map: [UInt32: UInt32] = [:]; for v in fine { if let k = map[v] { o.i.append(k) } else { let k = UInt32(o.p.count), j = Int(v); map[v] = k; o.p.append(p[j]); o.n.append(n[j]); o.c.append(c[j]); o.t.append(t[j]); o.i.append(k) } }; fine = []
+        var keep = Mesh(), back: [UInt32: UInt32] = [:]; for v in i { if let k = back[v] { keep.i.append(k) } else { let k = UInt32(keep.p.count), j = Int(v); back[v] = k; keep.p.append(p[j]); keep.n.append(n[j]); keep.c.append(c[j]); keep.t.append(t[j]); keep.i.append(k) } }
+        p = keep.p; n = keep.n; c = keep.c; t = keep.t; i = keep.i; return o
     }
 
     func geometry(_ mats: [SCNMaterial]) -> SCNGeometry {
