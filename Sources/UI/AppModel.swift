@@ -30,6 +30,7 @@ struct Popup: Identifiable, Equatable {
     var drift = 0
     var drafting = false
     var wrongWay = false
+    var live = false
     var dots: [HUDState.Dot] = []
     var order: [Int] = []
     /// Whether to show the speed dial. Like the pause button, it fades after 2 seconds at rest. It stays away before the start.
@@ -39,7 +40,7 @@ struct Popup: Identifiable, Equatable {
         if h.speed >= 2 { lastMoved = Date() } else if h.time == 0 { lastMoved = .distantPast }
         let roll = Date().timeIntervalSince(lastMoved) < 2; if moving != roll { withAnimation(Motion.of(.easeOut(duration: roll ? 0.2 : 0.4))) { moving = roll } }
         func set<T: Equatable>(_ k: ReferenceWritableKeyPath<HUDModel, T>, _ v: T) { if self[keyPath: k] != v { self[keyPath: k] = v } }
-        set(\.field, h.field); set(\.lap, h.lap); set(\.laps, h.laps); set(\.time, h.time); set(\.speed, Int(h.speed)); set(\.tank, h.tank); set(\.coins, h.coins); set(\.timeLeft, h.timeLeft); set(\.shield, h.shield); set(\.magnet, h.magnet); set(\.wrongWay, h.wrongWay); dots = h.dots
+        set(\.live, h.live); set(\.field, h.field); set(\.lap, h.lap); set(\.laps, h.laps); set(\.time, h.time); set(\.speed, Int(h.speed)); set(\.tank, h.tank); set(\.coins, h.coins); set(\.timeLeft, h.timeLeft); set(\.shield, h.shield); set(\.magnet, h.magnet); set(\.wrongWay, h.wrongWay); dots = h.dots
         if place != h.place || order != h.order || boosting != h.boosting || drift != h.driftLevel || drafting != h.drafting { withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.35))) { set(\.place, h.place); set(\.order, h.order); set(\.boosting, h.boosting); set(\.drift, h.driftLevel); set(\.drafting, h.drafting) } }
     }
 }
@@ -263,7 +264,9 @@ struct Popup: Identifiable, Equatable {
     func point(reset i: Int) { guard pointing, askingReset, resetIndex != i else { return }; resetIndex = i }
 
     /// Runs a testing tool and goes back to the race.
-    func sandboxRun(_ f: @escaping (Game) -> Void) { guard sandbox, screen == .race, outcome == nil else { return }; if paused { setPaused(false) }; game.run { if $0.phase == .racing { f($0) } } }
+    /// Sandbox's race tools work from GO to the finish line; the panel greys them out at other times.
+    var toolsLive: Bool { sandbox && screen == .race && outcome == nil && hud.live }
+    func sandboxRun(_ f: @escaping (Game) -> Void) { guard toolsLive else { return }; if paused { setPaused(false) }; game.run { if $0.phase == .racing { f($0) } } }
     var muted: Bool { save.muted ?? false }
     func setMuted(_ on: Bool) { save.muted = on; sound?.mute(on); if !on { sound?.play(.click) }; store(); showSoundNotice() }
     private func showSoundNotice() {
