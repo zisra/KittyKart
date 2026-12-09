@@ -277,6 +277,14 @@ enum DevTools {
             _ = m.key(.mute, down: true); _ = m.key(.mute, down: false); _ = snd.peak(0.4); let quiet = snd.peak(2); let was = m.muted; _ = m.key(.mute, down: true); _ = m.key(.mute, down: false); _ = snd.peak(0.4)
             check(was && quiet < 0.0001 && !m.muted && snd.peak(2) > 0.005 && v == (m.save.music, m.save.effects), "M mutes and unmutes: \(q)\(p ? ", paused" : "")") } }
         m.paused = false; m.setMuted(true); m.save.music = 0.4; m.volumesChanged(); check(!m.muted, "moving a volume slider unmutes")
+        do { // Mochi Bay's whale leaps from sea to sea, on drawn tracks too, or stays away; never through the grass
+            var leaps: [String] = []
+            for kind in ["", "circle", "jagged", "bean", "squiggle"] { guard let t = kind.isEmpty ? Theme.all[1] : try? Fit.theme(shape(kind), world: 1).get() else { continue }; let w = World(t), sea = t.water!
+                guard let wh = w.life.whale else { leaps.append("\(kind.isEmpty ? "own" : kind): none"); continue }
+                let land = (0...100).filter { k in let u = Float(k)/100, p = wh.from + wh.across*u + V3(0, -8 + 33*(1 - pow(u*2 - 1, 2)), 0), h = w.height(p); return h > sea - 0.5 && p.y < h + 3 }.count
+                let wet = [wh.sprays[0], wh.sprays[1]].allSatisfy { w.height($0.simdPosition) < sea - 1.5 }
+                leaps.append("\(kind.isEmpty ? "own" : kind): \(String(format: "%.2f", wh.s/w.track.length)) round\(land > 0 ? ", \(land) points in the land" : "")\(wet ? "" : ", splashes on land")"); if kind.isEmpty { check(abs(wh.s/w.track.length - 0.535) < 0.01, "Mochi Bay's own whale still leaps at its bridge") } }
+            check(leaps.allSatisfy { !$0.contains("land") } && leaps.count == 5, "Mochi Bay's whale never leaps through land, drawn tracks included (\(leaps.joined(separator: "; ")))") }
         for t in Theme.all { // the showpieces go over the road, never in it
             let w = World(t), k = w.track; let (blocked, first) = roadBlocked(w)
             check(blocked == 0, "\(t.name): nothing stands in the road\(blocked == 0 ? "" : " (\(blocked) points, one at \(first), \(w.nearest(first)/k.length) round)")"); check(w.life.residents.count > 9 && w.life.residents.allSatisfy { k.terrain($0.home.x, $0.home.z).distance > k.half + 2 }, "\(t.name): \(w.life.residents.count) residents, all off the road")

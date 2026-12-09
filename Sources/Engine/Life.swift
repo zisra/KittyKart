@@ -125,7 +125,23 @@ extension World {
     }
     /// Mochi Bay: a whale that leaps over the bridge as you arrive.
     private func callWhale(_ f: Float) {
-        let s = track.length*f, n = SCNNode(), body = piece(1.6) { $0.whale() }, tail = piece(1.6) { $0.whaleTail() }; tail.simdPosition = V3(0,0.1,-4.6)*1.6; n.addChildNode(body); n.addChildNode(tail); n.isHidden = true; root.addChildNode(n)
+        if let s = whaleSpot(f) { whale(at: s) }
+        lighthouse()
+    }
+    /// Where the whale can leap across the road from sea to sea: over a bridge, both splashes in open water, and never through land.
+    /// The original track's spot is the first one tried; a drawn track may have to look further, or go without a whale.
+    private func whaleSpot(_ f: Float) -> Float? {
+        guard let sea = theme.water else { return nil }; let L = track.length
+        func fits(_ s: Float) -> Bool {
+            guard track.isBridge(s) else { return false }; let r = Track.right(track.tangent(s)), c = track.position(s), o = V3(c.x,0,c.z) - r*36
+            for x: Float in [-31,31] { if height(V3(c.x,0,c.z) + r*x) > sea - 1.5 { return false } } // both splashes land in water
+            for k in 0...50 { let u = Float(k)/50, p = o + r*72*u, y = -8 + 33*(1 - pow(u*2 - 1, 2)), h = height(p); if h > sea - 0.5 && y < h + 3 { return false } } // and the arc clears any land
+            return true }
+        for k in 0...400 { for side: Float in k == 0 ? [1] : [1, -1] { let s = (L*f + side*Float(k)*L/800 + L).truncatingRemainder(dividingBy: L); if fits(s) { return s } } }
+        return nil
+    }
+    private func whale(at s: Float) {
+        let n = SCNNode(), body = piece(1.6) { $0.whale() }, tail = piece(1.6) { $0.whaleTail() }; tail.simdPosition = V3(0,0.1,-4.6)*1.6; n.addChildNode(body); n.addChildNode(tail); n.isHidden = true; root.addChildNode(n)
         let r = Track.right(track.tangent(s)), c = track.position(s); var sys: [SCNParticleSystem] = [], nodes: [SCNNode] = []
         for x: Float in [-1,1] { let p = SCNParticleSystem(); p.particleImage = KartDot.image; p.birthRate = 0; p.particleLifeSpan = 1.5; p.particleLifeSpanVariation = 0.5; p.particleSize = 0.34; p.particleSizeVariation = 0.26; p.particleVelocity = 15; p.particleVelocityVariation = 7; p.emittingDirection = SCNVector3(0,1,0); p.spreadingAngle = 34; p.acceleration = SCNVector3(0,-17,0); p.particleColor = rgb(0xFFF4F0); p.isLightingEnabled = false; p.blendMode = .alpha; p.emitterShape = SCNTorus(ringRadius: 3.6, pipeRadius: 0.5)
             if x > 0 { p.particleVelocity = 18; p.particleSize = 0.4; p.emitterShape = SCNTorus(ringRadius: 4.4, pipeRadius: 0.6) } // the landing is a belly-flop, a little bigger than the takeoff
@@ -133,6 +149,8 @@ extension World {
         let ring = SCNNode(geometry: SCNPlane(width: 12, height: 12)), rm = SCNMaterial(); rm.lightingModel = .constant; rm.diffuse.contents = Life.ring; rm.blendMode = .alpha; rm.writesToDepthBuffer = false; rm.isDoubleSided = true; ring.geometry!.materials = [rm]; ring.castsShadow = false; ring.renderingOrder = 11 // just after the sea (10), which would otherwise cover it
         ring.simdPosition = nodes[1].simdPosition + V3(0,0.5,0); ring.simdEulerAngles.x = -.pi/2; ring.opacity = 0; ring.isHidden = true; root.addChildNode(ring) // a soft ring spreading out where it lands
         life.whale = (n, tail, s, V3(c.x,0,c.z) - r*36, r*72, sys, nodes, ring)
+    }
+    private func lighthouse() {
         // The lighthouse beam comes on as the sun goes down
         let cone = SCNCone(topRadius: 0.8, bottomRadius: 15, height: 150), m = SCNMaterial(); m.lightingModel = .constant; m.blendMode = .add; m.writesToDepthBuffer = false; m.isDoubleSided = true; m.diffuse.contents = drawImage(4, 128) { c in c.drawLinearGradient(CGGradient(colorsSpace: nil, colors: [NSColor.black.cgColor, rgb(0x6A5238).cgColor] as CFArray, locations: nil)!, start: .zero, end: CGPoint(x: 0, y: 128), options: []) }; cone.materials = [m, SCNMaterial.clearCap, SCNMaterial.clearCap]
         let q = SCNNode(geometry: cone), hold = SCNNode(), l = V3(178,0,-48); q.simdEulerAngles.x = .pi/2; q.simdPosition = V3(0,0,-76); q.castsShadow = false; hold.addChildNode(q); hold.simdPosition = V3(l.x, max(height(l), 0.5) + 17.6*1.7, l.z); root.addChildNode(hold); life.beam = hold
