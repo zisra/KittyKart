@@ -6,7 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow!, model: AppModel!, tour: String?, menus: MenuBar!, pad: Pad!
     private var down: Set<UInt16> = []   // keys the player is physically holding
     func applicationDidFinishLaunching(_ n: Notification) {
-        model = AppModel(save: tour == nil ? .load() : DevTools.tourSave(), sound: tour == nil ? Sound() : nil, persist: tour == nil)
+        let save = tour == nil ? Save.load() : DevTools.tourSave()
+        model = AppModel(save: save, sound: tour == nil ? Sound(music: save.music, effects: save.effects, muted: save.muted ?? false) : nil, persist: tour == nil)
         let frame = NSRect(x: 0, y: 0, width: 1360, height: 850), box = NSView(frame: frame)
         let v = SCNView(frame: frame, options: nil); v.scene = model.game.scene; v.pointOfView = model.game.rig.camera; v.delegate = model.game; v.autoresizingMask = [.width, .height]
         v.antialiasingMode = .multisampling4X; v.preferredFramesPerSecond = model.save.smooth ? 120 : 60; v.rendersContinuously = true; v.isPlaying = true; v.backgroundColor = .black; model.view = v; box.addSubview(v)
@@ -62,6 +63,7 @@ let app = NSApplication.shared, args = CommandLine.arguments
 if args.count > 2, ["--assets", "--selftest"].contains(args[1]) { args[1] == "--assets" ? DevTools.assets(args[2]) : DevTools.selftest(args[2]); exit(0) }
 if args.count > 1, args[1] == "--uitest" { var bad = 0; DevTools.interface { print($0 ? "PASS" : "FAIL", $1); if !$0 { bad += 1 } }; print(bad == 0 ? "ALL PASS" : "\(bad) FAILED"); exit(bad == 0 ? 0 : 1) }
 if args.count > 2, args[1] == "--karts" { DevTools.karts(args[2]); exit(0) }
+if args.count > 2, args[1] == "--dmg" { DevTools.dmg(args[2]); exit(0) }
 if args.count > 2, args[1] == "--sounds" { DevTools.sounds(args[2]); exit(0) }
 if args.count > 2, args[1] == "--icon" { DevTools.icon(args[2]); exit(0) }
 if args.count > 2, args[1] == "--moments" { DevTools.moments(args[2]); exit(0) }

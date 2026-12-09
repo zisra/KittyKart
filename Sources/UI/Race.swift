@@ -33,7 +33,8 @@ struct TimePanel: View { let kind: EventKind; @Environment(AppModel.self) var ap
             Text(timeText(h.timeLeft ?? h.time)).frame(width: 96).padding(.horizontal, 14).frame(height: 46).glassEffect(low ? .regular.tint(Color(hex: 0xE8304E).opacity(0.8)) : .regular, in: .capsule).scaleEffect(low ? 1.08 : 1)
         }.font(.round(20).monospacedDigit()).foregroundStyle(.white) } } }
 struct Standings: View { @Environment(AppModel.self) var app
-    var body: some View { VStack(alignment: .leading, spacing: 5) { ForEach(Array(app.hud.order.enumerated()), id: \.element) { i, id in let me = id == app.save.racer; HStack(spacing: 8) { Portrait(id: id, size: me ? 44 : 34, ring: me ? .white : nil); if me { Text(Racer.all[id].name).font(.round(14)).foregroundStyle(.white).legible() } }.frame(height: 44).zIndex(me ? 1 : 0) } } } }
+    // Faces only: the bigger, ringed one is you. Every row is the same square, so the smaller faces sit centred under yours.
+    var body: some View { VStack(spacing: 5) { ForEach(Array(app.hud.order.enumerated()), id: \.element) { i, id in let me = id == app.save.racer; Portrait(id: id, size: me ? 44 : 34, ring: me ? .white : nil).frame(width: 44, height: 44).zIndex(me ? 1 : 0).accessibilityElement().accessibilityLabel("\(i + 1). \(Racer.all[id].name)\(me ? ", you" : "")") } } } }
 struct MiniMap: View { @Environment(AppModel.self) var app
     var body: some View { let pts = Theme.all[app.worldIndex].outline, dots = app.hud.dots
         // The panel hugs each track's own outline, with the same margin all round and room for the dots.

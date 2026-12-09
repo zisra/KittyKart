@@ -9,6 +9,17 @@ codesign --verify --strict "$APP"
 for f in world-{0..4}.jpg racer-{0..5}.png kart-{0..6}.png; do [ "$(stat -f %z "$APP/Contents/Resources/$f")" -gt 8000 ] || { echo "$f looks empty"; exit 1; }; done
 rm -rf dist; mkdir dist
 ditto -c -k --keepParent "$APP" "dist/$FILE.zip"
-ditto "$APP" "$STAGE/$APP"; ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname "Kitty Cart" -srcfolder "$STAGE" -format UDZO -ov "dist/$FILE.dmg"
+# The disk image opens on a styled window: the app on the left, Applications on the right, an arrow between. The window is 28 points taller than the 660x400 picture to make room for its title bar.
+# create-dmg (a shell script) lays it out by scripting Finder. It's fetched at a fixed release, so this needs no Python or Node.
+TOOL="$STAGE/create-dmg"; git -c advice.detachedHead=false clone -q --depth 1 --branch v1.3.0 https://github.com/create-dmg/create-dmg.git "$TOOL"
+[ "$(git -C "$TOOL" rev-parse HEAD)" = a2b71d0fda6d0df2a86dc7f67082d4d73e84c59f ] || { echo "create-dmg v1.3.0 isn't the copy this was tested with"; exit 1; }
+"$APP/Contents/MacOS/KittyCart" --dmg "$STAGE/art"   # the background, drawn by the game at 1x and 2x
+tiffutil -cathidpicheck "$STAGE/art/background.png" "$STAGE/art/background@2x.png" -out "$STAGE/art/background.tiff"
+mkdir "$STAGE/disk"; ditto "$APP" "$STAGE/disk/$APP"
+pack() { rm -f "dist/$FILE.dmg"; "$TOOL/create-dmg" --volname "Kitty Cart" --volicon "$APP/Contents/Resources/KittyCart.icns" --background "$STAGE/art/background.tiff" \
+    --window-pos 200 120 --window-size 660 428 --icon-size 128 --text-size 13 --icon "$APP" 165 205 --hide-extension "$APP" --app-drop-link 495 205 --hdiutil-quiet "dist/$FILE.dmg" "$STAGE/disk"; }
+# If Finder times out, create-dmg only warns and still makes a plain disk image. Look inside to be sure the layout is there
+laidOut() { local m bad=0; m="$(mktemp -d)"; hdiutil attach -quiet -nobrowse -readonly -mountpoint "$m" "dist/$FILE.dmg" || return 1
+    [ -f "$m/.background/background.tiff" ] && [ -L "$m/Applications" ] && grep -q icvp "$m/.DS_Store" 2>/dev/null || bad=1; hdiutil detach -quiet "$m"; rmdir "$m"; return $bad; }
+{ pack && laidOut; } || { echo "Finder didn't lay out the window. Trying once more"; pack && laidOut; } || { echo "The disk image came out without its window layout"; exit 1; }
 ls -lh dist

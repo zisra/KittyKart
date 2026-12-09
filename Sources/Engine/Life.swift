@@ -34,7 +34,7 @@ extension World {
         return nil
     }
     func taken(_ p: V3, _ r: Float = 0) -> Bool { reserved.contains { let d = V2($0.0.x - p.x, $0.0.z - p.z); return simd_length_squared(d) < ($0.1 + r)*($0.1 + r) } }
-    private func piece(_ scale: Float = 1, _ f: (inout Mesh) -> Void) -> SCNNode { var m = Mesh(); m.at(.zero, scale: scale, f); let n = SCNNode(geometry: m.geometry([leafMat])); n.renderingOrder = -20; return n }
+    private func piece(_ scale: Float = 1, _ f: (inout Mesh) -> Void) -> SCNNode { var m = Mesh(); m.at(.zero, scale: scale, f); let n = SCNNode(geometry: m.geometry([leafMat])); n.renderingOrder = -20; return inked(n) }
     /// Places one animal at `local`, measured from a clearing: x across, z towards the road.
     private func settle(_ k: Critter, _ fur: Int, _ light: Int, scarf: Int? = nil, bow: Int? = nil, _ base: (p: V3, yaw: Float, s: Float), _ local: V3, turn: Float = 0, scale: Float = 1.25, _ habit: Resident.Habit = .wave, prop extra: ((inout Mesh) -> Void)? = nil) {
         let q = simd_quatf(angle: base.yaw, axis: V3(0,1,0)).act(local); var p = base.p + q; if theme.hasGround && local.y == 0 { p.y = height(p) }

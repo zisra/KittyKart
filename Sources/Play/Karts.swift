@@ -1,16 +1,16 @@
 import SceneKit
 
-/// A kart to put a racer in. The differences are small, and no style is faster than the other.
+/// A kart to put a racer in. Every kart drives exactly the same: the choice is only about looks.
 struct Chassis: Identifiable {
-    let id: Int, name: String, blurb: String, speed: Float, accel: Float, handling: Float, price: Int
+    let id: Int, name: String, blurb: String, price: Int
     static let all = [
-        Chassis(id: 0, name: "Standard", blurb: "Balanced in every way.", speed: 1, accel: 1, handling: 1, price: 0),
-        Chassis(id: 1, name: "Teacup", blurb: "Quick pick-up and good handling, with a lower top speed.", speed: 0.992, accel: 1.06, handling: 1.05, price: 400),
-        Chassis(id: 2, name: "Macaron", blurb: "The quickest pick-up, with slightly heavier steering.", speed: 0.996, accel: 1.12, handling: 0.98, price: 600),
-        Chassis(id: 3, name: "Cloud Nine", blurb: "The best handling, with a slower pick-up.", speed: 0.994, accel: 0.97, handling: 1.09, price: 900),
-        Chassis(id: 4, name: "Apex", blurb: "The highest top speed, but harder to turn.", speed: 1.012, accel: 0.94, handling: 0.97, price: 900),
-        Chassis(id: 5, name: "Dune", blurb: "Strong pick-up, with a lower top speed.", speed: 0.99, accel: 1.1, handling: 1.03, price: 600),
-        Chassis(id: 6, name: "Midnight", blurb: "High top speed, with a slow pick-up.", speed: 1.008, accel: 0.92, handling: 1.01, price: 1200),
+        Chassis(id: 0, name: "Standard", blurb: "The classic go-kart, bright and simple.", price: 0),
+        Chassis(id: 1, name: "Teacup", blurb: "A china teacup on its saucer, spoon and all.", price: 400),
+        Chassis(id: 2, name: "Macaron", blurb: "A macaron on wheels, with a ruffle of cream.", price: 600),
+        Chassis(id: 3, name: "Cloud Nine", blurb: "Soft puffs of cloud, trailing a little rainbow.", price: 900),
+        Chassis(id: 4, name: "Apex", blurb: "A sleek racer with a tall rear wing.", price: 900),
+        Chassis(id: 5, name: "Dune", blurb: "A dune buggy with a roll cage and big tyres.", price: 600),
+        Chassis(id: 6, name: "Midnight", blurb: "A low sports car with a glow underneath.", price: 1200),
     ]
     /// What each racer drives as a rival.
     static let favorite = [0, 5, 3, 1, 4, 6]
@@ -24,8 +24,9 @@ func smooth(_ p: [V3], _ steps: Int = 6) -> [V3] {
 
 extension Mesh {
     /// A curved panel between two lines of points, for mudguards and windscreens.
-    mutating func panel(_ a: [V3], _ b: [V3], thick h: Float) {
-        let w = V3(1,1,1), n = a.count, nn = a.indices.map { k -> V3 in simd_normalize(simd_cross(a[min(n-1,k+1)] - a[max(0,k-1)], b[k] - a[k])) }
+    mutating func panel(_ a: [V3], _ b: [V3], thick: Float) {
+        // A negative thickness grows the other way: turn the normals round too, so the slab is never inside out (outlines need that)
+        let w = V3(1,1,1), n = a.count, h = abs(thick), nn = a.indices.map { k -> V3 in simd_normalize(simd_cross(a[min(n-1,k+1)] - a[max(0,k-1)], b[k] - a[k]))*(thick < 0 ? -1 : 1) }
         func face(_ q: [(V3, V3)]) { let s = UInt32(p.count), flip = simd_dot(simd_cross(q[1].0 - q[0].0, q[2].0 - q[0].0), q[0].1) < 0; for v in q { vertex(v.0, v.1, w) }; i += flip ? [s,s+2,s+1,s,s+3,s+2] : [s,s+1,s+2,s,s+2,s+3] }
         for k in 0..<(n-1) { let x = nn[k], y = nn[k+1], u = x*h, v = y*h, side = simd_normalize(b[k] - a[k])
             face([(a[k],x),(a[k+1],y),(b[k+1],y),(b[k],x)]); face([(a[k] - u,-x),(a[k+1] - v,-y),(b[k+1] - v,-y),(b[k] - u,-x)]); face([(a[k],-side),(a[k+1],-side),(a[k+1] - v,-side),(a[k] - u,-side)]); face([(b[k],side),(b[k+1],side),(b[k+1] - v,side),(b[k] - u,side)]) }

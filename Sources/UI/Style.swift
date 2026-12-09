@@ -5,9 +5,10 @@ extension Font { static func round(_ s: CGFloat, _ w: Font.Weight = .bold) -> Fo
 
 enum Art {
     private static var cache: [String: NSImage] = [:]
+    /// Found pictures are kept; a miss is not, so art that turns up later (say, the app rebuilt under a running game) still loads.
     static func image(_ name: String) -> Image {
         if let i = cache[name] { return Image(nsImage: i) }
-        let i = ["png", "jpg"].lazy.compactMap { Bundle.main.url(forResource: name, withExtension: $0) }.compactMap { NSImage(contentsOf: $0) }.first ?? NSImage(size: NSSize(width: 8, height: 8)); cache[name] = i; return Image(nsImage: i)
+        let i = ["png", "jpg"].lazy.compactMap { Bundle.main.url(forResource: name, withExtension: $0) }.compactMap { NSImage(contentsOf: $0) }.first; guard let i else { return Image(nsImage: NSImage(size: NSSize(width: 8, height: 8))) }; cache[name] = i; return Image(nsImage: i)
     }
 }
 struct Portrait: View { let id: Int, size: CGFloat; var ring: Color? = nil

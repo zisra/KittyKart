@@ -34,7 +34,7 @@ struct BigKey: View { let k: KeySpec; @Environment(AppModel.self) var app; @Envi
 
 /// All the keys, drawn as a keyboard. Press any of them to see it light up; nothing else happens while this is open.
 struct ControlsView: View { @Environment(AppModel.self) var app
-    var body: some View { ZStack { Color(hex: 0x140F2C).opacity(0.4).onTapGesture { app.setControls(false) }
+    var body: some View { ZStack {
         VStack(alignment: .leading, spacing: 20) {
             HStack { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }; VStack(alignment: .leading, spacing: 1) { Text(app.padName == nil ? "Keyboard controls" : "Controls").font(.round(28, .black)); Text("Press any key to try it. Esc goes back.").font(.round(13, .medium)).opacity(0.75) }.padding(.leading, 8); Spacer() }
             HStack(alignment: .top, spacing: 16) {
@@ -58,16 +58,16 @@ struct ControlsView: View { @Environment(AppModel.self) var app
 
 // MARK: Settings
 
-enum SettingsRow: Int, CaseIterable { case mute, music, effects, smooth, controls, sandbox, reset }
+enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, smooth, sandbox, reset }
 struct SettingsView: View { @Environment(AppModel.self) var app
     var body: some View { @Bindable var app = app
-        ZStack { Color(hex: 0x140F2C).opacity(0.4).onTapGesture { app.setSettings(false) }
+        ZStack {
             VStack(alignment: .leading, spacing: 4) { HStack { Text("Settings").font(.round(30, .black)); Spacer(); IconButton(symbol: "xmark", label: "Close") { app.setSettings(false) } }.padding(.horizontal, 14).padding(.bottom, 10)
-                line(.mute, "Mute", "Press M at any time", "speaker.slash.fill") { toggle(Binding(get: { app.muted }, set: { app.setMuted($0) })) }
+                line(.mute, "Mute", nil, "speaker.slash.fill") { toggle(Binding(get: { app.muted }, set: { app.setMuted($0) })) }
                 Group { line(.music, "Music", nil, "music.note") { Slider(value: $app.save.music).tint(app.tint).frame(width: 220).accessibilityLabel("Music") }; line(.effects, "Effects", nil, "speaker.wave.2.fill") { Slider(value: $app.save.effects).tint(app.tint).frame(width: 220).accessibilityLabel("Effects") } }.opacity(app.muted ? 0.5 : 1)
-                line(.smooth, "120 frames a second", "Smoother on ProMotion displays, uses more battery", "gauge.with.dots.needle.67percent") { toggle($app.save.smooth) }.onChange(of: app.save.smooth) { app.frameRateChanged() }
                 Button { app.setControls(true) } label: { line(.controls, "Keyboard controls", nil, "keyboard.fill") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain)
-                line(.sandbox, "Sandbox", app.inRace ? "Leave the race to change this" : "Try everything. Turn it off or quit, and everything goes back to how it was", "shippingbox.fill") { toggle(Binding(get: { app.sandbox }, set: { app.setSandbox($0) })).disabled(app.inRace) }.opacity(app.inRace ? 0.6 : 1)
+                line(.smooth, "120 frames a second", "Smoother on ProMotion displays, uses more battery", "gauge.with.dots.needle.67percent") { toggle($app.save.smooth) }.onChange(of: app.save.smooth) { app.frameRateChanged() }
+                line(.sandbox, "Sandbox", app.inRace ? "Leave the race to change this" : "Try everything. Your progress is kept safe.", "shippingbox.fill") { toggle(Binding(get: { app.sandbox }, set: { app.setSandbox($0) })).disabled(app.inRace) }.opacity(app.inRace ? 0.6 : 1)
                 Button { app.askReset() } label: { line(.reset, "Reset game", app.inRace ? "Leave the race to do this" : app.sandbox ? "Turn off Sandbox to do this" : "Erase all progress and start again", "arrow.counterclockwise") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain).disabled(!app.canReset).opacity(app.canReset ? 1 : 0.6)
             }.font(.round(16, .semibold)).foregroundStyle(.white).padding(16).padding(.vertical, 8).frame(width: 500).panel(34).onChange(of: app.save.music) { app.volumesChanged() }.onChange(of: app.save.effects) { app.volumesChanged() } }.ignoresSafeArea() }
     private func toggle(_ b: Binding<Bool>) -> some View { Toggle("", isOn: b).labelsHidden().toggleStyle(.switch).tint(app.tint) }
@@ -78,8 +78,8 @@ struct SettingsView: View { @Environment(AppModel.self) var app
 
 /// Asks before erasing anything. Cancel is highlighted first, so a stray Return changes nothing.
 struct ResetView: View { @Environment(AppModel.self) var app
-    var body: some View { ZStack { Color(hex: 0x140F2C).opacity(0.4).onTapGesture { app.cancelReset() }
-        VStack(spacing: 14) { Text("Reset the game?").font(.round(28, .black)); Text("This erases your coins, stars, unlocks, upgrades and records. Sound and display settings stay as they are.").font(.round(15, .medium)).opacity(0.85); Text("You can't undo this.").font(.round(15)); HStack(spacing: 12) { choice(0, "Cancel", app.tint) { app.cancelReset() }; choice(1, "Reset game", Color(hex: 0xE0405A)) { app.resetGame() } }.padding(.top, 8) }
+    var body: some View { ZStack {
+        VStack(spacing: 14) { Text("Reset the game?").font(.round(28, .black)); Text("This erases your coins, stars, unlocks and records. Sound and display settings stay as they are.").font(.round(15, .medium)).opacity(0.85); Text("You can't undo this.").font(.round(15)); HStack(spacing: 12) { choice(0, "Cancel", app.tint) { app.cancelReset() }; choice(1, "Reset game", Color(hex: 0xE0405A)) { app.resetGame() } }.padding(.top, 8) }
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).foregroundStyle(.white).padding(28).frame(width: 440).panel(34).accessibilityAddTraits(.isModal) }.ignoresSafeArea() }
     private func choice(_ i: Int, _ t: String, _ c: Color, _ f: @escaping () -> Void) -> some View { let on = app.resetIndex == i
         return Button(action: f) { Text(t).font(.round(17)).frame(maxWidth: .infinity).frame(height: 50).background { Capsule().fill(.white.opacity(0.13)); Capsule().fill(c.opacity(0.9)).opacity(on ? 1 : 0) }.contentShape(.capsule) }.buttonStyle(.plain).onContinuousHover { if case .active = $0 { app.point(reset: i) } }.animation(Motion.of(.easeOut(duration: 0.15)), value: on) } }

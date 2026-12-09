@@ -2,17 +2,15 @@ import SwiftUI
 import SceneKit
 
 enum Screen { case home, worlds, garage, race, results }
-enum GarageTab: Int, CaseIterable { case racers, karts, paint, trails, upgrades
-    var title: String { ["Racers", "Karts", "Paint", "Trails", "Upgrades"][rawValue] }
-    var symbol: String { ["person.2.fill", "car.side.fill", "paintbrush.fill", "sparkles", "wrench.and.screwdriver.fill"][rawValue] } }
+enum GarageTab: Int, CaseIterable { case racers, karts, paint, trails
+    var title: String { ["Racers", "Karts", "Paint", "Trails"][rawValue] }
+    var symbol: String { ["person.2.fill", "car.side.fill", "paintbrush.fill", "sparkles"][rawValue] } }
 struct Popup: Identifiable, Equatable {
     let id: UUID
     let text: String
     let symbol: String
     init(text: String, symbol: String) { id = UUID(); self.text = text; self.symbol = symbol }
 }
-struct Upgrade { let name: String, detail: String, symbol: String
-    static let all = [Upgrade(name: "Engine", detail: "Higher top speed, quicker pull", symbol: "engine.combustion.fill"), Upgrade(name: "Tyres", detail: "Sharper steering and drifts", symbol: "circle.circle.fill"), Upgrade(name: "Boost tank", detail: "Boost lasts longer", symbol: "flame.fill")] }
 
 /// Race readouts. Each value is only touched when it changes, so SwiftUI redraws as little as possible.
 @Observable final class HUDModel {
@@ -60,7 +58,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
     var worldIndex = 0
     var eventIndex = 0
     var tab = GarageTab.racers
-    var picks = [0, 0, 0, 0, 0]   // one for each garage tab
+    var picks = [0, 0, 0, 0]   // one for each garage tab
     var pauseIndex = 0
     var popups: [Popup] = []
     var count: String?
@@ -127,7 +125,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
         save = s; worldIndex = s.world; self.sound = sound; self.persist = persist
         let w = World(Theme.all[s.world]); worlds = [s.world: w]
         game = Game(world: w, racer: Racer.all[s.racer], paint: Paint.all[s.paint], trail: Trail.all[s.trail], sound: sound)
-        picks = [s.racer, s.kart ?? 0, s.paint, s.trail, 0]
+        picks = [s.racer, s.kart ?? 0, s.paint, s.trail]
         game.onHUD = { [weak self] in self?.hud.apply($0) }; game.onEvent = { [weak self] in self?.handle($0) }
         heard = (s.music, s.effects); equip(); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted, fade: false); sound?.music(w.theme, racing: false)
         if muted { after(1.8) { [weak self] in self?.showSoundNotice() } } // so a silent launch explains itself
@@ -246,7 +244,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
     /// Erases all progress. Sound and display settings stay, because they belong to the Mac rather than the game being played.
     func resetGame() {
         guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.smooth = save.smooth; s.muted = save.muted; s.fillMissions()
-        save = s; store(); newWorld = nil; teachNext = false; tab = .racers; picks[4] = 0; homeIndex = 0; worldIndex = 0; eventIndex = 0; wearSaved(); go(.home); browse()
+        save = s; store(); newWorld = nil; teachNext = false; tab = .racers; homeIndex = 0; worldIndex = 0; eventIndex = 0; wearSaved(); go(.home); browse()
     }
     func point(reset i: Int) { guard pointing, askingReset, resetIndex != i else { return }; resetIndex = i }
 
@@ -264,23 +262,23 @@ struct Upgrade { let name: String, detail: String, symbol: String
 
     // MARK: Garage
 
-    func equip() { let r = Racer.all[picks[0]], c = Chassis.all[picks[1]], p = Paint.all[picks[2]], t = Trail.all[picks[3]], u = save.upgrades; game.run { $0.setPlayer(r, p, t, u, chassis: c) } }
+    func equip() { let r = Racer.all[picks[0]], c = Chassis.all[picks[1]], p = Paint.all[picks[2]], t = Trail.all[picks[3]]; game.run { $0.setPlayer(r, p, t, chassis: c) } }
     /// Back to what the player owns and uses, after trying things on.
-    private func wearSaved() { picks = [save.racer, save.kart ?? 0, save.paint, save.trail, picks[4]]; equip() }
-    func pick(_ i: Int) { let n = [Racer.all.count, Chassis.all.count, Paint.all.count, Trail.all.count, 3][tab.rawValue]; let j = (i + n) % n; guard j != picks[tab.rawValue] else { return }; withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0.15))) { picks[tab.rawValue] = j }
-        if tab != .upgrades { if owned { confirmPick() }; equip() } }
+    private func wearSaved() { picks = [save.racer, save.kart ?? 0, save.paint, save.trail]; equip() }
+    func pick(_ i: Int) { let n = [Racer.all.count, Chassis.all.count, Paint.all.count, Trail.all.count][tab.rawValue]; let j = (i + n) % n; guard j != picks[tab.rawValue] else { return }; withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0.15))) { picks[tab.rawValue] = j }
+        if owned { confirmPick() }; equip() }
     func setTab(_ t: GarageTab) { guard t != tab else { return }; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.15))) { tab = t }; let shot = garageShot; game.run { $0.shot = shot } }
     /// Trails are shown from behind, streaming. Everything else goes on the turntable.
     private var garageShot: MenuShot { tab == .trails ? .trail : .garage }
-    var owned: Bool { let i = picks[tab.rawValue]; switch tab { case .racers: return save.racers.contains(i); case .karts: return save.kartsOwned.contains(i); case .paint: return save.paints.contains(i); case .trails: return save.trails.contains(i); case .upgrades: return save.upgrades[i] >= 5 } }
-    var price: Int { let i = picks[tab.rawValue]; switch tab { case .racers: return Racer.all[i].price; case .karts: return Chassis.all[i].price; case .paint: return Paint.all[i].price; case .trails: return Trail.all[i].price; case .upgrades: return save.upgrades[i] >= 5 ? 0 : Save.upgradeCosts[save.upgrades[i]] } }
+    var owned: Bool { let i = picks[tab.rawValue]; switch tab { case .racers: return save.racers.contains(i); case .karts: return save.kartsOwned.contains(i); case .paint: return save.paints.contains(i); case .trails: return save.trails.contains(i) } }
+    var price: Int { let i = picks[tab.rawValue]; switch tab { case .racers: return Racer.all[i].price; case .karts: return Chassis.all[i].price; case .paint: return Paint.all[i].price; case .trails: return Trail.all[i].price } }
     func confirmPick() {
         let i = picks[tab.rawValue]; var bought = false
         if !owned {
             guard sandbox || save.coins >= price else { refuse(); return }
-            withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { if !sandbox { save.coins -= price }; switch tab { case .racers: save.racers.insert(i); case .karts: save.karts = save.kartsOwned.union([i]); case .paint: save.paints.insert(i); case .trails: save.trails.insert(i); case .upgrades: save.upgrades[i] += 1 } }; bought = true
+            withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { if !sandbox { save.coins -= price }; switch tab { case .racers: save.racers.insert(i); case .karts: save.karts = save.kartsOwned.union([i]); case .paint: save.paints.insert(i); case .trails: save.trails.insert(i) } }; bought = true
         }
-        switch tab { case .racers: save.racer = i; case .karts: save.kart = i; case .paint: save.paint = i; case .trails: save.trail = i; case .upgrades: break }
+        switch tab { case .racers: save.racer = i; case .karts: save.kart = i; case .paint: save.paint = i; case .trails: save.trail = i }
         equip(); store(); if bought { tab == .racers ? show(Unlock(kind: .racer, id: i)) : tab == .karts ? show(Unlock(kind: .kart, id: i)) : sound?.play(.buy) }
     }
 
@@ -324,7 +322,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
         switch screen {
         case .home: if k == .up { homeIndex = (homeIndex + 2) % 3 } else if k == .down { homeIndex = (homeIndex + 1) % 3 } else if yes { homeAction(homeIndex) }
         case .worlds: switch k { case .left: selectWorld(worldIndex - 1); case .right: selectWorld(worldIndex + 1); case .up: selectEvent(eventIndex - 1); case .down: selectEvent(eventIndex + 1); case .back: go(.home); default: if yes { startEvent() } }
-        case .garage: switch k { case .left: pick(picks[tab.rawValue] - 1); case .right: pick(picks[tab.rawValue] + 1); case .up: setTab(GarageTab(rawValue: (tab.rawValue + 4) % 5)!); case .down: setTab(GarageTab(rawValue: (tab.rawValue + 1) % 5)!); case .back: go(.home); default: if yes { confirmPick() } }
+        case .garage: switch k { case .left: pick(picks[tab.rawValue] - 1); case .right: pick(picks[tab.rawValue] + 1); case .up: setTab(GarageTab(rawValue: (tab.rawValue + 3) % 4)!); case .down: setTab(GarageTab(rawValue: (tab.rawValue + 1) % 4)!); case .back: go(.home); default: if yes { confirmPick() } }
         case .results: if yes { playNext() } else if k == .restart { startEvent() } else if k == .back { leaveRace() }
         case .race: break
         }

@@ -59,7 +59,7 @@ struct Outcome {
 struct Save: Codable {
     var coins = 0, stars: [String: Int] = [:], bestTime: [String: Float] = [:], bestCoins: [String: Int] = [:], ghosts: [String: [Float]] = [:]
     var racers: Set<Int> = [0, 1], paints: Set<Int> = [0, 1], trails: Set<Int> = [0], racer = 0, paint = 0, trail = 0
-    var upgrades = [0, 0, 0], missions: [Mission] = [], missionTier = 0, world = 0
+    var missions: [Mission] = [], missionTier = 0, world = 0   // older saves also hold `upgrades`, which is no longer read
     var music = 0.7, effects = 0.9, smooth = true
     var muted: Bool? // optional, like any setting added later: a missing required one would make older saves unreadable
 
@@ -68,7 +68,6 @@ struct Save: Codable {
 
     var everythingOpen: Bool? // only ever set on Sandbox's temporary copy
 
-    static let upgradeCosts = [100, 200, 350, 550, 800]
     static let prizes = [120, 80, 60, 40, 30, 20]
     var totalStars: Int { stars.values.reduce(0, +) }
     func stars(_ e: EventSpec) -> Int { stars[e.id] ?? 0 }

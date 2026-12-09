@@ -11,6 +11,7 @@ final class World {
     private var rng: SeededRNG
     private var chunks: [SIMD2<Int32>: Mesh] = [:]
     lazy var leafMat: SCNMaterial = calm(keep(shaders.props()))
+    lazy var lineMat: SCNMaterial = keep(shaders.outline())
     private var roadMap: MTLTexture?, calmed: [SCNMaterial] = [], lamplit: [SCNMaterial] = [], dome: SCNMaterial?
 
     /// Hands a material the road map, so it can soften away from the track.
@@ -39,7 +40,7 @@ final class World {
     func update(time: Float, camera: V3, focus: Float = 0, stage st: Stage = Stage()) {
         live(time, camera, st)
         // Fans jump as you pass, lanterns come on ahead of the leader on the first lap, and the evening draws in
-        leafMat.setValue(NSValue(scnVector4: SCNVector4(CGFloat(st.player.x), CGFloat(st.player.z), CGFloat(st.cheer), st.racing ? 1 : 0)), forKey: "kcheer")
+        let cheer = NSValue(scnVector4: SCNVector4(CGFloat(st.player.x), CGFloat(st.player.z), CGFloat(st.cheer), st.racing ? 1 : 0)); leafMat.setValue(cheer, forKey: "kcheer"); lineMat.setValue(cheer, forKey: "kcheer")
         if theme.lampsWait { let lit = NSNumber(value: st.racing ? st.lead + 46 : 1e6); for m in [leafMat] + lamplit { m.setValue(lit, forKey: "klit") } }
         if theme.dusk != nil { let e = NSNumber(value: life.mood); for m in animated { m.setValue(e, forKey: "kev") } }
         if theme.aurora > 0 { dome?.setValue(NSNumber(value: 0.5 + 0.5*life.mood + 0.95*life.show), forKey: "kshow") }
@@ -58,7 +59,18 @@ final class World {
 
     func turn(_ n: SCNNode, _ speed: Float) { spinners.append((n, speed)) }
     @discardableResult func add(_ m: Mesh, _ mat: SCNMaterial, shadow: Bool = true, to parent: SCNNode? = nil) -> SCNNode {
-        let n = SCNNode(geometry: m.geometry([mat])); n.castsShadow = shadow; n.renderingOrder = -20; (parent ?? root).addChildNode(n); return n
+        let n = SCNNode(geometry: m.geometry([mat])); n.castsShadow = shadow; n.renderingOrder = -20; (parent ?? root).addChildNode(n); if mat === leafMat && shadow { inked(n) }; return n
+    }
+    /// The scenery's share of the outlines (see `Toon`). Grass, far hills and other shadowless filler are left without.
+    @discardableResult func inked(_ n: SCNNode) -> SCNNode {
+        guard let g = n.geometry, let e = g.elements.first else { return n }
+        // Flags, bunting and wings are cards drawn from both sides. An outline would cover one side, so they go without.
+        var tri: [UInt32] = []; e.data.withUnsafeBytes { b in tri = (0..<e.primitiveCount*3).map { b.loadUnaligned(fromByteOffset: $0*4, as: UInt32.self) } }
+        var seen = Set<SIMD3<UInt32>>(); for t in stride(from: 0, to: tri.count, by: 3) { seen.insert(SIMD3(tri[t], tri[t+1], tri[t+2])) }
+        var keep: [UInt32] = []; keep.reserveCapacity(tri.count); for t in stride(from: 0, to: tri.count, by: 3) { let a = tri[t], b = tri[t+1], c = tri[t+2]; if !seen.contains(SIMD3(a, c, b)) && !seen.contains(SIMD3(b, a, c)) && !seen.contains(SIMD3(c, b, a)) { keep += [a, b, c] } }
+        guard !keep.isEmpty else { return n }
+        let h = SCNGeometry(sources: g.sources, elements: [SCNGeometryElement(data: keep.withUnsafeBytes { Data($0) }, primitiveType: .triangles, primitiveCount: keep.count/3, bytesPerIndex: 4)]); h.materials = [lineMat]
+        let o = SCNNode(geometry: h); o.name = "outline"; o.castsShadow = false; o.renderingOrder = n.renderingOrder; n.addChildNode(o); return n
     }
     /// Props go into 130-unit tiles, so anything off screen is skipped as a block.
     func prop(_ p: V3, yaw: Float = 0, scale: Float = 1, _ f: (inout Mesh) -> Void) {
@@ -244,7 +256,7 @@ final class World {
         var n = 0, tries = 0
         while n < count && tries < 3000 { tries += 1; let a = rng.f(0,6.2832), r = rng.f(30, theme.id == 1 ? 520 : 200), p = V3(cos(a)*r, theme.water!, sin(a)*r), (h, d) = track.terrain(p.x, p.z); if h < theme.water! - 2.5 && d > track.half + 12 { f(p, &rng); n += 1 } }
     }
-    func spinner(_ m: Mesh, at p: V3, yaw: Float, speed: Float) { let h = SCNNode(), n = SCNNode(geometry: m.geometry([leafMat])); h.simdPosition = p; h.simdEulerAngles.y = yaw; h.addChildNode(n); root.addChildNode(h); spinners.append((n, speed)) }
+    func spinner(_ m: Mesh, at p: V3, yaw: Float, speed: Float) { let h = SCNNode(), n = SCNNode(geometry: m.geometry([leafMat])); h.simdPosition = p; h.simdEulerAngles.y = yaw; h.addChildNode(inked(n)); root.addChildNode(h); spinners.append((n, speed)) }
     private func drifter(_ p: V3, _ scale: Float, _ f: (inout Mesh) -> Void) { var m = Mesh(); m.at(.zero, scale: scale, f); let n = add(m, leafMat); n.simdPosition = p; drifters.append((n, p, p.x)) }
 
     private func scatter() {
