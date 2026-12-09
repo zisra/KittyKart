@@ -1,13 +1,26 @@
 import Foundation
 
-enum EventKind: Int, CaseIterable, Codable { case race, rush, trial
-    var title: String { ["Grand Prix", "Coin Rush", "Time Trial"][rawValue] }
-    var symbol: String { ["flag.checkered", "centsign.circle.fill", "stopwatch.fill"][rawValue] }
+enum EventKind: Int, CaseIterable, Codable { case race, rush, trial, free
+    var title: String { ["Grand Prix", "Coin Rush", "Time Trial", "Free race"][rawValue] }
+    var symbol: String { ["flag.checkered", "centsign.circle.fill", "stopwatch.fill", "flag.2.crossed.fill"][rawValue] }
+    /// The three events of each world, which earn stars. A free race earns nothing.
+    static let events: [EventKind] = [.race, .rush, .trial]
+}
+/// A free race, set up by the player: no stars, prizes or missions, only lap times.
+struct FreeRace: Equatable, Codable {
+    enum Rivals: Int, CaseIterable, Codable { case off, gentle, normal, fast
+        var title: String { ["No rivals", "Gentle", "Normal", "Fast"][rawValue] }
+        /// Added to the world's own rival skill.
+        var skill: Float { [0, -0.07, 0, 0.045][rawValue] }
+    }
+    var laps = 3, rivals = Rivals.normal, made = false, code: String? = nil
+    static let lapRange = 1...9
 }
 struct EventSpec: Equatable {
     let world: Int, kind: EventKind
-    var id: String { "\(world)-\(kind.rawValue)" }
-    var laps: Int { kind == .race ? 3 : kind == .trial ? 2 : 99 }
+    var free: FreeRace? = nil
+    var id: String { kind == .free ? "free" : "\(world)-\(kind.rawValue)" }
+    var laps: Int { kind == .free ? free?.laps ?? 3 : kind == .race ? 3 : kind == .trial ? 2 : 99 }
     static let rushSeconds: Float = 60
     /// Two-lap times for one, two and three stars.
     static let trialTimes: [[Float]] = [[58,50,45],[57,49,44],[63,54,48],[75,65,58],[84,73,65]]
@@ -17,10 +30,11 @@ struct EventSpec: Equatable {
         case .race: ["Finish 3rd", "Finish 2nd", "Win"]
         case .rush: EventSpec.rushGoals[world].map { "\($0) coins" }
         case .trial: EventSpec.trialTimes[world].map { "Under \(timeText($0, short: true))" }
+        case .free: []
         }
     }
     var summary: String {
-        switch kind { case .race: "3 laps, 6 racers"; case .rush: "Collect coins for 60 seconds"; case .trial: "2 laps against your own ghost" }
+        switch kind { case .race: "3 laps, 6 racers"; case .rush: "Collect coins for 60 seconds"; case .trial: "2 laps against your own ghost"; case .free: "Just for fun" }
     }
 }
 func timeText(_ t: Float, short: Bool = false) -> String { short ? String(format: "%d:%02d", Int(t)/60, Int(t) % 60) : String(format: "%d:%05.2f", Int(t)/60, t.truncatingRemainder(dividingBy: 60)) }
@@ -52,6 +66,7 @@ struct Mission: Codable, Identifiable, Equatable {
 struct Tally { var coins = 0; var drift: Float = 0, boost: Float = 0, draft: Float = 0; var tricks = 0, gifts = 0, launches = 0 }
 struct Outcome {
     var spec: EventSpec, place: Int?, time: Float?, tally: Tally, rows: [(racer: Int, time: Float?)]
+    var laps: [Float] = []   // each lap's time, for a free race
     var stars = 0, newStars = 0, prize = 0, starBonus = 0, isBest = false, missions: [Mission] = [], unlocked: String?
     var total: Int { tally.coins + prize + starBonus + missions.reduce(0) { $0 + $1.reward } }
 }
@@ -78,7 +93,7 @@ struct Save: Codable {
 
     /// Where to point the player: the first open event without a star, or failing that the first with stars left to earn.
     func nextEvent(in w: Int) -> Int {
-        let open = EventKind.allCases.map { EventSpec(world: w, kind: $0) }.filter(open)
+        let open = EventKind.events.map { EventSpec(world: w, kind: $0) }.filter(open)
         return (open.first { stars($0) == 0 } ?? open.first { stars($0) < 3 })?.kind.rawValue ?? 0
     }
     mutating func openEverything() { everythingOpen = true; racers = Set(Racer.all.map(\.id)); paints = Set(Paint.all.map(\.id)); trails = Set(Trail.all.map(\.id)); karts = Set(Chassis.all.map(\.id)) }
@@ -93,10 +108,12 @@ struct Save: Codable {
         case .race: return max(0, 3 - (o.place ?? 9))
         case .rush: return EventSpec.rushGoals[o.spec.world].filter { o.tally.coins >= $0 }.count
         case .trial: return EventSpec.trialTimes[o.spec.world].filter { (o.time ?? .infinity) <= $0 }.count
+        case .free: return 0
         }
     }
     /// Banks coins, stars, records and mission progress. `place` counts from zero.
     mutating func apply(_ o: inout Outcome, ghost: [Float]) {
+        guard o.spec.kind != .free else { return } // free races leave progress, coins and missions alone
         let e = o.spec, openBefore = Theme.all.indices.filter(worldOpen)
         o.stars = Save.rate(o); o.newStars = max(0, o.stars - stars(e)); if o.newStars > 0 { stars[e.id] = o.stars }
         o.starBonus = o.newStars*60; o.prize = e.kind == .race ? Save.prizes[min(o.place ?? 5, 5)] : 20 + o.stars*25

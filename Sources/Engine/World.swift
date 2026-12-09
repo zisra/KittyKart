@@ -242,6 +242,7 @@ final class World {
 
     /// Tries random places until `count` are dry, flat enough and clear of the road.
     private func place(_ count: Int, clear: Float, within: Float = 330, near: Float = .infinity, minUp: Float = 1.6, flat: Float = 1.6, _ f: (V3, inout SeededRNG) -> Void) {
+        let clear = theme.code == nil ? clear : clear + 2.5 // made tracks bend in places nobody planned for, so their scenery keeps a little further back
         var n = 0, tries = 0
         while n < count && tries < count*14 {
             tries += 1; var p: V3
@@ -282,7 +283,8 @@ final class World {
             place(46, clear: 11, within: 225, minUp: 0.5, flat: 0.6) { p, g in if p.y < 4.5 { let c = g.pick([0xFF8F9C,0x62D4CE,0xFFB59C]); prop(p, yaw: g.f(0,6), scale: 1.15) { $0.parasol(c) } } }
             place(60, clear: 10, within: 240, minUp: 0.1) { p, g in var q = g; _ = g.next(); prop(p, yaw: g.f(0,6), scale: g.f(0.7,1.9)) { $0.rock(0xC8ABA8, &q) } }
             place(12, clear: 16, within: 170, flat: 0.7) { p, g in var q = g; _ = g.next(); let r = g.pick([0x37A8B0,0xF0806A,0xE8A84A]); let y = g.f(0,6); prop(p, yaw: y, scale: 1.2) { $0.cottage(0xFFF6EA, r, lit: true, &q) }; if !taken(p) { homely(p, y, 1.2) } }
-            let l = V3(178, 0, -48); prop(V3(l.x, max(height(l), 0.5), l.z), scale: 1.7) { $0.lighthouse() }
+            var l = V3(178, 0, -48); if theme.code != nil { while track.terrain(l.x, l.z).distance < track.half + 16 { l *= 1.05 } } // on a made track, out of the way
+            prop(V3(l.x, max(height(l), 0.5), l.z), scale: 1.7) { $0.lighthouse() }
             floating(26) { p, g in let c = g.pick([0xFF7F6A,0x37C8C3,0xFFC36B,0xB98CFF]); prop(p, yaw: g.f(0,6), scale: g.f(1,1.8)) { $0.sailboat(c) } }
             distantVillages()
         case 2:

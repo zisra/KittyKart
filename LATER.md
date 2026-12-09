@@ -10,22 +10,9 @@ The game is called Kitty Cart (`KittyCart`) today. Rename every use to Kitty Kar
 
 After the visual overhaul (toon shading, smoother models and more detail) is finished, the README still shows the old look. Retake the pictures in docs/ (strawberry-meadow.jpg, mochi-bay.jpg, lantern-garden.jpg, aurora-peak.jpg, stardust-skyway.jpg, karts.jpg) in the new style, from the same views, and check logo.png and download.png still match. Then update the README text, for example anything describing racer or kart stats, upgrades or how the game looks. If the Looks below get built, take the pictures in the default look.
 
-## Something to come back to after the worlds are done
+## Draw your own track
 
-Once every star is earned, there's little left to do. The answer should keep the game simple: no new points, currencies or scores to learn. Online and multiplayer features are ruled out. Racer and kart performance stays equal, with no upgrades and no automatic boosts as the game goes on, so getting better at driving is the only way to get faster.
-
-### Free race
-
-Choose the settings and just play. Pick a world or a generated track, the number of laps, and whether rivals race with you and how fast they are. No stars, prizes or missions. Lap times are the only result.
-
-### Track maker
-
-A "New track" button that builds a fresh track in the style of one of the worlds (meadow, bay, garden, peak or sky), so there's always somewhere new to drive.
-
-- Each track comes from a short code made of cute words, like "strawberry-comet-42". Typing the code brings the same track back, to race it again or beat your best time.
-- Generated tracks have to look and play as well as the hand-made ones. Give the maker rules for a fun track: a mix of fast curves and tight bends, a jump or two, and boost pads where they make sense. Reject layouts that cross themselves, are cramped, or have corners that can't be driven.
-- The track code already handles bends, ramps and boost pads, so the maker can build on it.
-- Maybe later: draw your own loop with the mouse and get a code for it. Build the automatic maker first.
+Draw a loop with the mouse and get a track code for it, built on the track maker.
 
 ## Comfort settings
 

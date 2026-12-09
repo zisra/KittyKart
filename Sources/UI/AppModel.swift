@@ -1,7 +1,7 @@
 import SwiftUI
 import SceneKit
 
-enum Screen { case home, worlds, garage, race, results }
+enum Screen { case home, worlds, garage, race, results, free }
 enum GarageTab: Int, CaseIterable { case racers, karts, paint, trails
     var title: String { ["Racers", "Karts", "Paint", "Trails"][rawValue] }
     var symbol: String { ["person.2.fill", "car.side.fill", "paintbrush.fill", "sparkles"][rawValue] } }
@@ -124,6 +124,8 @@ struct Popup: Identifiable, Equatable {
     /// Moves the colours to whoever they should follow, with a gentle fade, so flipping through racers never flashes.
     func syncTint() { let r = screen == .garage ? picks[0] : save.racer; guard r != tintRacer else { return }; withAnimation(Motion.of(.easeInOut(duration: 0.45))) { tintRacer = r } }
     var event: EventSpec { EventSpec(world: worldIndex, kind: EventKind(rawValue: eventIndex)!) }
+    /// The event being raced (or last raced): a free race isn't one of the menu's events.
+    var racing = EventSpec(world: 0, kind: .race)
 
     init(save s: Save, sound: Sound?, persist: Bool) {
         save = s; worldIndex = s.world; self.sound = sound; self.persist = persist; tintRacer = s.racer; Toon.setLook(Look.all[min(max(s.look ?? 0, 0), Look.all.count - 1)])
@@ -159,20 +161,25 @@ struct Popup: Identifiable, Equatable {
         withAnimation(Motion.of(.spring(duration: 0.32, bounce: 0.12))) { screen = s; settings = false }
         if leaving == .garage { unlock = nil; wearSaved() }
         if s == .worlds { eventIndex = save.nextEvent(in: worldIndex) }
-        let shot: MenuShot = s == .garage ? garageShot : s == .worlds ? .flyby : .hero; game.run { $0.shot = shot }; syncTint()
+        if s == .free { if !save.worldOpen(worldIndex) { worldIndex = save.world }; freeIndex = 0; if free.made && free.code == nil { newCode() } else { showFree() } }
+        let shot: MenuShot = s == .garage ? garageShot : s == .worlds || s == .free ? .flyby : .hero; game.run { $0.shot = shot }; syncTint()
     }
     func selectWorld(_ i: Int) { guard i != worldIndex, Theme.all.indices.contains(i) else { return }; withAnimation(Motion.of(.spring(duration: 0.26, bounce: 0.15))) { worldIndex = i; eventIndex = save.nextEvent(in: i) }; browse() }
     func selectEvent(_ i: Int) { guard i != eventIndex, (0..<3).contains(i) else { return }; withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0))) { eventIndex = i } }
     private func refuse() { sound?.play(.deny); withAnimation(Motion.of(.default)) { refused += 1 } }
 
     func startEvent() {
+        if (screen == .race || screen == .results), game.spec.kind == .free { begin(game.spec); return } // restarting a free race runs it again
         guard save.open(event) else { refuse(); return }
-        save.world = worldIndex; store(); let e = event, ghost = save.ghosts[e.id] ?? []
+        save.world = worldIndex; store(); begin(event)
+    }
+    private func begin(_ e: EventSpec) {
+        let ghost = save.ghosts[e.id] ?? []
         launching = false; withAnimation(Motion.of(.easeIn(duration: 0.4))) { curtain = true }
-        after(0.45) { [self] in load(e.world) { [self] w in
+        after(0.45) { [self] in world(for: e) { [self] w in
             let teach = e.id == "0-0" && (teachNext || (save.taught != true && save.stars.isEmpty && save.bestTime.isEmpty && !sandbox)); teachNext = false
             popups = []; count = nil; banner = nil; outcome = nil; paused = false; lesson = teach ? LessonCard(step: .drive) : nil; newWorld = nil; unlock = nil; game.releaseAll(); hints = save.totalStars < 6 && !teach
-            game.run { $0.start(e, on: w, ghost: ghost, teach: teach) }; screen = .race; for k in stillHeld() { game.press(k) }
+            racing = e; game.run { $0.start(e, on: w, ghost: ghost, teach: teach) }; screen = .race; for k in stillHeld() { game.press(k) }
             after(0.35) { [self] in withAnimation(Motion.of(.easeOut(duration: 0.6))) { curtain = false } }
         } }
     }
@@ -200,12 +207,12 @@ struct Popup: Identifiable, Equatable {
     }
     private func cancelRestart() { restartCount += 1; if restartHold > 0 { withAnimation(Motion.of(.easeOut(duration: 0.15))) { restartHold = 0 } } }
     func leaveRace() {
-        if showNewWorld() { return }; launching = false; lesson = nil; let ran = game.spec.world; withAnimation(Motion.of(.easeIn(duration: 0.35))) { curtain = true }
-        after(0.4) { [self] in paused = false; outcome = nil; popups = []; banner = nil; count = nil; let t = theme; eventIndex = min(eventIndex, 2); game.run { $0.shot = .flyby; $0.park() }; sound?.duck(false); sound?.music(t, racing: false); screen = .worlds; if worldIndex != ran { browse() }; after(0.25) { withAnimation(Motion.of(.easeOut(duration: 0.5))) { self.curtain = false } } }
+        if showNewWorld() { return }; launching = false; lesson = nil; let ran = game.spec.world, free = game.spec.kind == .free; withAnimation(Motion.of(.easeIn(duration: 0.35))) { curtain = true }
+        after(0.4) { [self] in paused = false; outcome = nil; popups = []; banner = nil; count = nil; let t = theme; eventIndex = min(eventIndex, 2); game.run { $0.shot = .flyby; $0.park() }; sound?.duck(false); sound?.music(t, racing: false); screen = free ? .free : .worlds; if free { showFree() } else if worldIndex != ran { browse() }; after(0.25) { withAnimation(Motion.of(.easeOut(duration: 0.5))) { self.curtain = false } } }
     }
     /// After a result: the next event if it's open, otherwise the world map.
     var next: EventSpec? { let k = eventIndex + 1; if k < 3 { let e = EventSpec(world: worldIndex, kind: EventKind(rawValue: k)!); return save.open(e) ? e : nil }; return worldIndex + 1 < Theme.all.count && save.worldOpen(worldIndex + 1) ? EventSpec(world: worldIndex + 1, kind: .race) : nil }
-    func playNext() { if showNewWorld() { return }; if let n = next { worldIndex = n.world; eventIndex = n.kind.rawValue; startEvent() } else { leaveRace() } }
+    func playNext() { if showNewWorld() { return }; if game.spec.kind == .free { begin(game.spec); return }; if let n = next { worldIndex = n.world; eventIndex = n.kind.rawValue; startEvent() } else { leaveRace() } }
     /// Shows the pause button while the mouse is in use during a race, like the controls in a video player.
     func pointerMoved(_ p: CGPoint) {
         guard let last = pointer else { pointer = p; return }
@@ -307,10 +314,53 @@ struct Popup: Identifiable, Equatable {
         }
     }
 
+    // MARK: Free race
+
+    var free = FreeRace()
+    var freeIndex = 0
+    /// True while a track code is being typed, so letters go to the box and not to the game.
+    var typing = false
+    @ObservationIgnored private var made: [String: World] = [:]
+    /// Worlds you've opened: free races and made tracks come only in these.
+    private var openWorlds: [Int] { Theme.all.indices.filter(save.worldOpen) }
+    func freeStep(_ r: FreeRow, _ d: Int) {
+        switch r {
+        case .world: let o = openWorlds, i = o.firstIndex(of: worldIndex) ?? 0; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = o[(i + d + o.count) % o.count] }; if free.made { newCode(); return }
+        case .layout: withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.made.toggle() }; if free.made { newCode(); return }
+        case .laps: free.laps = min(FreeRace.lapRange.upperBound, max(FreeRace.lapRange.lowerBound, free.laps + d))
+        case .rivals: let n = FreeRace.Rivals.allCases.count; free.rivals = FreeRace.Rivals(rawValue: (free.rivals.rawValue + d + n) % n)!
+        case .start: return
+        }
+        sound?.play(.click); showFree()
+    }
+    /// A fresh made track in the chosen world.
+    func newCode() { var g = SystemRandomNumberGenerator(); withAnimation(Motion.of(.easeOut(duration: 0.2))) { free.code = Maker.newCode(style: worldIndex, using: &g); free.made = true }; sound?.play(.click); showFree() }
+    /// A typed code: its world and its track. Returns why not, if it can't be used.
+    func useCode(_ text: String) -> String? {
+        guard let (style, code) = Maker.parse(text) else { return "That isn't a track code. They look like \"strawberry-muffin-42\"." }
+        guard save.worldOpen(style) else { return "That track is in \(Theme.all[style].name), which isn't open yet." }
+        withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = style; free.made = true; free.code = code }; showFree(); return nil
+    }
+    func startFree() { guard !curtain, save.worldOpen(worldIndex), !free.made || free.code != nil else { refuse(); return }; typing = false; begin(EventSpec(world: worldIndex, kind: .free, free: free)) }
+    /// Shows the chosen track behind the menu: the world's own, or the made one, built in the background.
+    private func showFree() {
+        guard free.made, let c = free.code else { browse(); return }
+        loadMade(c) { [weak self] w in guard let self, self.screen == .free, self.free.made, self.free.code == c else { return }; self.game.run { $0.show(w) } }
+    }
+    private func world(for e: EventSpec, _ done: @escaping (World) -> Void) { if e.kind == .free, e.free?.made == true, let c = e.free?.code { loadMade(c, done) } else { load(e.world, done) } }
+    private func loadMade(_ code: String, _ done: @escaping (World) -> Void) {
+        if let w = made[code] { done(w); return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let t = Maker.theme(for: code) else { return }; let w = World(t)
+            DispatchQueue.main.async { guard let self else { return }; let ready = { if self.made.count > 3 { self.made = [:] }; self.made[code] = w; done(w) }; if let v = self.view { v.prepare([w.root]) { _ in DispatchQueue.main.async(execute: ready) } } else { ready() } }
+        }
+    }
+
     // MARK: Keyboard
 
     /// Returns true when the key was used.
     func key(_ k: Key, down: Bool) -> Bool {
+        if typing { return false } // the code box has the keyboard
         if down { pointing = false }
         if controls { if down && k == .back { setControls(false) }; return true } // keys only light up here
         if k == .mute { if down { setMuted(!muted) }; return true }
@@ -327,7 +377,8 @@ struct Popup: Identifiable, Equatable {
         if settings { settingsKey(k, yes); return true }
         if paused { switch k { case .up: pauseIndex = (pauseIndex + 3) % 4; case .down: pauseIndex = (pauseIndex + 1) % 4; case .back: setPaused(false); case .restart: restart(); default: if yes { pauseAction(pauseIndex) } }; return true }
         switch screen {
-        case .home: if k == .up { homeIndex = (homeIndex + 2) % 3 } else if k == .down { homeIndex = (homeIndex + 1) % 3 } else if yes { homeAction(homeIndex) }
+        case .home: if k == .up { homeIndex = (homeIndex + 3) % 4 } else if k == .down { homeIndex = (homeIndex + 1) % 4 } else if yes { homeAction(homeIndex) }
+        case .free: let n = FreeRow.allCases.count; switch k { case .up: freeIndex = (freeIndex + n - 1) % n; case .down: freeIndex = (freeIndex + 1) % n; case .left, .right: if let r = FreeRow(rawValue: freeIndex), r != .start { freeStep(r, k == .left ? -1 : 1) }; case .back: go(.home); default: if yes { startFree() } }
         case .worlds: switch k { case .left: selectWorld(worldIndex - 1); case .right: selectWorld(worldIndex + 1); case .up: selectEvent(eventIndex - 1); case .down: selectEvent(eventIndex + 1); case .back: go(.home); default: if yes { startEvent() } }
         case .garage: switch k { case .left: pick(picks[tab.rawValue] - 1); case .right: pick(picks[tab.rawValue] + 1); case .up: setTab(GarageTab(rawValue: (tab.rawValue + 3) % 4)!); case .down: setTab(GarageTab(rawValue: (tab.rawValue + 1) % 4)!); case .back: go(.home); default: if yes { confirmPick() } }
         case .results: if yes { playNext() } else if k == .restart { startEvent() } else if k == .back { leaveRace() }
@@ -357,8 +408,9 @@ struct Popup: Identifiable, Equatable {
         }
     }
     func point(settings i: Int) { guard pointing, settings, !controls, !askingReset, settingsIndex != i else { return }; settingsIndex = i }
-    func homeAction(_ i: Int) { homeIndex = i; i == 0 ? go(.worlds) : i == 1 ? go(.garage) : setSettings(true) }
+    func homeAction(_ i: Int) { homeIndex = i; switch i { case 0: go(.worlds); case 1: go(.free); case 2: go(.garage); default: setSettings(true) } }
     /// Pointing at a menu row moves the same highlight the arrow keys do.
+    func point(free i: Int) { guard pointing, screen == .free, !settings, !curtain, freeIndex != i else { return }; freeIndex = i }
     func point(home i: Int) { guard pointing, screen == .home, !settings, !curtain, homeIndex != i else { return }; homeIndex = i }
     func point(pause i: Int) { guard pointing, paused, !settings, !curtain, pauseIndex != i else { return }; pauseIndex = i }
     func pauseAction(_ i: Int) { pauseIndex = i; switch i { case 0: setPaused(false); case 1: restart(); case 2: setSettings(true); default: leaveRace() } }

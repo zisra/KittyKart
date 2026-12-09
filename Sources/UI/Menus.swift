@@ -10,7 +10,8 @@ struct RootView: View {
             case .worlds: WorldsView().arrive(.opacity.combined(with: .scale(scale: 1.04)))
             case .garage: GarageView().arrive(.move(edge: .trailing).combined(with: .opacity))
             case .race: RaceView().transition(.opacity)
-            case .results: if let o = app.outcome { ResultsView(o: o).arrive(.move(edge: .trailing).combined(with: .opacity)) }
+            case .results: if let o = app.outcome { if o.spec.kind == .free { FreeResultsView(o: o).arrive(.move(edge: .trailing).combined(with: .opacity)) } else { ResultsView(o: o).arrive(.move(edge: .trailing).combined(with: .opacity)) } }
+            case .free: FreeView().arrive(.opacity.combined(with: .scale(scale: 1.04)))
             }
             if let u = app.unlock { UnlockView(u: u).id(u.name).transition(.opacity) }
             if app.paused { PauseView().transition(.opacity) }
@@ -49,8 +50,9 @@ struct HomeView: View { @Environment(AppModel.self) var app
                 Spacer().frame(height: 22)
                 GlassEffectContainer(spacing: 12) { VStack(alignment: .leading, spacing: 12) {
                     MenuButton(title: "Race", symbol: "flag.checkered", selected: app.homeIndex == 0, tint: app.tint, point: { app.point(home: 0) }) { app.homeAction(0) }
-                    MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.homeIndex == 1, tint: app.tint, point: { app.point(home: 1) }) { app.homeAction(1) }
-                    MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.homeIndex == 2, tint: app.tint, point: { app.point(home: 2) }) { app.homeAction(2) }
+                    MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.homeIndex == 1, tint: app.tint, point: { app.point(home: 1) }) { app.homeAction(1) }
+                    MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.homeIndex == 2, tint: app.tint, point: { app.point(home: 2) }) { app.homeAction(2) }
+                    MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.homeIndex == 3, tint: app.tint, point: { app.point(home: 3) }) { app.homeAction(3) }
                 } }
                 Spacer()
                 VStack(alignment: .leading, spacing: 12) { Text("Missions").font(.round(15, .semibold)).foregroundStyle(.white.opacity(0.8)).legible()
@@ -79,10 +81,10 @@ struct WorldsView: View { @Environment(AppModel.self) var app; @Namespace privat
                         if !open { Label("Earn \(t.stars - app.save.totalStars) more stars to open this world", systemImage: "lock.fill").font(.round(16, .semibold)).padding(.horizontal, 18).frame(height: 44).glassEffect(.regular, in: .capsule).padding(.top, 8) }
                     }.foregroundStyle(.white).legible().id(t.id).arrive(.asymmetric(insertion: .push(from: .bottom), removal: .opacity)).frame(maxWidth: 480, alignment: .leading)
                     Spacer(minLength: 30)
-                    GlassEffectContainer(spacing: 12) { VStack(spacing: 12) { ForEach(EventKind.allCases, id: \.rawValue) { EventCard(spec: EventSpec(world: t.id, kind: $0), selected: app.eventIndex == $0.rawValue) } } }.frame(width: 390).id("e\(t.id)").arrive(.asymmetric(insertion: .push(from: .trailing), removal: .opacity))
+                    GlassEffectContainer(spacing: 12) { VStack(spacing: 12) { ForEach(EventKind.events, id: \.rawValue) { EventCard(spec: EventSpec(world: t.id, kind: $0), selected: app.eventIndex == $0.rawValue) } } }.frame(width: 390).id("e\(t.id)").arrive(.asymmetric(insertion: .push(from: .trailing), removal: .opacity))
                 }
                 Spacer().frame(height: 28)
-                HStack(spacing: 14) { ForEach(Theme.all, id: \.id) { w in WorldThumb(t: w, selected: w.id == t.id, open: app.save.worldOpen(w.id), stars: EventKind.allCases.reduce(0) { $0 + app.save.stars(EventSpec(world: w.id, kind: $1)) }).onTapGesture { app.selectWorld(w.id) } } }.frame(height: 124)
+                HStack(spacing: 14) { ForEach(Theme.all, id: \.id) { w in WorldThumb(t: w, selected: w.id == t.id, open: app.save.worldOpen(w.id), stars: EventKind.events.reduce(0) { $0 + app.save.stars(EventSpec(world: w.id, kind: $1)) }).onTapGesture { app.selectWorld(w.id) } } }.frame(height: 124)
             }.padding(24).padding(.horizontal, 14)
         }
     } }

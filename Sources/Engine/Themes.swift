@@ -27,6 +27,7 @@ struct Theme {
     // distance colours, patchwork, tiny flowers in the grass
     var halfWidth: Float = 9, follow: Float = 0, grass = 0, hasGround = true
     var points: [V3] = []                       // x, height, z
+    var code: String? = nil                     // a made track's code (Maker); nil for the world's own
     var natural: (Float, Float) -> Float = { _, _ in 0 }
     // feel
     var rivalSkill: Float = 0.95, tempo: Float = 112, key = 0, minor = false

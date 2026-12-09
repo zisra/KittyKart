@@ -2,12 +2,12 @@ import SwiftUI
 
 struct RaceView: View { @Environment(AppModel.self) var app
     var body: some View {
-        let h = app.hud, kind = app.event.kind
+        let h = app.hud, kind = app.racing.kind, field = kind == .race || (kind == .free && h.field > 1)
         ZStack {
             RadialGradient(colors: [.clear, app.tint.opacity(0.26)], center: .center, startRadius: 320, endRadius: 900).opacity(h.boosting ? 1 : 0).allowsHitTesting(false)
             RadialGradient(colors: [.clear, Color(hex: 0xFF3A5E).opacity(0.75)], center: .center, startRadius: 200, endRadius: 800).opacity(app.hit ? 1 : 0).allowsHitTesting(false)
-            VStack { HStack(alignment: .top) { if kind == .race { PlaceBadge().padding(.top, 14) }; Spacer(); if app.pauseButton && !app.paused { PauseButton().padding(.trailing, 2).arrive(.opacity.combined(with: .scale(scale: 0.9))) }; TimePanel(kind: kind) }.padding(.top, app.topInset); Spacer(); HStack(alignment: .bottom) { MiniMap(); Spacer(); Gauge() } }.padding(22)
-            if kind == .race { HStack { Standings(); Spacer() }.padding(.leading, 22) }
+            VStack { HStack(alignment: .top) { if field { PlaceBadge().padding(.top, 14) }; Spacer(); if app.pauseButton && !app.paused { PauseButton().padding(.trailing, 2).arrive(.opacity.combined(with: .scale(scale: 0.9))) }; TimePanel(kind: kind) }.padding(.top, app.topInset); Spacer(); HStack(alignment: .bottom) { MiniMap(); Spacer(); Gauge() } }.padding(22)
+            if field { HStack { Standings(); Spacer() }.padding(.leading, 22) }
             VStack(spacing: 10) { Spacer().frame(height: 120)
                 if let b = app.banner { Text(b).font(.round(72, .black)).foregroundStyle(.white).shadow(color: app.tint, radius: 0, y: 4).legible().arrive(.asymmetric(insertion: .scale(scale: 0.4).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity))) }
                 if app.restartHold > 0 && !app.paused { RestartHold().arrive(.scale(scale: 0.8).combined(with: .opacity)) }

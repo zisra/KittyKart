@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if model.controls { model.pressed = down } else if !model.pressed.isEmpty { model.pressed = [] }
     }
     private func key(_ e: NSEvent) -> Bool {
-        guard window.isKeyWindow else { return false }; track(e); if e.type == .keyDown, model.padActive { model.padActive = false }
+        guard window.isKeyWindow, !model.typing else { return false }; track(e); // while a track code is typed, every key is the text box's if e.type == .keyDown, model.padActive { model.padActive = false }
         if e.type == .flagsChanged { if e.keyCode == 56 || e.keyCode == 60 { _ = model.key(.drift, down: e.modifierFlags.contains(.shift)) }; return false }
         if e.modifierFlags.contains(.command) || e.modifierFlags.contains(.control) { return false }
         // Globe+F, the standard Mac shortcut. Handled and swallowed here, so the menu can't toggle it a second time.
@@ -68,8 +68,9 @@ if args.count > 2, args[1] == "--sounds" { DevTools.sounds(args[2]); exit(0) }
 if args.count > 2, args[1] == "--icon" { DevTools.icon(args[2]); exit(0) }
 if args.count > 2, args[1] == "--moments" { DevTools.moments(args[2]); exit(0) }
 if args.count > 2, args[1] == "--cast" { DevTools.cast(args[2]); exit(0) }
+if args.count > 1, args[1] == "--tracks" { DevTools.tracks(args.count > 2 ? Int(args[2]) ?? 40 : 40); exit(0) }
 if args.count > 2, args[1] == "--looks" { DevTools.looks(args[2]); exit(0) }
-if args.count > 2, args[1] == "--scenes" { DevTools.scenes(args[2], only: args.count > 3 ? Int(args[3]) : nil); exit(0) }
+if args.count > 2, args[1] == "--scenes" { DevTools.scenes(args[2], only: args.count > 3 ? Int(args[3]) : nil, made: args.count > 3 ? Maker.theme(for: args[3]) : nil); exit(0) }
 if args.count > 1, args[1] == "--trials" { DevTools.trials(args.count > 2 ? Int(args[2]) ?? 3 : 3); exit(0) }
 if args.count > 1, args[1] == "--balance" { DevTools.balance(args.count > 2 ? Int(args[2]) ?? 5 : 5); exit(0) }
 let delegate = AppDelegate(); if args.count > 2, ["--tour", "--keys", "--sizes"].contains(args[1]) { delegate.tour = args[2] }
