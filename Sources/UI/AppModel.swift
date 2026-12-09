@@ -144,7 +144,7 @@ struct Popup: Identifiable, Equatable {
             DispatchQueue.main.async { guard let self else { return }; let ready = { self.worlds[id] = w; done(w) }; if let v = self.view { v.prepare([w.root]) { _ in DispatchQueue.main.async(execute: ready) } } else { ready() } }
         }
     }
-    private func browse() { let id = worldIndex; load(id) { [weak self] w in guard let self, self.worldIndex == id, self.screen != .race else { return }; self.game.run { $0.show(w) }; self.sound?.music(w.theme, racing: false) } }
+    private func browse() { let id = worldIndex; load(id) { [weak self] w in guard let self, self.worldIndex == id, self.screen != .race else { return }; self.game.run { $0.show(w) } } } // the scenery follows the choice; the music stays put until a race starts
 
     // MARK: Moving around
     // Menus are silent on purpose. Bluetooth headphones play a click about a quarter of a second late, which makes an instant menu feel slow.

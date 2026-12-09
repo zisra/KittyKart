@@ -51,7 +51,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private var coins: [Pickup] = [], gifts: [Pickup] = [], yarn: [YarnBall] = []
     private var ghost: KartModel?, ghostPath: [Float] = [], recording: [Float] = [], recordClock: Float = 0
     private var clock: Float = 0, count: Float = 0, last: TimeInterval = 0, hudClock: Float = 0, lap = 1, gasHeld: Float = 0, streak = 0, streakTime: Float = 0, shake: Float = 0, sinceFinish: Float = 0
-    private var camHeading: Float = 0, camPos = V3(0, 10, 0), camLook = V3.zero, flyS: Float = 0, camReady = false, lean: Float = 0, lookIn: Float = 0, dip: Float = 0, dipSpeed: Float = 0, scrape: Float = 0, buzz: Float = 0
+    private var camHeading: Float = 0, camPos = V3(0, 10, 0), camLook = V3.zero, flyS: Float = 0, camReady = false, lastShot = MenuShot.hero, lean: Float = 0, lookIn: Float = 0, dip: Float = 0, dipSpeed: Float = 0, scrape: Float = 0, buzz: Float = 0
 
     // Keys and commands arrive on the main thread, and the game runs on the render thread.
     private let lock = NSLock(); private var held = Set<Key>(), stick = V2.zero, queue: [(Game) -> Void] = []
@@ -132,7 +132,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if e.kind == .trial && g.count >= 8 { ghostPath = g; let m = KartModel(player.racer, chassis: player.model.chassis); m.setGhost(); ghost = m; actors.addChildNode(m.root) }
         camHeading = player.heading; camPos = player.pos - player.forward*16 + V3(0,9,0); camLook = player.pos
         phase = .countdown; count = 4.2; raceTime = 0; lap = 1; paused = false; gasHeld = 0; streak = 0; shake = 0; sinceFinish = 0; recordClock = 0
-        sound?.music(w.theme, racing: true)
+        sound?.music(w.theme, racing: true, fresh: true)
     }
     func setPaused(_ p: Bool) { guard phase == .countdown || phase == .racing else { return }; paused = p; actors.isPaused = p }
 
@@ -276,13 +276,20 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private func think(_ k: Kart, _ dt: Float) -> Controls {
         let t = world.track, ahead = t.bend(k.s + 16 + k.speed*0.35)
         k.laneTimer -= dt; if k.laneTimer <= 0 { k.laneTimer = .random(in: 1.4...3.2); k.lane = .random(in: -1...1)*(t.half - 3.2) }
-        let inside = clamp(-ahead*260, -1, 1)*(t.half - 3.4), line = mix(k.lane, inside, min(1, abs(ahead)*55)), look = t.position(k.s + 8 + k.speed*0.36, lateral: line) - k.pos
+        let inside = clamp(-ahead*260, -1, 1)*(t.half - 3.4); var line = mix(k.lane, inside, min(1, abs(ahead)*55))
+        for r in t.ramps where k !== player || autopilot { var d = (r.s - k.s).truncatingRemainder(dividingBy: t.length); if d < 0 { d += t.length }; if d < 30 && abs(line - r.lat) < Track.rampHalf + 1.6 { line = r.lat } } // ramps: square on, never half on
+        if phase == .finished { // a finished kart cruises along the edge; everyone steers round anyone close ahead
+            if k.finish != nil { line = t.half - 2.4 }
+            for o in karts where o !== k { let ds = o.s - k.s, dl = o.lateral - line; if ds > 0 && ds < 14 && abs(dl) < 3 { line = clamp(o.lateral - (dl > 0 ? 3.2 : -3.2), -(t.half - 2), t.half - 2) } }
+        }
+        let look = t.position(k.s + 8 + k.speed*0.36, lateral: line) - k.pos
         let diff = wrapAngle(atan2(look.x, look.z) - k.heading)
         var c = Controls(gas: k.skill, steer: clamp(diff*2.8, -1, 1)); k.nextBoost -= dt
         if k === player && pilot != .skilled { c.gas = pilot == .beginner ? 0.9 : 1; c.boost = pilot == .average && phase == .racing && k.tank > 0.5 && abs(ahead) < 0.012 }
         else if k === player { c.gas = 1; c.boost = phase == .racing && k.tank > 0.3 && abs(ahead) < 0.012; c.drift = phase == .racing && abs(ahead) > 0.016 && abs(diff) > 0.1 && k.speed > 20; if k.driftDir != 0 { c.drift = abs(ahead) > 0.01 && c.steer*k.driftDir > -0.5 }; if phase == .finished { c.gas = 0.5; c.boost = false; c.drift = false } }
         else {
             c.gas += adapt(k) - (coach == nil ? 0 : 0.05) // easier company while learning
+            if phase == .finished && k.finish != nil { c.gas = 0.5; return c } // done, and in no hurry
             if k.nextBoost < 0 && abs(ahead) < 0.01 && k.s - player.s < k.slot + 12 { k.nextBoost = .random(in: 9...16); k.boost = 1.1 }
         }
         return c
@@ -321,7 +328,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if mine && phase == .racing { if offroad { shake = max(shake, 0.13*min(1, abs(k.speed)/18)) }; buzz -= dt; if buzz <= 0, abs(k.speed) > 6, offroad || scrape > 0 { buzz = 0.11; onRumble(offroad ? 0.28 : 0.4, offroad ? 0.1 : 0.7, 0.12) } }
 
         // Height: hug the road, fly off ramps and crests, land with a bump
-        let g = t.ground(k.s, k.lateral), before = k.pos.y
+        if k.grounded { let n = t.rampNudge(k.s, k.lateral); if n != 0 { k.pos += Track.right(t.tangent(k.s))*n*dt; contain(k, 0) } }
+        let g = t.support(k.s, k.lateral), before = k.pos.y
         if k.grounded {
             if k.pos.y - g > 0.45 { k.grounded = false; k.air = 0; k.tricked = false; k.vy = clamp(k.vy, 0, 13) }
             else { k.pos.y = g; k.vy = dt > 0 ? (g - before)/dt : 0 }
@@ -355,8 +363,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         for i in karts.indices { for j in karts.indices where j > i {
             let a = karts[i], b = karts[j]; var d = b.pos - a.pos; guard abs(d.y) < 2.5 else { continue }; d.y = 0; let len = simd_length(d); guard len < 2.9 else { continue }
             d = len > 0.01 ? d/len : V3(1,0,0); a.pos -= d*(2.9 - len)/2; b.pos += d*(2.9 - len)/2; contain(a, 0); contain(b, 0)
-            // Both karts get a shove in proportion to how hard they met, which wears off in a moment
-            let closing = simd_dot(a.forward*a.speed - b.forward*b.speed, d); guard a.touched <= 0 || b.touched <= 0, phase != .countdown else { continue }; let j = clamp(1.6 + closing*0.4, 1.6, 6.5); a.touched = 0.35; b.touched = 0.35; a.knock -= d*j; b.knock += d*j; a.squashSpeed -= j*0.16; b.squashSpeed -= j*0.16
+            // Both karts get a shove in proportion to how hard they met, which wears off in a moment. After the line, karts only nudge apart
+            let closing = simd_dot(a.forward*a.speed - b.forward*b.speed, d); guard a.touched <= 0 || b.touched <= 0, phase != .countdown, !(phase == .finished && (a.finish != nil || b.finish != nil)) else { continue }; let j = clamp(1.6 + closing*0.4, 1.6, 6.5); a.touched = 0.35; b.touched = 0.35; a.knock -= d*j; b.knock += d*j; a.squashSpeed -= j*0.16; b.squashSpeed -= j*0.16
             if a === player || b === player { shake = max(shake, 0.1 + j*0.035); sound?.play(.bump); onRumble(0.25 + j*0.09, 0.45, 0.1); let o = a === player ? b : a; if j > 3.6 { sound?.voice(o.racer, happy: false, volume: 0.5, pan: clamp(o.lateral - player.lateral, -1, 1)*0.5) } }
         } }
     }
@@ -403,8 +411,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let t = world.track, m = k.model, f = k.forward, rel = wrapAngle(k.heading - t.heading(k.s))
         // Lean the kart with the slope of the road beneath it
         let ds = cos(rel)*1.6, dl = -sin(rel)*1.6, fs = sin(rel)*1.2, fl = cos(rel)*1.2
-        let wantPitch = k.grounded ? -atan2(t.ground(k.s+ds, k.lateral+dl) - t.ground(k.s-ds, k.lateral-dl), 3.2) : clamp(-k.vy*0.03, -0.35, 0.3), wantRoll = k.grounded ? -atan2(t.ground(k.s+fs, k.lateral+fl) - t.ground(k.s-fs, k.lateral-fl), 2.4) : 0
-        k.pitch += (wantPitch - k.pitch)*ease(14, dt); k.roll += (wantRoll - k.roll)*ease(12, dt)
+        let wantPitch = k.grounded ? -atan2(t.support(k.s+ds, k.lateral+dl) - t.support(k.s-ds, k.lateral-dl), 3.2) : clamp(-k.vy*0.03, -0.35, 0.3), wantRoll = k.grounded ? clamp(-atan2(t.support(k.s+fs, k.lateral+fl) - t.support(k.s-fs, k.lateral-fl), 2.4), -0.3, 0.3) : 0
+        k.pitch += (wantPitch - k.pitch)*ease(14, dt); k.roll += (wantRoll - k.roll)*ease(7, dt)
         let spin = k.stun > 0 ? (1.15 - k.stun)/1.15*4 * .pi : 0, flip = k.trick > 0 ? (0.5 - k.trick)/0.5*2 * .pi : 0
         m.root.simdPosition = k.pos + V3(0, k.stun > 0 ? sin(k.stun/1.15 * .pi)*0.9 : 0, 0); _ = f
         m.root.simdOrientation = simd_quatf(angle: k.heading, axis: V3(0,1,0))*simd_quatf(angle: k.pitch, axis: V3(1,0,0))*simd_quatf(angle: -k.roll, axis: V3(0,0,1))*simd_quatf(angle: k.slide + spin + flip, axis: V3(0,1,0))
@@ -434,6 +442,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private func aim(_ p: V3, _ look: V3, up: V3 = V3(0,1,0)) { rig.camera.simdPosition = p; rig.camera.simdLook(at: look, up: up, localFront: V3(0,0,-1)) }
     private func menuCamera(_ dt: Float) {
         let t = world.track, k = player, c = rig.lens; var p: V3, look: V3, fov: CGFloat
+        if shot == .flyby && lastShot != .flyby && camReady { flyS = world.nearest(camPos) - 12 } // the fly-by sets off from where the camera already is
+        lastShot = shot
         switch shot {
         case .flyby:
             flyS += dt*(calm ? 2.5 : 17); let s = flyS; p = t.position(s, lateral: sin(flyS*0.011)*7, up: 8.5 + sin(flyS*0.017)*3.5); look = t.position(s + 38, up: 4); fov = 66
@@ -447,7 +457,10 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             let a = k.heading + 0.5 + clock*(calm ? 0.06 : 0.3), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.4 + V3(0,3,0); look = k.pos + V3(0,1.55,0) + side*2.5; fov = 46
         }
         let g = t.hasGroundHeight(p) + 1.4; p.y = max(p.y, g)
-        let e = camReady ? ease(shot == .flyby ? 4 : 3.2, dt) : 1; camPos += (p - camPos)*e; camLook += (look - camLook)*e; camReady = true; aim(camPos, camLook)
+        // Getting there: a long way is a cut (it happens behind the curtain), a shorter one an arc over the hills, never through them
+        let away = simd_length(SIMD2(p.x - camPos.x, p.z - camPos.z)); if away > 90 { camReady = false }
+        let e = camReady ? ease(shot == .flyby ? 4 : 3.2, dt) : 1; camPos += (p + V3(0, camReady ? min(away*0.2, 14) : 0, 0) - camPos)*e; camLook += (look - camLook)*e; camReady = true
+        camPos.y = max(camPos.y, t.hasGroundHeight(camPos) + 1.4); aim(camPos, camLook)
         c.fieldOfView += (fov - c.fieldOfView)*CGFloat(e); c.colorFringeStrength = 0
         // In the garage only, a gentle blur behind the kart keeps the eye on it. The home screen, reveals and the fly-by stay sharp
         c.wantsDepthOfField = shot == .garage || shot == .trail; c.focusDistance = CGFloat(simd_distance(camPos, k.pos + V3(0,1.4,0))); c.fStop = 0.2; c.focalBlurSampleCount = 16

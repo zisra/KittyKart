@@ -47,7 +47,11 @@ final class Sound {
         let want: Float = 16 + (nextPlace == 3 ? n*34 : 0); if abs(want - wet) > 1.5 { wet = want; reverb.wetDryMix = want } // the ice cave echoes
     }
     func duck(_ on: Bool) { lock.lock(); duck = on ? 0.35 : 1; if on { car = Drive() }; lock.unlock() }
-    func music(_ t: Theme, racing r: Bool) { lock.lock(); compose(t); racing = r; nextPlace = t.id; lock.unlock(); open() }
+    private var playing: (Int, Bool)?
+    /// The world whose song is playing, for the self-test.
+    var song: Int? { lock.lock(); defer { lock.unlock() }; return playing?.0 }
+    /// Changes the song. Asking for the one already playing changes nothing, so the music never restarts or flips back and forth; `fresh` starts it again from the top, as each race does.
+    func music(_ t: Theme, racing r: Bool, fresh: Bool = false) { lock.lock(); if fresh || playing ?? (-1, false) != (t.id, r) { playing = (t.id, r); compose(t); racing = r; nextPlace = t.id }; lock.unlock(); open() }
     /// The last lap: a rising build to the end of the bar, then up a tone with more going on.
     func hurry() { lock.lock(); if racing && !finale { building = true }; lock.unlock() }
     /// After the flag the drums drop away.

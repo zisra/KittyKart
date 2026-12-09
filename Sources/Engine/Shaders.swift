@@ -150,7 +150,7 @@ struct Shaders {
             float3 kA=\(c(t.roadA)), kB=\(c(t.roadB)), kcol, kem=float3(0.);
             \(pattern)
             float kbr=\(cosmic ? "0." : "smoothstep(.4,.6,in.kdat.r)");
-            if(kbr>0.){ float pv=kv/1.15,id=floor(pv),f=fract(pv); float3 wd=\(c(0xB98A62))*(.72+.5*kk_h(float2(id,3.)))*(.84+.3*kk_n(float2(ku*.7+id*7.,kv*9.))); wd*=mix(.35,1.,smoothstep(0.,.05+kab,f)*smoothstep(1.,.95-kab,f)); kcol=mix(kcol,wd,kbr); }
+            if(kbr>0.){ float pv=kv/1.15,id=floor(pv),f=fract(pv); float3 wd=\(c(0xB98A62))*(.72+.5*kk_h(float2(id,3.)))*(.84+.3*kk_n(float2(ku*.7+id*7.,kv*9.))); wd*=mix(.35,1.,smoothstep(0.,.05+kab,f)*smoothstep(1.,.95-kab,f)); kcol=mix(kcol,wd,kbr); _surface.roughness=mix(_surface.roughness,.82+.08*kk_h(float2(id,5.)),kbr); } // planks are matte wood, plank by plank: nothing of the stones beneath may shine through
             float3 kln=\(c(0xFFF6E6)); float kwear=.72+.28*kk_n(float2(ku,kv)*3.);
             \(cosmic ? "" : "float dash=smoothstep(.14+kaa,.14,ka)*smoothstep(4.6+kab,4.6,abs(fmod(kv,11.)-5.5)*2.); float edg=smoothstep(.13+kaa,.13,abs(ka-(kH-.75))); kcol=mix(kcol,kln,max(dash,edg)*.85*kwear*(1.-kbr));")
             float kk=smoothstep(kH-kaa,kH,ka); float3 kst=mix(\(c(t.kerbA)),\(c(t.kerbB)),smoothstep(.5-kab,.5+kab,abs(fract(kv/5.)-.5)*2.)); kcol=mix(kcol,kst,kk); kem+=kst*kk*\(cosmic ? ".85" : t.night ? "0.25" : "0.");
