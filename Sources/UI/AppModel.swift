@@ -177,13 +177,15 @@ struct Popup: Identifiable, Equatable {
         guard save.open(event) else { refuse(); return }
         save.world = worldIndex; store(); begin(event)
     }
+    /// The minimap's shape: the track being raced, which for a drawn track isn't the world's own.
+    var map: [V2] = []
     private func begin(_ e: EventSpec) {
         let ghost = save.ghosts[e.id] ?? []
         launching = false; withAnimation(Motion.of(.easeIn(duration: 0.4))) { curtain = true }
         after(0.45) { [self] in world(for: e) { [self] w in
             let teach = e.id == "0-0" && (teachNext || (save.taught != true && save.stars.isEmpty && save.bestTime.isEmpty && !sandbox)); teachNext = false
             popups = []; count = nil; banner = nil; outcome = nil; paused = false; lesson = teach ? LessonCard(step: .drive) : nil; newWorld = nil; unlock = nil; game.releaseAll(); hints = save.totalStars < 6 && !teach
-            racing = e; game.run { $0.start(e, on: w, ghost: ghost, teach: teach) }; screen = .race; for k in stillHeld() { game.press(k) }
+            racing = e; map = w.theme.drawn ? w.track.outline : w.theme.outline; game.run { $0.start(e, on: w, ghost: ghost, teach: teach) }; screen = .race; for k in stillHeld() { game.press(k) }
             after(0.35) { [self] in withAnimation(Motion.of(.easeOut(duration: 0.6))) { curtain = false } }
         } }
     }

@@ -41,7 +41,7 @@ struct Standings: View { @Environment(AppModel.self) var app
     // Faces only: the bigger, ringed one is you. Every row is the same square, so the smaller faces sit centred under yours.
     var body: some View { VStack(spacing: 5) { ForEach(Array(app.hud.order.enumerated()), id: \.element) { i, id in let me = id == app.save.racer; Portrait(id: id, size: me ? 44 : 34, ring: me ? .white : nil).frame(width: 44, height: 44).zIndex(me ? 1 : 0).accessibilityElement().accessibilityLabel("\(i + 1). \(Racer.all[id].name)\(me ? ", you" : "")") } } } }
 struct MiniMap: View { @Environment(AppModel.self) var app
-    var body: some View { let pts = Theme.all[app.worldIndex].outline, dots = app.hud.dots
+    var body: some View { let pts = app.map, dots = app.hud.dots
         // The panel hugs each track's own outline, with the same margin all round and room for the dots.
         let xs = pts.map { CGFloat($0.x) }, zs = pts.map { CGFloat($0.y) }, x0 = xs.min() ?? 0, z0 = zs.min() ?? 0, w = max(1, (xs.max() ?? 1) - x0), d = max(1, (zs.max() ?? 1) - z0), s = min(0.43, 180/w, 132/d), edge: CGFloat = 17
         Canvas { c, _ in
@@ -96,4 +96,5 @@ struct ResultsView: View { let o: Outcome; @Environment(AppModel.self) var app
 struct Chip: ViewModifier { let c: Color; func body(content: Content) -> some View { content.font(.round(13)).lineLimit(1).padding(.horizontal, 12).frame(height: 30).background(c.opacity(0.6), in: .capsule) } }
 
 private var outlines: [Int: [V2]] = [:]
-extension Theme { var outline: [V2] { if let o = outlines[id] { return o }; let t = Track(self), o = stride(from: 0, to: t.count, by: 6).map { V2(t.flat[$0].x, t.flat[$0].z) }; outlines[id] = o; return o } }
+extension Track { var outline: [V2] { stride(from: 0, to: count, by: 6).map { V2(flat[$0].x, flat[$0].z) } } }
+extension Theme { var outline: [V2] { if let o = outlines[id] { return o }; let o = Track(self).outline; outlines[id] = o; return o } }
