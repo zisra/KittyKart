@@ -233,6 +233,11 @@ enum DevTools {
             check(o?.laps.count == 2 && o!.laps.allSatisfy { $0 > 5 }, "two lap times come back")
             RunLoop.main.run(until: Date().addingTimeInterval(2.2)); check(m.screen == .results && (m.save.stars, m.save.coins, m.save.missions.map(\.progress)) == before, "and stars, coins and missions are untouched")
             m.game.onEvent = old; m.game.autopilot = false; m.leaveRace(); RunLoop.main.run(until: Date().addingTimeInterval(1)); m.game.update(1/60); check(m.screen == .free, "leaving goes back to Free race"); m.go(.home) }
+        do { // popups: the same one twice bounces instead of stacking; moving between events never shakes a card
+            m.popups = []; m.handle(.popup("Trick landed", "sparkles")); m.handle(.popup("Trick landed", "sparkles")); m.handle(.popup("Blocked", "shield.fill"))
+            check(m.popups.map(\.text) == ["Trick landed", "Blocked"] && m.popups[0].bumps == 1, "a popup that comes again bounces, and doesn't stack")
+            RunLoop.main.run(until: Date().addingTimeInterval(1.9)); check(m.popups.isEmpty, "and they go away"); m.popups = []
+            m.go(.worlds); let r = m.refused, sh = m.short; m.selectEvent(1); m.selectEvent(2); m.selectEvent(0); check(m.refused == r && m.short == sh, "moving between events shakes nothing"); m.go(.home) }
         do { let song = snd.song; m.go(.worlds); for i in [1, 2, 3, 4, 3, 2, 1, 0, 4, 0] { m.selectWorld(i) }; RunLoop.main.run(until: Date().addingTimeInterval(3)); check(song != nil && snd.song == song, "flipping through worlds leaves the music alone"); m.go(.home) }
         for q in [Screen.home, .worlds, .garage, .race, .results] { for p in q == .race ? [false, true] : [false] { m.screen = q; m.paused = p; let v = (m.save.music, m.save.effects)
             _ = m.key(.mute, down: true); _ = m.key(.mute, down: false); _ = snd.peak(0.4); let quiet = snd.peak(2); let was = m.muted; _ = m.key(.mute, down: true); _ = m.key(.mute, down: false); _ = snd.peak(0.4)

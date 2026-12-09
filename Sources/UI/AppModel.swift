@@ -9,6 +9,7 @@ struct Popup: Identifiable, Equatable {
     let id: UUID
     let text: String
     let symbol: String
+    var stamp = 0, bumps = 0   // stamp: which timer may take it away; bumps: a little bounce each time it comes again
     init(text: String, symbol: String) { id = UUID(); self.text = text; self.symbol = symbol }
 }
 
@@ -66,6 +67,8 @@ struct Popup: Identifiable, Equatable {
     var outcome: Outcome?
     var hit = false
     var refused = 0
+    /// Refusals for want of coins: these shake the wallet and the Unlock button.
+    var short = 0
     var hints = false
     var soundNotice = false
     var controls = false
@@ -166,7 +169,7 @@ struct Popup: Identifiable, Equatable {
     }
     func selectWorld(_ i: Int) { guard i != worldIndex, Theme.all.indices.contains(i) else { return }; withAnimation(Motion.of(.spring(duration: 0.26, bounce: 0.15))) { worldIndex = i; eventIndex = save.nextEvent(in: i) }; browse() }
     func selectEvent(_ i: Int) { guard i != eventIndex, (0..<3).contains(i) else { return }; withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0))) { eventIndex = i } }
-    private func refuse() { sound?.play(.deny); withAnimation(Motion.of(.default)) { refused += 1 } }
+    private func refuse(coins: Bool = false) { sound?.play(.deny); withAnimation(Motion.of(.default)) { if coins { short += 1 } else { refused += 1 } } }
 
     func startEvent() {
         if (screen == .race || screen == .results), game.spec.kind == .free { begin(game.spec); return } // restarting a free race runs it again
@@ -289,7 +292,7 @@ struct Popup: Identifiable, Equatable {
     func confirmPick() {
         let i = picks[tab.rawValue]; var bought = false
         if !owned {
-            guard sandbox || save.coins >= price else { refuse(); return }
+            guard sandbox || save.coins >= price else { refuse(coins: true); return }
             withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { if !sandbox { save.coins -= price }; switch tab { case .racers: save.racers.insert(i); case .karts: save.karts = save.kartsOwned.union([i]); case .paint: save.paints.insert(i); case .trails: save.trails.insert(i) } }; bought = true
         }
         switch tab { case .racers: save.racer = i; case .karts: save.kart = i; case .paint: save.paint = i; case .trails: save.trail = i }; syncTint()
@@ -298,11 +301,14 @@ struct Popup: Identifiable, Equatable {
 
     // MARK: From the race
 
-    private func handle(_ e: GameEvent) {
+    func handle(_ e: GameEvent) {
         switch e {
         case .count(let n): withAnimation(Motion.of(.spring(duration: 0.35, bounce: 0.5))) { count = "\(n)" }
         case .go: withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.5))) { count = "GO"; hints = false }; after(0.8) { withAnimation(Motion.of(.easeOut(duration: 0.3))) { self.count = nil } }
-        case .popup(let t, let s): let p = Popup(text: t, symbol: s); withAnimation(Motion.of(.spring(duration: 0.45, bounce: 0.4))) { popups.append(p); if popups.count > 3 { popups.removeFirst() } }; after(1.5) { withAnimation(Motion.of(.easeOut(duration: 0.3))) { self.popups.removeAll { $0 == p } } }
+        case .popup(let t, let s):
+            // The same message twice never stacks: the one showing bounces and stays a little longer
+            if let i = popups.firstIndex(where: { $0.text == t }) { popups[i].stamp += 1; withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.5))) { popups[i].bumps += 1 }; expire(popups[i]) }
+            else { let p = Popup(text: t, symbol: s); withAnimation(Motion.of(.spring(duration: 0.45, bounce: 0.3))) { popups.append(p); if popups.count > 3 { popups.removeFirst() } }; expire(p) }
         case .lap(let n, let last): let t = last ? "Final lap" : "Lap \(n)"; withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = t }; after(1.6) { withAnimation(Motion.of(.easeIn(duration: 0.3))) { if self.banner == t { self.banner = nil } } }
         case .coin: break
         case .hit: hit = true; after(0.12) { withAnimation(Motion.of(.easeOut(duration: 0.6))) { self.hit = false } }
@@ -355,6 +361,8 @@ struct Popup: Identifiable, Equatable {
             DispatchQueue.main.async { guard let self else { return }; let ready = { if self.made.count > 3 { self.made = [:] }; self.made[code] = w; done(w) }; if let v = self.view { v.prepare([w.root]) { _ in DispatchQueue.main.async(execute: ready) } } else { ready() } }
         }
     }
+
+    private func expire(_ p: Popup) { after(1.5) { withAnimation(Motion.of(.easeOut(duration: 0.3))) { self.popups.removeAll { $0.id == p.id && $0.stamp == p.stamp } } } }
 
     // MARK: Keyboard
 

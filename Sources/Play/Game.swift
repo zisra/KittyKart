@@ -321,7 +321,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             if k.driftDir == 0 && c.drift && abs(c.steer) > 0.3 && k.speed > 15 && k.stun <= 0 { k.driftDir = c.steer > 0 ? 1 : -1; k.driftTime = 0; if mine { k.vy = 3.4; k.grounded = false; k.pos.y += 0.05; k.air = 0; k.tricked = true } } // a little hop, not a jump: no trick spin
             if k.driftDir != 0 {
                 let was = k.driftLevel; k.driftTime += dt; k.tank = min(1, k.tank + dt*(0.17 + 0.06*Float(was))); if mine { tally.drift += dt; if k.driftLevel > was { sound?.play(.charge); onRumble(0.4, 0.9, 0.04) } }
-                if !c.drift || k.speed < 12 { if k.speed >= 12 && k.driftTime > 0.8 { k.boost = max(k.boost, k.driftTime > 1.7 ? 1.2 : 0.6); if mine { popup(k.driftTime > 1.7 ? "Perfect drift" : "Nice drift", "arrow.trianglehead.turn.up.right.circle.fill"); sound?.play(.boost) } }; k.driftDir = 0; k.driftTime = 0 }
+                if !c.drift || k.speed < 12 { if k.speed >= 12 && k.driftTime > 0.8 { k.boost = max(k.boost, k.driftTime > 1.7 ? 1.2 : 0.6); if mine { sound?.play(.boost) } }; k.driftDir = 0; k.driftTime = 0 }
             }
         } else if c.drift && !k.tricked && k.air > 0.16 { k.tricked = true; k.trick = 0.5; if mine { sound?.play(.trick) } }
         let turn = (k.driftDir != 0 ? k.driftDir*1.15 + k.steer*0.85 : k.steer*1.5)*(k.grounded ? 1 : 0.45)
@@ -348,7 +348,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         // Slipstream: tuck in close behind someone
         let tow = karts.contains { o in guard o !== k else { return false }; let d = o.pos - k.pos, f = simd_dot(d, k.forward); return f > 3 && f < 15 && abs(simd_dot(d, Track.right(k.forward))) < 2.1 && k.speed > 22 }
         let drafting = k.draft > 0.35; k.draft = clamp(k.draft + (tow ? dt : -dt*1.6), 0, 0.8)
-        if k.draft > 0.35 { k.tank = min(1, k.tank + dt*0.2); if mine { tally.draft += dt; if !drafting { popup("Slipstream", "wind"); sound?.play(.draft) } } }
+        if k.draft > 0.35 { k.tank = min(1, k.tank + dt*0.2); if mine { tally.draft += dt; if !drafting { sound?.play(.draft) } } }
     }
     /// Whoever gets past someone close by gives them a little wave, and the one passed pouts for a moment.
     private func overtakes(_ dt: Float) {
@@ -387,9 +387,9 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     func open(_ g: Gift, _ k: Kart) {
         let mine = k === player
         switch g {
-        case .turbo: k.tank = 1; if !mine { k.boost = 1.2 } else { popup("Full tank", "fuelpump.fill") }
-        case .shield: k.shield = 8; if mine { popup("Shield", "shield.fill") }
-        case .magnet: k.magnet = 8; if mine { popup("Coin magnet", "dot.radiowaves.left.and.right") }
+        case .turbo: k.tank = 1; if !mine { k.boost = 1.2 }
+        case .shield: k.shield = 8
+        case .magnet: k.magnet = 8
         case .yarn: let y = YarnBall(k); yarn.append(y); actors.addChildNode(y.node); if mine { popup("Yarn thrown", "circle.dotted.circle") }
         }
     }
