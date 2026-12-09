@@ -6,14 +6,6 @@ Ideas that haven't been built. Do not build them, even when asked to follow this
 
 The game is called Kitty Cart (`KittyCart`) today. Rename every use to Kitty Kart (`KittyKart`), since "kart" is the word for the go-karts in the game: the title in the game and menus, the app name and bundle name in build.sh, the executable, release.sh and the download file names (KittyKart.dmg and KittyKart.zip), the icon document and its asset names, the README and its download link, the release workflow, and the GitHub repository (zisra/KittyCart). Also point the local git remote at the new repository; it still uses the old zisra/KittenKart address. Check whether changing the bundle identifier (local.kittycart.game) or the save folder would lose players' saved progress, and carry saves over if it would.
 
-## Preview a locked racer's menu colors
-
-In the garage, picking a racer you don't own yet already puts them in the kart to try on, but the menu colors stay those of the racer you own. Each racer has their own menu colors, so show the selected racer's colors while browsing too, including locked ones, so players see the whole look before unlocking.
-
-- The colors come from `tint` and `tint2` in AppModel, which read `save.racer` (the racer you own and use). While in the garage, read the selected racer instead.
-- Leaving the garage already puts back the racer you own, so the colors should go back with it. Check the other screens (home, worlds, races, results, unlock) always use the owned racer's colors.
-- Fade the color change gently so flipping quickly through racers doesn't flash, the same way the music shouldn't change quickly while browsing worlds.
-
 ## Update the README pictures and text
 
 After the visual overhaul (toon shading, smoother models and more detail) is finished, the README still shows the old look. Retake the pictures in docs/ (strawberry-meadow.jpg, mochi-bay.jpg, lantern-garden.jpg, aurora-peak.jpg, stardust-skyway.jpg, karts.jpg) in the new style, from the same views, and check logo.png and download.png still match. Then update the README text, for example anything describing racer or kart stats, upgrades or how the game looks. If the Looks below get built, take the pictures in the default look.

@@ -117,12 +117,16 @@ struct Popup: Identifiable, Equatable {
 
     var theme: Theme { Theme.all[worldIndex] }
     /// The logo and menus take the player's colors, not the map's.
-    var tint: Color { Color(hex: Racer.all[save.racer].tint) }
-    var tint2: Color { Color(hex: Racer.all[save.racer].tint2) }
+    var tint: Color { Color(hex: Racer.all[tintRacer].tint) }
+    var tint2: Color { Color(hex: Racer.all[tintRacer].tint2) }
+    /// Whose menu colours are showing: in the garage, the racer you're looking at, locked or not; everywhere else, your own.
+    private(set) var tintRacer = 0
+    /// Moves the colours to whoever they should follow, with a gentle fade, so flipping through racers never flashes.
+    func syncTint() { let r = screen == .garage ? picks[0] : save.racer; guard r != tintRacer else { return }; withAnimation(Motion.of(.easeInOut(duration: 0.45))) { tintRacer = r } }
     var event: EventSpec { EventSpec(world: worldIndex, kind: EventKind(rawValue: eventIndex)!) }
 
     init(save s: Save, sound: Sound?, persist: Bool) {
-        save = s; worldIndex = s.world; self.sound = sound; self.persist = persist; Toon.setLook(Look.all[min(max(s.look ?? 0, 0), Look.all.count - 1)])
+        save = s; worldIndex = s.world; self.sound = sound; self.persist = persist; tintRacer = s.racer; Toon.setLook(Look.all[min(max(s.look ?? 0, 0), Look.all.count - 1)])
         let w = World(Theme.all[s.world]); worlds = [s.world: w]
         game = Game(world: w, racer: Racer.all[s.racer], paint: Paint.all[s.paint], trail: Trail.all[s.trail], sound: sound)
         picks = [s.racer, s.kart ?? 0, s.paint, s.trail]
@@ -155,7 +159,7 @@ struct Popup: Identifiable, Equatable {
         withAnimation(Motion.of(.spring(duration: 0.32, bounce: 0.12))) { screen = s; settings = false }
         if leaving == .garage { unlock = nil; wearSaved() }
         if s == .worlds { eventIndex = save.nextEvent(in: worldIndex) }
-        let shot: MenuShot = s == .garage ? garageShot : s == .worlds ? .flyby : .hero; game.run { $0.shot = shot }
+        let shot: MenuShot = s == .garage ? garageShot : s == .worlds ? .flyby : .hero; game.run { $0.shot = shot }; syncTint()
     }
     func selectWorld(_ i: Int) { guard i != worldIndex, Theme.all.indices.contains(i) else { return }; withAnimation(Motion.of(.spring(duration: 0.26, bounce: 0.15))) { worldIndex = i; eventIndex = save.nextEvent(in: i) }; browse() }
     func selectEvent(_ i: Int) { guard i != eventIndex, (0..<3).contains(i) else { return }; withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0))) { eventIndex = i } }
@@ -267,9 +271,9 @@ struct Popup: Identifiable, Equatable {
 
     func equip() { let r = Racer.all[picks[0]], c = Chassis.all[picks[1]], p = Paint.all[picks[2]], t = Trail.all[picks[3]]; game.run { $0.setPlayer(r, p, t, chassis: c) } }
     /// Back to what the player owns and uses, after trying things on.
-    private func wearSaved() { picks = [save.racer, save.kart ?? 0, save.paint, save.trail]; equip() }
+    private func wearSaved() { picks = [save.racer, save.kart ?? 0, save.paint, save.trail]; equip(); syncTint() }
     func pick(_ i: Int) { let n = [Racer.all.count, Chassis.all.count, Paint.all.count, Trail.all.count][tab.rawValue]; let j = (i + n) % n; guard j != picks[tab.rawValue] else { return }; withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0.15))) { picks[tab.rawValue] = j }
-        if owned { confirmPick() }; equip() }
+        if owned { confirmPick() }; equip(); syncTint() }
     func setTab(_ t: GarageTab) { guard t != tab else { return }; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.15))) { tab = t }; let shot = garageShot; game.run { $0.shot = shot } }
     /// Trails are shown from behind, streaming. Everything else goes on the turntable.
     private var garageShot: MenuShot { tab == .trails ? .trail : .garage }
@@ -281,7 +285,7 @@ struct Popup: Identifiable, Equatable {
             guard sandbox || save.coins >= price else { refuse(); return }
             withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { if !sandbox { save.coins -= price }; switch tab { case .racers: save.racers.insert(i); case .karts: save.karts = save.kartsOwned.union([i]); case .paint: save.paints.insert(i); case .trails: save.trails.insert(i) } }; bought = true
         }
-        switch tab { case .racers: save.racer = i; case .karts: save.kart = i; case .paint: save.paint = i; case .trails: save.trail = i }
+        switch tab { case .racers: save.racer = i; case .karts: save.kart = i; case .paint: save.paint = i; case .trails: save.trail = i }; syncTint()
         equip(); store(); if bought { tab == .racers ? show(Unlock(kind: .racer, id: i)) : tab == .karts ? show(Unlock(kind: .kart, id: i)) : sound?.play(.buy) }
     }
 

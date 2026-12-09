@@ -154,6 +154,9 @@ enum DevTools {
         var old = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as! [String: Any]; for k in ["muted", "kart", "karts"] { old[k] = nil }
         let kept = try? JSONDecoder().decode(Save.self, from: JSONSerialization.data(withJSONObject: old)); check(kept?.coins == s.coins && kept?.stars == s.stars && kept?.muted == nil, "saves from before mute and the new karts still load")
         let snd = Sound(offline: true), m = AppModel(save: tourSave(), sound: snd, persist: false); check(AppDelegate.keys[46] == .mute && snd.peak(2) > 0.02, "M is mute, and sound starts on")
+        do { let mine = m.save.racer, other = Racer.all.first { !m.save.racers.contains($0.id) }!.id; // a locked racer: looking doesn't equip
+            m.go(.garage); m.setTab(.racers); m.pick(other); let shown = m.tintRacer; m.go(.home)
+            check(shown == other && m.tintRacer == mine, "the garage shows the colours of the racer you're looking at, and home goes back to yours") }
         do { let song = snd.song; m.go(.worlds); for i in [1, 2, 3, 4, 3, 2, 1, 0, 4, 0] { m.selectWorld(i) }; RunLoop.main.run(until: Date().addingTimeInterval(3)); check(song != nil && snd.song == song, "flipping through worlds leaves the music alone"); m.go(.home) }
         for q in [Screen.home, .worlds, .garage, .race, .results] { for p in q == .race ? [false, true] : [false] { m.screen = q; m.paused = p; let v = (m.save.music, m.save.effects)
             _ = m.key(.mute, down: true); _ = m.key(.mute, down: false); _ = snd.peak(0.4); let quiet = snd.peak(2); let was = m.muted; _ = m.key(.mute, down: true); _ = m.key(.mute, down: false); _ = snd.peak(0.4)
@@ -231,7 +234,7 @@ enum DevTools {
         do { var t = s; t.openEverything(); t.coins = 1; t.write(); check((try? Data(contentsOf: Save.url)) == disk, "Sandbox's copy can never be written to disk") }
         do { // the logo and menus
             let t = AppModel(save: s, sound: nil, persist: false); t.save.racer = 0; let pink = t.tint; check(pink == Color(hex: 0xFF6F9C), "the first racer has the original pink")
-            t.selectWorld(1); check(t.worldIndex == 1 && t.tint == pink, "another map doesn't change the color"); check(Set(Racer.all.map { t.save.racer = $0.id; return t.tint.description }).count == Racer.all.count, "every racer has their own color")
+            t.selectWorld(1); check(t.worldIndex == 1 && t.tint == pink, "another map doesn't change the color"); check(Set(Racer.all.map { t.save.racer = $0.id; t.syncTint(); return t.tint.description }).count == Racer.all.count, "every racer has their own color")
         }
         m.go(.garage); m.setTab(.trails); m.game.update(1/60); check(Trail.all.indices.allSatisfy { m.pick($0); m.game.update(1/60); return m.game.player.model.trail.birthRate > 0 } && m.save.trail == s.trail, "the garage shows every trail moving, bought or not"); m.setTab(.paint); m.game.update(1/60); check(m.game.player.model.trail.birthRate == 0, "and stops on other tabs"); m.setTab(.trails); m.go(.home); m.game.update(1/60); check(m.game.player.model.trail.birthRate == 0 && m.game.player.model.trail.particleVelocity == 3, "and outside the garage"); m.setTab(.racers)
         do { // holding an arrow key
