@@ -27,4 +27,4 @@ jobs:
       - name: Build
         run: ./release.sh "${TAG#v}"
       - name: Publish
-        run: gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Kitty Cart ${TAG#v}" --generate-notes
+        run: gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Kitty Kart ${TAG#v}" --generate-notes

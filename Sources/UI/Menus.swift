@@ -4,15 +4,19 @@ struct RootView: View {
     @Environment(AppModel.self) var app
     var body: some View {
         ZStack {
+            if app.look.paper > 0 { Paper().opacity(Double(app.look.paper)).allowsHitTesting(false).accessibilityHidden(true).ignoresSafeArea() } // Storybook's page, over the world and under the menus
             switch app.screen {
             case .home: HomeView().arrive(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
             case .worlds: WorldsView().arrive(.opacity.combined(with: .scale(scale: 1.04)))
             case .garage: GarageView().arrive(.move(edge: .trailing).combined(with: .opacity))
             case .race: RaceView().transition(.opacity)
-            case .results: if let o = app.outcome { ResultsView(o: o).arrive(.move(edge: .trailing).combined(with: .opacity)) }
+            case .results: if let o = app.outcome { if o.spec.kind == .free { FreeResultsView(o: o).arrive(.move(edge: .trailing).combined(with: .opacity)) } else { ResultsView(o: o).arrive(.move(edge: .trailing).combined(with: .opacity)) } }
+            case .free: FreeView().arrive(.opacity.combined(with: .scale(scale: 1.04)))
             }
             if let u = app.unlock { UnlockView(u: u).id(u.name).transition(.opacity) }
             if app.paused { PauseView().transition(.opacity) }
+            // One dim behind Settings, Keyboard controls and Reset. It only fades, and stays put while moving between them; the panels scale in on top
+            if app.settings || app.controls { Color(hex: 0x140F2C).opacity(0.4).onTapGesture { if app.controls { app.setControls(false) } else if app.askingReset { app.cancelReset() } else { app.setSettings(false) } }.transition(.opacity) }
             if app.askingReset { ResetView().arrive(.opacity.combined(with: .scale(scale: 0.94))) }
             if app.settings && !app.controls && !app.askingReset { SettingsView().arrive(.opacity.combined(with: .scale(scale: 0.94))) }
             if app.controls { ControlsView().arrive(.opacity.combined(with: .scale(scale: 0.94))) }
@@ -46,8 +50,9 @@ struct HomeView: View { @Environment(AppModel.self) var app
                 Spacer().frame(height: 22)
                 GlassEffectContainer(spacing: 12) { VStack(alignment: .leading, spacing: 12) {
                     MenuButton(title: "Race", symbol: "flag.checkered", selected: app.homeIndex == 0, tint: app.tint, point: { app.point(home: 0) }) { app.homeAction(0) }
-                    MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.homeIndex == 1, tint: app.tint, point: { app.point(home: 1) }) { app.homeAction(1) }
-                    MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.homeIndex == 2, tint: app.tint, point: { app.point(home: 2) }) { app.homeAction(2) }
+                    MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.homeIndex == 1, tint: app.tint, point: { app.point(home: 1) }) { app.homeAction(1) }
+                    MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.homeIndex == 2, tint: app.tint, point: { app.point(home: 2) }) { app.homeAction(2) }
+                    MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.homeIndex == 3, tint: app.tint, point: { app.point(home: 3) }) { app.homeAction(3) }
                 } }
                 Spacer()
                 VStack(alignment: .leading, spacing: 12) { Text("Missions").font(.round(15, .semibold)).foregroundStyle(.white.opacity(0.8)).legible()
@@ -72,14 +77,14 @@ struct WorldsView: View { @Environment(AppModel.self) var app; @Namespace privat
                 Spacer(minLength: 12)
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(t.name).font(.round(64, .black)).tracking(-1.5).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true); Text(t.tagline).font(.round(20, .medium)).opacity(0.92)
+                        Text(t.name).font(.round(64, .black)).tracking(-1.5).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
                         if !open { Label("Earn \(t.stars - app.save.totalStars) more stars to open this world", systemImage: "lock.fill").font(.round(16, .semibold)).padding(.horizontal, 18).frame(height: 44).glassEffect(.regular, in: .capsule).padding(.top, 8) }
                     }.foregroundStyle(.white).legible().id(t.id).arrive(.asymmetric(insertion: .push(from: .bottom), removal: .opacity)).frame(maxWidth: 480, alignment: .leading)
                     Spacer(minLength: 30)
-                    GlassEffectContainer(spacing: 12) { VStack(spacing: 12) { ForEach(EventKind.allCases, id: \.rawValue) { EventCard(spec: EventSpec(world: t.id, kind: $0), selected: app.eventIndex == $0.rawValue) } } }.frame(width: 390).id("e\(t.id)").arrive(.asymmetric(insertion: .push(from: .trailing), removal: .opacity))
+                    GlassEffectContainer(spacing: 12) { VStack(spacing: 12) { ForEach(EventKind.events, id: \.rawValue) { EventCard(spec: EventSpec(world: t.id, kind: $0), selected: app.eventIndex == $0.rawValue) } } }.frame(width: 390).id("e\(t.id)").arrive(.asymmetric(insertion: .push(from: .trailing), removal: .opacity))
                 }
                 Spacer().frame(height: 28)
-                HStack(spacing: 14) { ForEach(Theme.all, id: \.id) { w in WorldThumb(t: w, selected: w.id == t.id, open: app.save.worldOpen(w.id), stars: EventKind.allCases.reduce(0) { $0 + app.save.stars(EventSpec(world: w.id, kind: $1)) }).onTapGesture { app.selectWorld(w.id) } } }.frame(height: 124)
+                HStack(spacing: 14) { ForEach(Theme.all, id: \.id) { w in WorldThumb(t: w, selected: w.id == t.id, open: app.save.worldOpen(w.id), stars: EventKind.events.reduce(0) { $0 + app.save.stars(EventSpec(world: w.id, kind: $1)) }).onTapGesture { app.selectWorld(w.id) } } }.frame(height: 124)
             }.padding(24).padding(.horizontal, 14)
         }
     } }
@@ -101,21 +106,20 @@ struct EventCard: View { let spec: EventSpec, selected: Bool; @Environment(AppMo
                 HStack { if let record { Label(record, systemImage: "crown.fill").font(.round(14, .semibold).monospacedDigit()).foregroundStyle(Color(hex: 0xFFE08A)) }; Spacer(); Button { app.startEvent() } label: { HStack(spacing: 8) { Text("Start"); Image(systemName: "arrow.right") }.font(.round(16)).foregroundStyle(Color(hex: 0x2A1E44)).padding(.horizontal, 20).frame(height: 38).background(.white, in: .capsule) }.buttonStyle(.plain).modifier(HoverLight(dark: true)) }
             }
         }.foregroundStyle(.white).padding(.horizontal, 20).padding(.vertical, 15).opacity(open ? 1 : 0.6).background { RoundedRectangle(cornerRadius: 26).fill(app.tint.opacity(0.55)).opacity(selected ? 1 : 0) }.background { RoundedRectangle(cornerRadius: 26).fill(.white.opacity(0.14)).opacity(hover && !selected ? 1 : 0) }.clipShape(.rect(cornerRadius: 26)).contentShape(.rect(cornerRadius: 26)).onHover { hover = $0 }.animation(.easeOut(duration: 0.15), value: hover)
-        .glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.3)), in: .rect(cornerRadius: 26)).modifier(Shake(n: selected ? CGFloat(app.refused) : 0)).onTapGesture { selected ? app.startEvent() : app.selectEvent(spec.kind.rawValue) }
+        .glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.3)), in: .rect(cornerRadius: 26)).modifier(Shake(n: CGFloat(app.refused), on: selected)).onTapGesture { selected ? app.startEvent() : app.selectEvent(spec.kind.rawValue) }
     } }
 struct StarRowMini: View { let n: Int, on: Bool; var body: some View { HStack(spacing: 2) { ForEach(0..<n, id: \.self) { _ in Image(systemName: "star.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(on ? Color(hex: 0xFFD25E) : .white.opacity(0.5)) } } } }
 
 struct GarageView: View { @Environment(AppModel.self) var app; @Namespace private var ns
-    private var title: String { let i = app.picks[app.tab.rawValue]; switch app.tab { case .racers: return Racer.all[i].name; case .karts: return Chassis.all[i].name; case .paint: return Paint.all[i].name; case .trails: return Trail.all[i].name; case .upgrades: return Upgrade.all[i].name } }
-    private var detail: String { let i = app.picks[app.tab.rawValue]; switch app.tab { case .racers: return Racer.all[i].blurb; case .karts: return Chassis.all[i].blurb; case .paint: return Paint.all[i].metal > 0.5 ? "Metallic finish" : "Glossy finish"; case .trails: return "Streams behind you when you boost"; case .upgrades: return Upgrade.all[i].detail } }
+    private var title: String { let i = app.picks[app.tab.rawValue]; switch app.tab { case .racers: return Racer.all[i].name; case .karts: return Chassis.all[i].name; case .paint: return Paint.all[i].name; case .trails: return Trail.all[i].name } }
     var body: some View {
         ZStack {
             VStack { HStack(alignment: .top) { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.padding(.top, 14); Spacer(); Wallet() }; Spacer() }.padding(24).padding(.horizontal, 14).padding(.top, app.topInset)
             HStack { Spacer()
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(spacing: 4) { ForEach(GarageTab.allCases, id: \.rawValue) { t in Button { app.setTab(t) } label: { HStack(spacing: 6) { Image(systemName: t.symbol).font(.system(size: 13, weight: .bold)); if t == app.tab { Text(t.title).font(.round(14)).fixedSize() } }.foregroundStyle(.white).frame(maxWidth: t == app.tab ? .infinity : 50).frame(height: 40).background { if t == app.tab { Capsule().fill(app.tint.opacity(0.85)).matchedGeometryEffect(id: "tab", in: ns) } }.contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight()).help(t.title).accessibilityLabel(t.title) } }.padding(4).background(.white.opacity(0.1), in: .capsule)
-                    VStack(alignment: .leading, spacing: 5) { Text(title).font(.round(32, .black)).contentTransition(.opacity); Text(detail).font(.round(15, .medium)).opacity(0.8).fixedSize(horizontal: false, vertical: true) }.frame(minHeight: 82, alignment: .topLeading)
-                    content.frame(height: 318, alignment: .top)
+                    Text(title).font(.round(32, .black)).contentTransition(.opacity).lineLimit(1).minimumScaleFactor(0.7)
+                    content.frame(height: 196, alignment: .top) // the tallest grid, the karts, so the panel keeps one size across tabs
                     action
                 }.foregroundStyle(.white).padding(24).frame(width: 420).panel(34)
             }.padding(.trailing, 38).padding(.top, 62)
@@ -124,18 +128,16 @@ struct GarageView: View { @Environment(AppModel.self) var app; @Namespace privat
     @ViewBuilder private var content: some View {
         let i = app.picks[app.tab.rawValue]
         switch app.tab {
-        case .racers: VStack(spacing: 16) { LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 10), count: 3), spacing: 12) { ForEach(Racer.all) { r in tile(r.id, owned: app.save.racers.contains(r.id)) { Portrait(id: r.id, size: 72, ring: i == r.id ? .white : nil) } } }; let r = Racer.all[i]; VStack(spacing: 9) { stat("Speed", (r.speed - 0.94)/0.11); stat("Pick-up", (r.accel - 0.6)/0.78); stat("Handling", (r.handling - 0.85)/0.32) } }
-        case .karts: VStack(spacing: 18) { LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 8), count: 4), spacing: 10) { ForEach(Chassis.all) { c in tile(c.id, owned: app.save.kartsOwned.contains(c.id)) { Art.image("kart-\(c.id)").resizable().interpolation(.high).scaledToFit().frame(width: 84, height: 84).background(.white.opacity(i == c.id ? 0.24 : 0.1), in: .rect(cornerRadius: 20)).overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.white, lineWidth: i == c.id ? 4 : 0) } } } }; let c = Chassis.all[i]; VStack(spacing: 9) { stat("Speed", (c.speed - 0.985)/0.03); stat("Pick-up", (c.accel - 0.88)/0.26); stat("Handling", (c.handling - 0.94)/0.16) } }
+        case .racers: LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 10), count: 3), spacing: 12) { ForEach(Racer.all) { r in tile(r.id, owned: app.save.racers.contains(r.id)) { Portrait(id: r.id, size: 72, ring: i == r.id ? .white : nil) } } }
+        case .karts: LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 8), count: 4), spacing: 10) { ForEach(Chassis.all) { c in tile(c.id, owned: app.save.kartsOwned.contains(c.id)) { Art.image("kart-\(c.id)").resizable().interpolation(.high).scaledToFit().frame(width: 84, height: 84).background(.white.opacity(i == c.id ? 0.24 : 0.1), in: .rect(cornerRadius: 20)).overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.white, lineWidth: i == c.id ? 4 : 0) } } } }
         case .paint: LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 10), count: 4), spacing: 16) { ForEach(Paint.all) { p in tile(p.id, owned: app.save.paints.contains(p.id)) { Circle().fill(AngularGradient(colors: p.metal > 0.5 ? [Color(hex: p.body), .white, Color(hex: p.body), Color(hex: p.body).mix(with: .black, by: 0.3), Color(hex: p.body)] : [Color(hex: p.body), Color(hex: p.body).mix(with: .white, by: 0.25), Color(hex: p.body)], center: .center)).overlay(alignment: .bottom) { Capsule().fill(Color(hex: p.accent)).frame(width: 26, height: 8).padding(.bottom, 10) }.frame(width: 62, height: 62).overlay { Circle().strokeBorder(.white, lineWidth: i == p.id ? 4 : 1).opacity(i == p.id ? 1 : 0.4) } } } }
         case .trails: LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 10), count: 3), spacing: 16) { ForEach(Trail.all) { t in tile(t.id, owned: app.save.trails.contains(t.id)) { Group { if t.symbol == "bow" { BowShape().frame(width: 38, height: 26).phaseAnimator(Motion.calm ? [1] : [1, 1.25, 1], trigger: i == t.id) { v, s in v.scaleEffect(s) } animation: { _ in .spring(duration: 0.25, bounce: 0.4) } } else { Image(systemName: t.symbol).font(.system(size: 30, weight: .bold)) } }.foregroundStyle(LinearGradient(colors: t.colors.map { Color(hex: $0) }, startPoint: .top, endPoint: .bottom)).symbolEffect(.bounce, value: i == t.id).frame(width: 76, height: 76).background(.white.opacity(i == t.id ? 0.24 : 0.1), in: .circle).overlay { Circle().strokeBorder(.white, lineWidth: i == t.id ? 4 : 0) } } } }
-        case .upgrades: VStack(spacing: 12) { ForEach(0..<3, id: \.self) { k in Button { app.pick(k) } label: { HStack(spacing: 14) { Image(systemName: Upgrade.all[k].symbol).font(.system(size: 20, weight: .bold)).frame(width: 30); VStack(alignment: .leading, spacing: 8) { Text(Upgrade.all[k].name).font(.round(17)); HStack(spacing: 5) { ForEach(0..<5, id: \.self) { n in Capsule().fill(n < app.save.upgrades[k] ? AnyShapeStyle(app.tint2) : AnyShapeStyle(.white.opacity(0.18))).frame(height: 7) } } }; Text("\(app.save.upgrades[k]) / 5").font(.round(14).monospacedDigit()).opacity(0.75) }.padding(16).background(.white.opacity(i == k ? 0.2 : 0.07), in: .rect(cornerRadius: 22)).overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(i == k ? 0.8 : 0), lineWidth: 2) }.contentShape(.rect) }.buttonStyle(.plain).modifier(HoverLight()) } }
         }
     }
     private func tile<V: View>(_ id: Int, owned: Bool, @ViewBuilder _ v: () -> V) -> some View { let on = app.picks[app.tab.rawValue] == id; return Button { app.pick(id) } label: { v().overlay(alignment: .bottomTrailing) { if !owned { Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold)).padding(6).background(Color(hex: 0x1C1638).opacity(0.85), in: .circle) } }.opacity(owned || on ? 1 : 0.72).scaleEffect(on ? 1.08 : 1).frame(maxWidth: .infinity).contentShape(.rect) }.buttonStyle(.plain).modifier(HoverLight()) }
-    private func stat(_ n: String, _ v: Float) -> some View { HStack(spacing: 12) { Text(n).font(.round(13, .semibold)).frame(width: 66, alignment: .leading).opacity(0.85); GeometryReader { g in Capsule().fill(.white.opacity(0.14)).overlay(alignment: .leading) { Capsule().fill(LinearGradient(colors: [app.tint, app.tint2], startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width*CGFloat(clamp(v, 0.08, 1))) } }.frame(height: 8) } }
     private var action: some View {
-        let max = app.tab == .upgrades && app.owned, rich = app.save.coins >= app.price
-        return Button { app.confirmPick() } label: { HStack(spacing: 9) { if max { Text("Fully upgraded") } else if app.owned { Image(systemName: "checkmark"); Text("Equipped") } else { Text(app.tab == .upgrades ? "Upgrade" : "Unlock"); CoinIcon(size: 20); Text("\(app.price)").monospacedDigit() } }.font(.round(18)).foregroundStyle(app.owned ? .white : Color(hex: 0x2A1E44)).frame(maxWidth: .infinity).frame(height: 52).background(app.owned ? AnyShapeStyle(.white.opacity(0.14)) : AnyShapeStyle(.white.opacity(rich ? 1 : 0.5)), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight(dark: true)).disabled(app.owned).modifier(Shake(n: CGFloat(app.refused)))
+        let rich = app.save.coins >= app.price
+        return Button { app.confirmPick() } label: { HStack(spacing: 9) { if app.owned { Image(systemName: "checkmark"); Text("Equipped") } else { Text("Unlock"); CoinIcon(size: 20); Text("\(app.price)").monospacedDigit() } }.font(.round(18)).foregroundStyle(app.owned ? .white : Color(hex: 0x2A1E44)).frame(maxWidth: .infinity).frame(height: 52).background(app.owned ? AnyShapeStyle(.white.opacity(0.14)) : AnyShapeStyle(.white.opacity(rich ? 1 : 0.5)), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight(dark: true)).disabled(app.owned).modifier(Shake(n: CGFloat(app.short)))
     } }
 
 struct PauseView: View { @Environment(AppModel.self) var app
@@ -147,3 +149,22 @@ struct PauseView: View { @Environment(AppModel.self) var app
 struct ControlsHint: View { var showMute = false; @Environment(AppModel.self) var app
     var body: some View { HStack(spacing: 22) { if app.padActive { item([.steer], "Steer"); item([.drive], "Accelerate"); item([.brake], "Brake") } else { item([.steer, .drive, .brake], "Drive") }; item([.drift], "Drift, or trick in the air"); item([.boost], "Boost"); if showMute && !app.padActive { item([.mute], app.muted ? "Unmute" : "Mute") } }.font(.round(14, .semibold)).foregroundStyle(.white).padding(.horizontal, 22).frame(height: 50).glassEffect(.regular, in: .capsule) }
     private func item(_ k: [Hint.Act], _ t: String) -> some View { HStack(spacing: 5) { ForEach(k, id: \.self) { Hint($0) }; Text(t).padding(.leading, 4) }.fixedSize() } }
+
+/// A sheet of drawing paper laid over the world: fine fibres and a warm tooth, tiled. Drawn once.
+struct Paper: View {
+    static var grainImage: NSImage { grain }
+    private static let grain: NSImage = {
+        let n = 384; var rng = SystemRandomNumberGenerator()
+        let img = drawImage(n, n) { c in
+            for _ in 0..<5200 { let x = CGFloat.random(in: 0..<CGFloat(n), using: &rng), y = CGFloat.random(in: 0..<CGFloat(n), using: &rng), r = CGFloat.random(in: 0.6...1.6, using: &rng), dark = Bool.random(using: &rng)
+                c.setFillColor(dark ? CGColor(srgbRed: 0.42, green: 0.3, blue: 0.2, alpha: CGFloat.random(in: 0.05...0.13, using: &rng)) : CGColor(srgbRed: 1, green: 0.97, blue: 0.9, alpha: CGFloat.random(in: 0.08...0.2, using: &rng)))
+                for dx in [-n, 0, n] { for dy in [-n, 0, n] { c.fillEllipse(in: CGRect(x: x + CGFloat(dx) - r, y: y + CGFloat(dy) - r, width: r*2, height: r*2)) } } }
+            c.setLineCap(.round)
+            for _ in 0..<420 { let x = CGFloat.random(in: 0..<CGFloat(n), using: &rng), y = CGFloat.random(in: 0..<CGFloat(n), using: &rng), a = CGFloat.random(in: 0..<(.pi), using: &rng), l = CGFloat.random(in: 4...14, using: &rng)
+                c.setStrokeColor(CGColor(srgbRed: 0.45, green: 0.33, blue: 0.22, alpha: CGFloat.random(in: 0.05...0.11, using: &rng))); c.setLineWidth(CGFloat.random(in: 0.5...1, using: &rng))
+                for dx in [-n, 0, n] { for dy in [-n, 0, n] { c.move(to: CGPoint(x: x + CGFloat(dx), y: y + CGFloat(dy))); c.addLine(to: CGPoint(x: x + CGFloat(dx) + cos(a)*l, y: y + CGFloat(dy) + sin(a)*l)); c.strokePath() } } }
+        }
+        return NSImage(cgImage: img, size: NSSize(width: n, height: n))
+    }()
+    var body: some View { ZStack { Color(hex: 0xF5E6CC).opacity(0.1); Image(nsImage: Paper.grain).resizable(resizingMode: .tile) } }
+}

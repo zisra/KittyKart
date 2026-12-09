@@ -99,6 +99,17 @@ final class Track {
     }
     func surface(_ s: Float, _ lat: Float) -> Float { let (i, j, f) = index(s); return mix(points[i].y, points[j].y, f) + lat * mix(bank[i], bank[j], f) }
     func ground(_ s: Float, _ lat: Float) -> Float { surface(s, lat) + rampLift(s, lat) }
+    /// Where a kart rests: on the road, or on a ramp under either side of it, never sunk halfway into one.
+    func support(_ s: Float, _ lat: Float) -> Float { surface(s, lat) + max(rampLift(s, lat), rampLift(s, lat - 1.1), rampLift(s, lat + 1.1)) }
+    /// A kart straddling a ramp's edge slides gently off it, or onto it, whichever side its middle is on. Metres a second, across the road.
+    func rampNudge(_ s: Float, _ lat: Float) -> Float {
+        for r in ramps {
+            var d = (s - r.s).truncatingRemainder(dividingBy: length); if d < -length/2 { d += length }; if d > length/2 { d -= length }
+            let out = abs(lat - r.lat) - Track.rampHalf, side: Float = lat > r.lat ? 1 : -1
+            if d > -3 && d <= Track.rampLength && abs(out) < 1.1 { return (out < 0 ? -side : side)*3.2 }
+        }
+        return 0
+    }
     func position(_ s: Float, lateral: Float = 0, up: Float = 0) -> V3 {
         let (i, j, f) = index(s)
         var p = mix(flat[i], flat[j], f) + Track.right(tangent(s)) * lateral

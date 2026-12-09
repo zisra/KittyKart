@@ -20,8 +20,10 @@ final class Sound {
     // the tune
     private var step = 0, wait: Float = 0, tempo: Float = 100, key = 0, minor = false, racing = false, finale = false, building = false, motif: [Int?] = [], answer: [Int?] = [], rng = SeededRNG(1), chance = SeededRNG(7)
 
-    /// `offline` composes and mixes as usual but never opens the speakers, for tests.
-    init(offline: Bool = false) {
+    private var live = false, started = false
+    /// `offline` composes and mixes as usual but never opens the speakers, for tests. The saved levels come in here, so nothing is ever heard at the wrong volume.
+    init(offline: Bool = false, music: Double = 0.7, effects: Double = 0.9, muted m: Bool = false) {
+        musicVol = Float(music); fxVol = Float(effects); muted = m; gain = m ? 0 : 1
         reverb.loadFactoryPreset(.mediumHall); reverb.wetDryMix = wet
         let r = Float(av.outputNode.outputFormat(forBus: 0).sampleRate); sr = r > 0 && !offline ? r : 48000; let dt = 1/sr
         let node = AVAudioSourceNode(format: AVAudioFormat(standardFormatWithSampleRate: Double(sr), channels: 2)!) { [unowned self] _, _, n, list in
@@ -29,9 +31,10 @@ final class Sound {
             lock.lock(); for i in 0..<Int(n) { let s = sample(dt); l[i] = s.x; r[i] = s.y }; lock.unlock(); return noErr
         }
         av.attach(node); av.attach(reverb); av.connect(node, to: reverb, format: nil); av.connect(reverb, to: av.mainMixerNode, format: nil); compose(Theme.all[0])
-        if offline { return }
-        do { try av.start() } catch { NSLog("Sound unavailable: \(error)") }
+        live = !offline
     }
+    /// The speakers open with the first song, once the world is built, so it starts on its first beat.
+    private func open() { guard live, !started else { return }; started = true; do { try av.start() } catch { NSLog("Sound unavailable: \(error)") } }
     func volumes(music: Double, effects: Double) { lock.lock(); musicVol = Float(music); fxVol = Float(effects); lock.unlock() }
     /// Silences everything without touching the volumes. The quick fade avoids a click.
     func mute(_ on: Bool, fade: Bool = true) { lock.lock(); muted = on; if !fade { gain = on ? 0 : 1 }; lock.unlock() }
@@ -44,7 +47,11 @@ final class Sound {
         let want: Float = 16 + (nextPlace == 3 ? n*34 : 0); if abs(want - wet) > 1.5 { wet = want; reverb.wetDryMix = want } // the ice cave echoes
     }
     func duck(_ on: Bool) { lock.lock(); duck = on ? 0.35 : 1; if on { car = Drive() }; lock.unlock() }
-    func music(_ t: Theme, racing r: Bool) { lock.lock(); compose(t); racing = r; nextPlace = t.id; lock.unlock() }
+    private var playing: (Int, Bool)?
+    /// The world whose song is playing, for the self-test.
+    var song: Int? { lock.lock(); defer { lock.unlock() }; return playing?.0 }
+    /// Changes the song. Asking for the one already playing changes nothing, so the music never restarts or flips back and forth; `fresh` starts it again from the top, as each race does.
+    func music(_ t: Theme, racing r: Bool, fresh: Bool = false) { lock.lock(); if fresh || playing ?? (-1, false) != (t.id, r) { playing = (t.id, r); compose(t); racing = r; nextPlace = t.id }; lock.unlock(); open() }
     /// The last lap: a rising build to the end of the bar, then up a tone with more going on.
     func hurry() { lock.lock(); if racing && !finale { building = true }; lock.unlock() }
     /// After the flag the drums drop away.
@@ -113,7 +120,7 @@ final class Sound {
     private func kart(_ dt: Float) -> SIMD2<Float> {
         let v = max(0, car.speed), on = car.speed >= 0, shift: [Float] = [0, 11, 20, 29, 38, 90]
         if v > shift[gear + 1] { gear += 1 } else if gear > 0 && v < shift[gear] - 2 { gear -= 1 }
-        let within: Float = min(1.25, (v - shift[gear])/(gear == 4 ? 18 : 10)), pitch: Float = [1, 1.16, 1.1, 1.06, 1.22, 0.86, 0.8][car.kart]
+        let within: Float = min(1.25, (v - shift[gear])/(gear == 4 ? 18 : 10)), pitch: Float = [1, 1.16, 1.1, 1.06, 1.22, 0.86, 0.8, 0.94][car.kart]
         let want: Float = (50 + Float(gear)*9 + 44*max(0, within))*pitch*(car.air ? 1.16 : 1)*(car.boost ? 1.1 : 1)
         humVol += ((on ? 0.0085 + min(0.006, v*0.00016) : 0) - humVol)*dt*6; humFreq += (want - humFreq)*dt*10; hum += humFreq*dt*0.5; hum -= floor(hum)
         let p: Float = hum*4*Float.pi; var e: Float = sin(p) + 0.55*sin(2*p) + 0.34*sin(3*p + 0.6); e += 0.2*sin(4*p) + 0.14*sin(6*p + 1.1); e *= 1 + 0.22*sin(p*0.5) // every other beat is a little stronger

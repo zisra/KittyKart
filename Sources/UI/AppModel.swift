@@ -1,18 +1,17 @@
 import SwiftUI
 import SceneKit
 
-enum Screen { case home, worlds, garage, race, results }
-enum GarageTab: Int, CaseIterable { case racers, karts, paint, trails, upgrades
-    var title: String { ["Racers", "Karts", "Paint", "Trails", "Upgrades"][rawValue] }
-    var symbol: String { ["person.2.fill", "car.side.fill", "paintbrush.fill", "sparkles", "wrench.and.screwdriver.fill"][rawValue] } }
+enum Screen { case home, worlds, garage, race, results, free }
+enum GarageTab: Int, CaseIterable { case racers, karts, paint, trails
+    var title: String { ["Racers", "Karts", "Paint", "Trails"][rawValue] }
+    var symbol: String { ["person.2.fill", "car.side.fill", "paintbrush.fill", "sparkles"][rawValue] } }
 struct Popup: Identifiable, Equatable {
     let id: UUID
     let text: String
     let symbol: String
+    var stamp = 0, bumps = 0   // stamp: which timer may take it away; bumps: a little bounce each time it comes again
     init(text: String, symbol: String) { id = UUID(); self.text = text; self.symbol = symbol }
 }
-struct Upgrade { let name: String, detail: String, symbol: String
-    static let all = [Upgrade(name: "Engine", detail: "Higher top speed, quicker pull", symbol: "engine.combustion.fill"), Upgrade(name: "Tyres", detail: "Sharper steering and drifts", symbol: "circle.circle.fill"), Upgrade(name: "Boost tank", detail: "Boost lasts longer", symbol: "flame.fill")] }
 
 /// Race readouts. Each value is only touched when it changes, so SwiftUI redraws as little as possible.
 @Observable final class HUDModel {
@@ -31,6 +30,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
     var drift = 0
     var drafting = false
     var wrongWay = false
+    var live = false
     var dots: [HUDState.Dot] = []
     var order: [Int] = []
     /// Whether to show the speed dial. Like the pause button, it fades after 2 seconds at rest. It stays away before the start.
@@ -40,7 +40,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
         if h.speed >= 2 { lastMoved = Date() } else if h.time == 0 { lastMoved = .distantPast }
         let roll = Date().timeIntervalSince(lastMoved) < 2; if moving != roll { withAnimation(Motion.of(.easeOut(duration: roll ? 0.2 : 0.4))) { moving = roll } }
         func set<T: Equatable>(_ k: ReferenceWritableKeyPath<HUDModel, T>, _ v: T) { if self[keyPath: k] != v { self[keyPath: k] = v } }
-        set(\.field, h.field); set(\.lap, h.lap); set(\.laps, h.laps); set(\.time, h.time); set(\.speed, Int(h.speed)); set(\.tank, h.tank); set(\.coins, h.coins); set(\.timeLeft, h.timeLeft); set(\.shield, h.shield); set(\.magnet, h.magnet); set(\.wrongWay, h.wrongWay); dots = h.dots
+        set(\.live, h.live); set(\.field, h.field); set(\.lap, h.lap); set(\.laps, h.laps); set(\.time, h.time); set(\.speed, Int(h.speed)); set(\.tank, h.tank); set(\.coins, h.coins); set(\.timeLeft, h.timeLeft); set(\.shield, h.shield); set(\.magnet, h.magnet); set(\.wrongWay, h.wrongWay); dots = h.dots
         if place != h.place || order != h.order || boosting != h.boosting || drift != h.driftLevel || drafting != h.drafting { withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.35))) { set(\.place, h.place); set(\.order, h.order); set(\.boosting, h.boosting); set(\.drift, h.driftLevel); set(\.drafting, h.drafting) } }
     }
 }
@@ -60,7 +60,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
     var worldIndex = 0
     var eventIndex = 0
     var tab = GarageTab.racers
-    var picks = [0, 0, 0, 0, 0]   // one for each garage tab
+    var picks = [0, 0, 0, 0]   // one for each garage tab
     var pauseIndex = 0
     var popups: [Popup] = []
     var count: String?
@@ -68,6 +68,8 @@ struct Upgrade { let name: String, detail: String, symbol: String
     var outcome: Outcome?
     var hit = false
     var refused = 0
+    /// Refusals for want of coins: these shake the wallet and the Unlock button.
+    var short = 0
     var hints = false
     var soundNotice = false
     var controls = false
@@ -119,15 +121,21 @@ struct Upgrade { let name: String, detail: String, symbol: String
 
     var theme: Theme { Theme.all[worldIndex] }
     /// The logo and menus take the player's colors, not the map's.
-    var tint: Color { Color(hex: Racer.all[save.racer].tint) }
-    var tint2: Color { Color(hex: Racer.all[save.racer].tint2) }
+    var tint: Color { Color(hex: Racer.all[tintRacer].tint) }
+    var tint2: Color { Color(hex: Racer.all[tintRacer].tint2) }
+    /// Whose menu colours are showing: in the garage, the racer you're looking at, locked or not; everywhere else, your own.
+    private(set) var tintRacer = 0
+    /// Moves the colours to whoever they should follow, with a gentle fade, so flipping through racers never flashes.
+    func syncTint() { let r = screen == .garage ? picks[0] : save.racer; guard r != tintRacer else { return }; withAnimation(Motion.of(.easeInOut(duration: 0.45))) { tintRacer = r } }
     var event: EventSpec { EventSpec(world: worldIndex, kind: EventKind(rawValue: eventIndex)!) }
+    /// The event being raced (or last raced): a free race isn't one of the menu's events.
+    var racing = EventSpec(world: 0, kind: .race)
 
     init(save s: Save, sound: Sound?, persist: Bool) {
-        save = s; worldIndex = s.world; self.sound = sound; self.persist = persist
+        save = s; worldIndex = s.world; self.sound = sound; self.persist = persist; tintRacer = s.racer; Toon.setLook(Look.all[min(max(s.look ?? 0, 0), Look.all.count - 1)])
         let w = World(Theme.all[s.world]); worlds = [s.world: w]
         game = Game(world: w, racer: Racer.all[s.racer], paint: Paint.all[s.paint], trail: Trail.all[s.trail], sound: sound)
-        picks = [s.racer, s.kart ?? 0, s.paint, s.trail, 0]
+        picks = [s.racer, s.kart ?? 0, s.paint, s.trail]
         game.onHUD = { [weak self] in self?.hud.apply($0) }; game.onEvent = { [weak self] in self?.handle($0) }
         heard = (s.music, s.effects); equip(); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted, fade: false); sound?.music(w.theme, racing: false)
         if muted { after(1.8) { [weak self] in self?.showSoundNotice() } } // so a silent launch explains itself
@@ -146,7 +154,7 @@ struct Upgrade { let name: String, detail: String, symbol: String
             DispatchQueue.main.async { guard let self else { return }; let ready = { self.worlds[id] = w; done(w) }; if let v = self.view { v.prepare([w.root]) { _ in DispatchQueue.main.async(execute: ready) } } else { ready() } }
         }
     }
-    private func browse() { let id = worldIndex; load(id) { [weak self] w in guard let self, self.worldIndex == id, self.screen != .race else { return }; self.game.run { $0.show(w) }; self.sound?.music(w.theme, racing: false) } }
+    private func browse() { let id = worldIndex; load(id) { [weak self] w in guard let self, self.worldIndex == id, self.screen != .race else { return }; self.game.run { $0.show(w) } } } // the scenery follows the choice; the music stays put until a race starts
 
     // MARK: Moving around
     // Menus are silent on purpose. Bluetooth headphones play a click about a quarter of a second late, which makes an instant menu feel slow.
@@ -157,20 +165,25 @@ struct Upgrade { let name: String, detail: String, symbol: String
         withAnimation(Motion.of(.spring(duration: 0.32, bounce: 0.12))) { screen = s; settings = false }
         if leaving == .garage { unlock = nil; wearSaved() }
         if s == .worlds { eventIndex = save.nextEvent(in: worldIndex) }
-        let shot: MenuShot = s == .garage ? garageShot : s == .worlds ? .flyby : .hero; game.run { $0.shot = shot }
+        if s == .free { if !save.worldOpen(worldIndex) { worldIndex = save.world }; freeIndex = 0; if free.drawn.map({ id in !drawings.contains { $0.id == id } }) == true { free.drawn = drawings.last?.id }; showFree() }
+        let shot: MenuShot = s == .garage ? garageShot : s == .worlds || s == .free ? .flyby : .hero; game.run { $0.shot = shot }; syncTint()
     }
     func selectWorld(_ i: Int) { guard i != worldIndex, Theme.all.indices.contains(i) else { return }; withAnimation(Motion.of(.spring(duration: 0.26, bounce: 0.15))) { worldIndex = i; eventIndex = save.nextEvent(in: i) }; browse() }
     func selectEvent(_ i: Int) { guard i != eventIndex, (0..<3).contains(i) else { return }; withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0))) { eventIndex = i } }
-    private func refuse() { sound?.play(.deny); withAnimation(Motion.of(.default)) { refused += 1 } }
+    private func refuse(coins: Bool = false) { sound?.play(.deny); withAnimation(Motion.of(.default)) { if coins { short += 1 } else { refused += 1 } } }
 
     func startEvent() {
+        if (screen == .race || screen == .results), game.spec.kind == .free { begin(game.spec); return } // restarting a free race runs it again
         guard save.open(event) else { refuse(); return }
-        save.world = worldIndex; store(); let e = event, ghost = save.ghosts[e.id] ?? []
+        save.world = worldIndex; store(); begin(event)
+    }
+    private func begin(_ e: EventSpec) {
+        let ghost = save.ghosts[e.id] ?? []
         launching = false; withAnimation(Motion.of(.easeIn(duration: 0.4))) { curtain = true }
-        after(0.45) { [self] in load(e.world) { [self] w in
+        after(0.45) { [self] in world(for: e) { [self] w in
             let teach = e.id == "0-0" && (teachNext || (save.taught != true && save.stars.isEmpty && save.bestTime.isEmpty && !sandbox)); teachNext = false
             popups = []; count = nil; banner = nil; outcome = nil; paused = false; lesson = teach ? LessonCard(step: .drive) : nil; newWorld = nil; unlock = nil; game.releaseAll(); hints = save.totalStars < 6 && !teach
-            game.run { $0.start(e, on: w, ghost: ghost, teach: teach) }; screen = .race; for k in stillHeld() { game.press(k) }
+            racing = e; game.run { $0.start(e, on: w, ghost: ghost, teach: teach) }; screen = .race; for k in stillHeld() { game.press(k) }
             after(0.35) { [self] in withAnimation(Motion.of(.easeOut(duration: 0.6))) { curtain = false } }
         } }
     }
@@ -198,12 +211,12 @@ struct Upgrade { let name: String, detail: String, symbol: String
     }
     private func cancelRestart() { restartCount += 1; if restartHold > 0 { withAnimation(Motion.of(.easeOut(duration: 0.15))) { restartHold = 0 } } }
     func leaveRace() {
-        if showNewWorld() { return }; launching = false; lesson = nil; let ran = game.spec.world; withAnimation(Motion.of(.easeIn(duration: 0.35))) { curtain = true }
-        after(0.4) { [self] in paused = false; outcome = nil; popups = []; banner = nil; count = nil; let t = theme; eventIndex = min(eventIndex, 2); game.run { $0.shot = .flyby; $0.park() }; sound?.duck(false); sound?.music(t, racing: false); screen = .worlds; if worldIndex != ran { browse() }; after(0.25) { withAnimation(Motion.of(.easeOut(duration: 0.5))) { self.curtain = false } } }
+        if showNewWorld() { return }; launching = false; lesson = nil; let ran = game.spec.world, free = game.spec.kind == .free; withAnimation(Motion.of(.easeIn(duration: 0.35))) { curtain = true }
+        after(0.4) { [self] in paused = false; outcome = nil; popups = []; banner = nil; count = nil; let t = theme; eventIndex = min(eventIndex, 2); game.run { $0.shot = .flyby; $0.park() }; sound?.duck(false); sound?.music(t, racing: false); screen = free ? .free : .worlds; if free { showFree() } else if worldIndex != ran { browse() }; after(0.25) { withAnimation(Motion.of(.easeOut(duration: 0.5))) { self.curtain = false } } }
     }
     /// After a result: the next event if it's open, otherwise the world map.
     var next: EventSpec? { let k = eventIndex + 1; if k < 3 { let e = EventSpec(world: worldIndex, kind: EventKind(rawValue: k)!); return save.open(e) ? e : nil }; return worldIndex + 1 < Theme.all.count && save.worldOpen(worldIndex + 1) ? EventSpec(world: worldIndex + 1, kind: .race) : nil }
-    func playNext() { if showNewWorld() { return }; if let n = next { worldIndex = n.world; eventIndex = n.kind.rawValue; startEvent() } else { leaveRace() } }
+    func playNext() { if showNewWorld() { return }; if game.spec.kind == .free { begin(game.spec); return }; if let n = next { worldIndex = n.world; eventIndex = n.kind.rawValue; startEvent() } else { leaveRace() } }
     /// Shows the pause button while the mouse is in use during a race, like the controls in a video player.
     func pointerMoved(_ p: CGPoint) {
         guard let last = pointer else { pointer = p; return }
@@ -246,12 +259,14 @@ struct Upgrade { let name: String, detail: String, symbol: String
     /// Erases all progress. Sound and display settings stay, because they belong to the Mac rather than the game being played.
     func resetGame() {
         guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.smooth = save.smooth; s.muted = save.muted; s.fillMissions()
-        save = s; store(); newWorld = nil; teachNext = false; tab = .racers; picks[4] = 0; homeIndex = 0; worldIndex = 0; eventIndex = 0; wearSaved(); go(.home); browse()
+        save = s; store(); newWorld = nil; teachNext = false; tab = .racers; homeIndex = 0; worldIndex = 0; eventIndex = 0; wearSaved(); go(.home); browse()
     }
     func point(reset i: Int) { guard pointing, askingReset, resetIndex != i else { return }; resetIndex = i }
 
     /// Runs a testing tool and goes back to the race.
-    func sandboxRun(_ f: @escaping (Game) -> Void) { guard sandbox, screen == .race, outcome == nil else { return }; if paused { setPaused(false) }; game.run { if $0.phase == .racing { f($0) } } }
+    /// Sandbox's race tools work from GO to the finish line; the panel greys them out at other times.
+    var toolsLive: Bool { sandbox && screen == .race && outcome == nil && hud.live }
+    func sandboxRun(_ f: @escaping (Game) -> Void) { guard toolsLive else { return }; if paused { setPaused(false) }; game.run { if $0.phase == .racing { f($0) } } }
     var muted: Bool { save.muted ?? false }
     func setMuted(_ on: Bool) { save.muted = on; sound?.mute(on); if !on { sound?.play(.click) }; store(); showSoundNotice() }
     private func showSoundNotice() {
@@ -260,52 +275,173 @@ struct Upgrade { let name: String, detail: String, symbol: String
     }
     /// Moving a slider while muted turns the sound back on, as the volume keys do on a Mac.
     func volumesChanged() { guard heard != (save.music, save.effects) else { return }; heard = (save.music, save.effects); if muted { setMuted(false) }; sound?.volumes(music: save.music, effects: save.effects); store() }
+    var look: Look { Look.all[min(max(save.look ?? 0, 0), Look.all.count - 1)] }
+    /// Every material, the camera and the pictures change together, at once.
+    func setLook(_ id: Int) { let n = Look.all.count, l = Look.all[(id % n + n) % n]; guard l != look else { return }; save.look = l.id; store(); Toon.setLook(l); Art.clear(); game.run { $0.rig.dress($0.world.theme) }; sound?.play(.click) }
     func frameRateChanged() { view?.preferredFramesPerSecond = save.smooth ? 120 : 60; store() }
 
     // MARK: Garage
 
-    func equip() { let r = Racer.all[picks[0]], c = Chassis.all[picks[1]], p = Paint.all[picks[2]], t = Trail.all[picks[3]], u = save.upgrades; game.run { $0.setPlayer(r, p, t, u, chassis: c) } }
+    func equip() { let r = Racer.all[picks[0]], c = Chassis.all[picks[1]], p = Paint.all[picks[2]], t = Trail.all[picks[3]]; game.run { $0.setPlayer(r, p, t, chassis: c) } }
     /// Back to what the player owns and uses, after trying things on.
-    private func wearSaved() { picks = [save.racer, save.kart ?? 0, save.paint, save.trail, picks[4]]; equip() }
-    func pick(_ i: Int) { let n = [Racer.all.count, Chassis.all.count, Paint.all.count, Trail.all.count, 3][tab.rawValue]; let j = (i + n) % n; guard j != picks[tab.rawValue] else { return }; withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0.15))) { picks[tab.rawValue] = j }
-        if tab != .upgrades { if owned { confirmPick() }; equip() } }
+    private func wearSaved() { picks = [save.racer, save.kart ?? 0, save.paint, save.trail]; equip(); syncTint() }
+    func pick(_ i: Int) { let n = [Racer.all.count, Chassis.all.count, Paint.all.count, Trail.all.count][tab.rawValue]; let j = (i + n) % n; guard j != picks[tab.rawValue] else { return }; withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0.15))) { picks[tab.rawValue] = j }
+        if owned { confirmPick() }; equip(); syncTint() }
     func setTab(_ t: GarageTab) { guard t != tab else { return }; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.15))) { tab = t }; let shot = garageShot; game.run { $0.shot = shot } }
     /// Trails are shown from behind, streaming. Everything else goes on the turntable.
     private var garageShot: MenuShot { tab == .trails ? .trail : .garage }
-    var owned: Bool { let i = picks[tab.rawValue]; switch tab { case .racers: return save.racers.contains(i); case .karts: return save.kartsOwned.contains(i); case .paint: return save.paints.contains(i); case .trails: return save.trails.contains(i); case .upgrades: return save.upgrades[i] >= 5 } }
-    var price: Int { let i = picks[tab.rawValue]; switch tab { case .racers: return Racer.all[i].price; case .karts: return Chassis.all[i].price; case .paint: return Paint.all[i].price; case .trails: return Trail.all[i].price; case .upgrades: return save.upgrades[i] >= 5 ? 0 : Save.upgradeCosts[save.upgrades[i]] } }
+    var owned: Bool { let i = picks[tab.rawValue]; switch tab { case .racers: return save.racers.contains(i); case .karts: return save.kartsOwned.contains(i); case .paint: return save.paints.contains(i); case .trails: return save.trails.contains(i) } }
+    var price: Int { let i = picks[tab.rawValue]; switch tab { case .racers: return Racer.all[i].price; case .karts: return Chassis.all[i].price; case .paint: return Paint.all[i].price; case .trails: return Trail.all[i].price } }
     func confirmPick() {
         let i = picks[tab.rawValue]; var bought = false
         if !owned {
-            guard sandbox || save.coins >= price else { refuse(); return }
-            withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { if !sandbox { save.coins -= price }; switch tab { case .racers: save.racers.insert(i); case .karts: save.karts = save.kartsOwned.union([i]); case .paint: save.paints.insert(i); case .trails: save.trails.insert(i); case .upgrades: save.upgrades[i] += 1 } }; bought = true
+            guard sandbox || save.coins >= price else { refuse(coins: true); return }
+            withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { if !sandbox { save.coins -= price }; switch tab { case .racers: save.racers.insert(i); case .karts: save.karts = save.kartsOwned.union([i]); case .paint: save.paints.insert(i); case .trails: save.trails.insert(i) } }; bought = true
         }
-        switch tab { case .racers: save.racer = i; case .karts: save.kart = i; case .paint: save.paint = i; case .trails: save.trail = i; case .upgrades: break }
+        switch tab { case .racers: save.racer = i; case .karts: save.kart = i; case .paint: save.paint = i; case .trails: save.trail = i }; syncTint()
         equip(); store(); if bought { tab == .racers ? show(Unlock(kind: .racer, id: i)) : tab == .karts ? show(Unlock(kind: .kart, id: i)) : sound?.play(.buy) }
     }
 
     // MARK: From the race
 
-    private func handle(_ e: GameEvent) {
+    func handle(_ e: GameEvent) {
         switch e {
         case .count(let n): withAnimation(Motion.of(.spring(duration: 0.35, bounce: 0.5))) { count = "\(n)" }
         case .go: withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.5))) { count = "GO"; hints = false }; after(0.8) { withAnimation(Motion.of(.easeOut(duration: 0.3))) { self.count = nil } }
-        case .popup(let t, let s): let p = Popup(text: t, symbol: s); withAnimation(Motion.of(.spring(duration: 0.45, bounce: 0.4))) { popups.append(p); if popups.count > 3 { popups.removeFirst() } }; after(1.5) { withAnimation(Motion.of(.easeOut(duration: 0.3))) { self.popups.removeAll { $0 == p } } }
+        case .popup(let t, let s):
+            // The same message twice never stacks: the one showing bounces and stays a little longer
+            if let i = popups.firstIndex(where: { $0.text == t }) { popups[i].stamp += 1; withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.5))) { popups[i].bumps += 1 }; expire(popups[i]) }
+            else { let p = Popup(text: t, symbol: s); withAnimation(Motion.of(.spring(duration: 0.45, bounce: 0.3))) { popups.append(p); if popups.count > 3 { popups.removeFirst() } }; expire(p) }
         case .lap(let n, let last): let t = last ? "Final lap" : "Lap \(n)"; withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = t }; after(1.6) { withAnimation(Motion.of(.easeIn(duration: 0.3))) { if self.banner == t { self.banner = nil } } }
         case .coin: break
         case .hit: hit = true; after(0.12) { withAnimation(Motion.of(.easeOut(duration: 0.6))) { self.hit = false } }
         case .finished(var o, let ghost):
-            save.apply(&o, ghost: ghost); store(); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = "Finish"; popups = [] }
+            save.apply(&o, ghost: ghost); recordLap(&o); store(); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = "Finish"; popups = [] }
             after(1.7) { [self] in guard screen == .race else { return }; withAnimation(Motion.of(.spring(duration: 0.7, bounce: 0.2))) { banner = nil; outcome = o; screen = .results }; newWorld = o.unlocked.flatMap { n in Theme.all.firstIndex { $0.name == n } }; after(1.4 + Double(o.stars)*0.35 + 1.2) { [weak self] in if self?.outcome?.unlocked == o.unlocked { _ = self?.showNewWorld() } } }
         case .paused: setPaused(true)
         case .lesson(let c): withAnimation(Motion.of(.easeOut(duration: 0.25))) { lesson = c }; if c == nil && save.taught != true { save.taught = true; store() }
         }
     }
 
+    // MARK: Free race
+
+    var free = FreeRace()
+    var freeIndex = 0
+    /// The rows on the Free race screen, in order: the drawing row only when drawing.
+    var freeRows: [FreeRow] { FreeRow.allCases.filter { $0 != .drawing || free.draw } }
+    var freeRow: FreeRow { freeRows[min(freeIndex, freeRows.count - 1)] }
+    /// True while a drawing's name is being typed, so letters go to the box and not to the game.
+    var typing = false
+    /// Worlds you've opened: free races come only in these.
+    var openWorlds: [Int] { Theme.all.indices.filter(save.worldOpen) }
+    var drawings: [DrawnTrack] { save.drawn ?? [] }
+    var drawingChosen: DrawnTrack? { free.drawn.flatMap { id in drawings.first { $0.id == id } } }
+    func freeStep(_ r: FreeRow, _ d: Int) {
+        switch r {
+        case .world: let o = openWorlds, i = o.firstIndex(of: worldIndex) ?? 0; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = o[(i + d + o.count) % o.count] }
+        case .layout: withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.draw.toggle(); if free.draw && free.drawn == nil { free.drawn = drawings.last?.id } }
+        case .drawing: let ids: [UUID?] = drawings.map(\.id) + [nil], i = ids.firstIndex(of: free.drawn) ?? 0; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.drawn = ids[(i + d + ids.count) % ids.count] }
+        case .laps: free.laps = min(FreeRace.lapRange.upperBound, max(FreeRace.lapRange.lowerBound, free.laps + d))
+        case .rivals: let n = FreeRace.Rivals.allCases.count; free.rivals = FreeRace.Rivals(rawValue: (free.rivals.rawValue + d + n) % n)!
+        case .start: return
+        }
+        sound?.play(.click); showFree()
+    }
+    /// Return or A on the Free race screen.
+    func freeConfirm() { if freeRow == .drawing && free.drawn == nil { openDrawing() } else { startFree() } }
+    func startFree() {
+        guard !curtain, save.worldOpen(worldIndex) else { refuse(); return }
+        if free.draw { guard let d = drawingChosen else { openDrawing(); return }; guard case .fits = fit(d.id, worldIndex) else { refuse(); return } }
+        typing = false; begin(EventSpec(world: worldIndex, kind: .free, free: free))
+    }
+    /// Shows the chosen track behind the menu: the world's original, or the drawing fitted to it, built in the background.
+    private func showFree() {
+        guard free.draw, let d = drawingChosen else { browse(); return }
+        checkFits(d); let w = worldIndex
+        loadDrawn(d, w) { [weak self] world in guard let self, self.screen == .free, self.free.draw, self.free.drawn == d.id, self.worldIndex == w else { return }; self.game.run { $0.show(world) } }
+    }
+    private func world(for e: EventSpec, _ done: @escaping (World) -> Void) {
+        if e.kind == .free, e.free?.draw == true, let id = e.free?.drawn, let d = drawings.first(where: { $0.id == id }) { loadDrawn(d, e.world, done) } else { load(e.world, done) }
+    }
+
+    // MARK: Drawn tracks
+
+    enum FitState: Equatable { case checking, fits, no(String) }
+    /// Whether each drawing fits each world, found in the background. Keyed "drawing id, world".
+    private(set) var fits: [String: FitState] = [:]
+    @ObservationIgnored private var fitted: [String: Theme] = [:]
+    @ObservationIgnored private var built: [String: World] = [:]
+    func fit(_ id: UUID, _ world: Int) -> FitState { fits["\(id) \(world)"] ?? .checking }
+    private func checkFits(_ d: DrawnTrack) {
+        let todo = Theme.all.indices.filter { fits["\(d.id) \($0)"] == nil }; guard !todo.isEmpty else { return }
+        for w in todo { fits["\(d.id) \(w)"] = .checking }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let found = todo.map { ($0, Fit.theme(d.points, world: $0)) }
+            DispatchQueue.main.async { guard let self else { return }
+                for (w, r) in found { let k = "\(d.id) \(w)"; switch r { case .success(let t): self.fitted[k] = t; self.fits[k] = .fits; case .failure(let p): self.fits[k] = .no(p.text) } }
+                if self.screen == .free, self.free.drawn == d.id { self.showFree() } }
+        }
+    }
+    private func loadDrawn(_ d: DrawnTrack, _ world: Int, _ done: @escaping (World) -> Void) {
+        let k = "\(d.id) \(world)"
+        if let w = built[k] { done(w); return }
+        guard let t = fitted[k] else { return } // not checked yet, or doesn't fit: shown once the check is done
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let w = World(t)
+            DispatchQueue.main.async { guard let self else { return }; let ready = { if self.built.count > 3 { self.built = [:] }; self.built[k] = w; done(w) }; if let v = self.view { v.prepare([w.root]) { _ in DispatchQueue.main.async(execute: ready) } } else { ready() } }
+        }
+    }
+
+    /// The drawing canvas: open, the strokes so far, and what's wrong with them after Done.
+    var drawing = false
+    var strokes: [[SIMD2<Float>]] = []
+    var drawProblem: Fit.Problem?
+    var drawBusy = false
+    func openDrawing() { guard !curtain else { return }; strokes = []; drawProblem = nil; drawBusy = false; withAnimation(Motion.of(.spring(duration: 0.35, bounce: 0.15))) { drawing = true }; sound?.play(.click) }
+    func closeDrawing() { withAnimation(Motion.of(.easeOut(duration: 0.25))) { drawing = false }; typing = false }
+    func stroke(_ p: SIMD2<Float>, new: Bool) {
+        let p = simd_clamp(p, SIMD2(0, 0), SIMD2(1, 1)); drawProblem = nil
+        if new || strokes.isEmpty { strokes.append([p]) } else if simd_distance(strokes[strokes.count - 1].last!, p) > 0.004 { strokes[strokes.count - 1].append(p) }
+    }
+    func undoStroke() { if !strokes.isEmpty { strokes.removeLast() }; drawProblem = nil }
+    func clearStrokes() { strokes = []; drawProblem = nil }
+    /// Done: keep the drawing if it fits at least one open world, otherwise say why, and where.
+    func finishDrawing() {
+        guard !drawBusy else { return }; let pts = strokes.flatMap { $0 }, worlds = openWorlds, here = worldIndex; drawBusy = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let found = worlds.map { ($0, Fit.theme(pts, world: $0)) }
+            DispatchQueue.main.async { guard let self else { return }; self.drawBusy = false
+                guard let ok = found.first(where: { if case .success = $0.1 { return true }; return false }) else {
+                    if case .failure(let p) = (found.first { $0.0 == here } ?? found[0]).1 { withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.3))) { self.drawProblem = p } }; self.sound?.play(.deny); return }
+                let used = Set(self.drawings.map(\.name)), n = (1...).first { !used.contains("My track \($0)") }!
+                let d = DrawnTrack(name: "My track \(n)", points: pts); self.save.drawn = self.drawings + [d]; self.store()
+                for (w, r) in found { let k = "\(d.id) \(w)"; switch r { case .success(let t): self.fitted[k] = t; self.fits[k] = .fits; case .failure(let p): self.fits[k] = .no(p.text) } }
+                withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.15))) { self.free.draw = true; self.free.drawn = d.id; if self.fit(d.id, here) != .fits { self.worldIndex = ok.0 } }
+                self.sound?.play(.buy); self.closeDrawing(); self.freeIndex = self.freeRows.firstIndex(of: .drawing) ?? 0; self.showFree()
+            }
+        }
+    }
+    func renameDrawing(_ id: UUID, _ name: String) {
+        let t = name.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty, let i = save.drawn?.firstIndex(where: { $0.id == id }) else { return }
+        save.drawn![i].name = String(t.prefix(28)); store()
+    }
+    func deleteDrawing(_ id: UUID) {
+        save.drawn?.removeAll { $0.id == id }; store(); sound?.play(.click)
+        withAnimation(Motion.of(.spring(duration: 0.25, bounce: 0.1))) { if free.drawn == id { free.drawn = drawings.last?.id } }; showFree()
+    }
+    /// After a race on a drawing: its best lap in that world.
+    private func recordLap(_ o: inout Outcome) {
+        guard o.spec.kind == .free, let id = o.spec.free?.drawn, o.spec.free?.draw == true, let lap = o.laps.min(), let i = save.drawn?.firstIndex(where: { $0.id == id }) else { return }
+        let k = "\(o.spec.world)"; if lap < save.drawn![i].best[k] ?? .infinity { save.drawn![i].best[k] = lap; o.isBest = true }
+    }
+
+    private func expire(_ p: Popup) { after(1.5) { withAnimation(Motion.of(.easeOut(duration: 0.3))) { self.popups.removeAll { $0.id == p.id && $0.stamp == p.stamp } } } }
+
     // MARK: Keyboard
 
     /// Returns true when the key was used.
     func key(_ k: Key, down: Bool) -> Bool {
+        if typing { return false } // the name box has the keyboard
         if down { pointing = false }
         if controls { if down && k == .back { setControls(false) }; return true } // keys only light up here
         if k == .mute { if down { setMuted(!muted) }; return true }
@@ -322,9 +458,11 @@ struct Upgrade { let name: String, detail: String, symbol: String
         if settings { settingsKey(k, yes); return true }
         if paused { switch k { case .up: pauseIndex = (pauseIndex + 3) % 4; case .down: pauseIndex = (pauseIndex + 1) % 4; case .back: setPaused(false); case .restart: restart(); default: if yes { pauseAction(pauseIndex) } }; return true }
         switch screen {
-        case .home: if k == .up { homeIndex = (homeIndex + 2) % 3 } else if k == .down { homeIndex = (homeIndex + 1) % 3 } else if yes { homeAction(homeIndex) }
+        case .home: if k == .up { homeIndex = (homeIndex + 3) % 4 } else if k == .down { homeIndex = (homeIndex + 1) % 4 } else if yes { homeAction(homeIndex) }
+        case .free: let n = freeRows.count; if drawing { if k == .back { closeDrawing() } else if yes { finishDrawing() }; break }
+            switch k { case .up: freeIndex = (freeIndex + n - 1) % n; case .down: freeIndex = (freeIndex + 1) % n; case .left, .right: if freeRow != .start { freeStep(freeRow, k == .left ? -1 : 1) }; case .back: go(.home); default: if yes { freeConfirm() } }
         case .worlds: switch k { case .left: selectWorld(worldIndex - 1); case .right: selectWorld(worldIndex + 1); case .up: selectEvent(eventIndex - 1); case .down: selectEvent(eventIndex + 1); case .back: go(.home); default: if yes { startEvent() } }
-        case .garage: switch k { case .left: pick(picks[tab.rawValue] - 1); case .right: pick(picks[tab.rawValue] + 1); case .up: setTab(GarageTab(rawValue: (tab.rawValue + 4) % 5)!); case .down: setTab(GarageTab(rawValue: (tab.rawValue + 1) % 5)!); case .back: go(.home); default: if yes { confirmPick() } }
+        case .garage: switch k { case .left: pick(picks[tab.rawValue] - 1); case .right: pick(picks[tab.rawValue] + 1); case .up: setTab(GarageTab(rawValue: (tab.rawValue + 3) % 4)!); case .down: setTab(GarageTab(rawValue: (tab.rawValue + 1) % 4)!); case .back: go(.home); default: if yes { confirmPick() } }
         case .results: if yes { playNext() } else if k == .restart { startEvent() } else if k == .back { leaveRace() }
         case .race: break
         }
@@ -345,15 +483,16 @@ struct Upgrade { let name: String, detail: String, symbol: String
         case .down: settingsIndex = (settingsIndex + 1) % n
         default:
             let flip = yes || k == .left || k == .right; guard flip else { return }
-            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .smooth: save.smooth.toggle()
+            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .smooth: save.smooth.toggle(); case .look: setLook(look.id + (k == .left ? -1 : 1))
             case .controls: if yes || k == .right { setControls(true) }
             case .sandbox: if inRace { refuse() } else { setSandbox(!sandbox) }
             case .reset: if yes || k == .right { askReset() } }
         }
     }
     func point(settings i: Int) { guard pointing, settings, !controls, !askingReset, settingsIndex != i else { return }; settingsIndex = i }
-    func homeAction(_ i: Int) { homeIndex = i; i == 0 ? go(.worlds) : i == 1 ? go(.garage) : setSettings(true) }
+    func homeAction(_ i: Int) { homeIndex = i; switch i { case 0: go(.worlds); case 1: go(.free); case 2: go(.garage); default: setSettings(true) } }
     /// Pointing at a menu row moves the same highlight the arrow keys do.
+    func point(free r: FreeRow) { guard pointing, screen == .free, !settings, !curtain, !drawing, let i = freeRows.firstIndex(of: r), freeIndex != i else { return }; freeIndex = i }
     func point(home i: Int) { guard pointing, screen == .home, !settings, !curtain, homeIndex != i else { return }; homeIndex = i }
     func point(pause i: Int) { guard pointing, paused, !settings, !curtain, pauseIndex != i else { return }; pauseIndex = i }
     func pauseAction(_ i: Int) { pauseIndex = i; switch i { case 0: setPaused(false); case 1: restart(); case 2: setSettings(true); default: leaveRace() } }

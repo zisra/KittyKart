@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/logo.png" width="320" alt="Kitty Cart">
+<img src="docs/logo.png" width="320" alt="Kitty Kart">
 
 **A kart racing game for the Mac, based on Hello Kitty.**
 
-<a href="https://github.com/zisra/KittyCart/releases/latest/download/KittyCart.dmg"><img src="docs/download.png" width="250" alt="Download for Mac"></a>
+<a href="https://github.com/zisra/KittyKart/releases/latest/download/KittyKart.dmg"><img src="docs/download.png" width="250" alt="Download for Mac"></a>
 
-[ZIP](https://github.com/zisra/KittyCart/releases/latest/download/KittyCart.zip) · [All versions](https://github.com/zisra/KittyCart/releases)
+[ZIP](https://github.com/zisra/KittyKart/releases/latest/download/KittyKart.zip) · [All versions](https://github.com/zisra/KittyKart/releases)
 
 Needs macOS 26 or later and Apple silicon (M1 or newer).
 
@@ -14,17 +14,23 @@ Needs macOS 26 or later and Apple silicon (M1 or newer).
 
 |                                              Strawberry Meadow                                              |                                        Mochi Bay                                         |                                       Lantern Garden                                       |
 | :---------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------: |
-| <img src="docs/strawberry-meadow.jpg" alt="A road through green hills with windmills and hot air balloons"> |       <img src="docs/mochi-bay.jpg" alt="A wooden bridge over the sea at sunset">        |  <img src="docs/lantern-garden.jpg" alt="A night road under a red gate, lit by lanterns">  |
-|                                               **Aurora Peak**                                               |                                   **Stardust Skyway**                                    |                                      **Seven karts**                                       |
-|                    <img src="docs/aurora-peak.jpg" alt="A snowy road into an ice cave">                     | <img src="docs/stardust-skyway.jpg" alt="A rainbow road in space beside ringed planets"> | <img src="docs/karts.jpg" alt="Seven karts, including a teacup, a cloud and a dune buggy"> |
+| <img src="docs/strawberry-meadow.jpg" alt="A road toward the start gate, past cheering fans, windmills and hot air balloons"> |       <img src="docs/mochi-bay.jpg" alt="A wooden bridge with a boost pad, over the sea at sunset">        |  <img src="docs/lantern-garden.jpg" alt="A cobbled road at night under red gates and a full moon">  |
+|                                               **Aurora Peak**                                               |                                   **Stardust Skyway**                                    |                                      **Eight karts**                                       |
+|                    <img src="docs/aurora-peak.jpg" alt="A snowy road toward an ice cave">                     | <img src="docs/stardust-skyway.jpg" alt="A rainbow road in space beside ringed planets"> | <img src="docs/karts.jpg" alt="Eight karts, including a teacup, a cloud and a sailboat"> |
 
-Five worlds, each with a race, a coin rush and a time trial. Play with the keyboard or a game controller.
+Five worlds, each with a race, a coin rush and a time trial. Every racer and kart drives the same, so getting better is down to you.
+
+**Free race** sets the laps and how fast the rivals are, with nothing to win or lose. Race the world's **Original track**, or **draw your own**: sketch one loop with the mouse, and the game checks it, adds a jump and a boost pad, and builds it in any world where it fits. Drawings are kept with their best laps, ready to race again.
+
+Choose how the game is drawn in Settings: Soft Plush, Cel Anime, Storybook, Clay Toy or Candy Pop.
+
+Play with the keyboard or a game controller.
 
 ## Opening it the first time
 
 The app isn't notarized by Apple, so macOS blocks it at first. You only need to do this once:
 
-1. Drag **Kitty Cart** to Applications, open it, and close the warning.
+1. Drag **Kitty Kart** to Applications, open it, and close the warning.
 2. Go to **System Settings > Privacy & Security** and scroll down to **Security**.
 3. Click **Open Anyway** and enter your password.
 

@@ -7,20 +7,33 @@ extension Mesh {
     mutating func critter(_ k: Critter, _ fur: Int, _ light: Int, scarf: Int? = nil, bow: Int? = nil) {
         let f = lin(fur), l = lin(light), dark = lin(0x4A3852), blush = lin(0xFFAFBC), beak = lin(0xFFB27A)
         if k == .duck {
-            ball(V3(0,0.5,-0.08), V3(0.46,0.4,0.62), f*0.9, top: f, seg: 14); ball(V3(0,0.72,-0.66), V3(0.16,0.2,0.24), f, seg: 8); ball(V3(0,1.1,0.32), V3(0.36,0.35,0.35), f, seg: 14); ball(V3(0,1.04,0.7), V3(0.17,0.07,0.17), beak, seg: 8)
+            blob([Blend.ellipsoid(V3(0,0.5,-0.08), V3(0.46,0.4,0.62)), Blend.ellipsoid(V3(0,0.72,-0.66), V3(0.16,0.2,0.24)), Blend.ellipsoid(V3(0,1.1,0.32), V3(0.36,0.35,0.35))]) { mix(f*0.9, f, smooth(0.15, 0.85, $0.y)) }; ball(V3(0,1.04,0.7), V3(0.17,0.07,0.17), beak, seg: 8)
             for x: Float in [-1,1] { ball(V3(x*0.4,0.56,-0.1), V3(0.12,0.26,0.42), l, seg: 8); ball(V3(x*0.15,1.18,0.63), V3(0.045,0.06,0.035), dark, seg: 6); ball(V3(x*0.24,1.06,0.6), V3(0.07,0.05,0.04), blush, seg: 6); ball(V3(x*0.18,0.06,0.1), V3(0.14,0.06,0.2), beak, seg: 6) }; return
         }
-        ball(V3(0,0.6,0), V3(0.5,0.6,0.46), f*0.92, top: f, seg: 14); ball(V3(0,0.55,0.14), V3(0.36,0.46,0.38), l, seg: 12); ball(V3(0,1.5,0.02), V3(0.64,0.55,0.57), f, seg: 18)
+        // Body, head, feet and ears are one soft shape, like the racers. Belly, face and markings sit on top.
+        var fur: [Blend.Piece] = [Blend.ellipsoid(V3(0,0.6,0), V3(0.5,0.6,0.46)), Blend.ellipsoid(V3(0,1.5,0.02), V3(0.64,0.55,0.57))]
         for x: Float in [-1,1] {
-            ball(V3(x*0.24,0.08,0.2), V3(0.19,0.11,0.26), k == .penguin ? beak : f, seg: 8); if k != .frog { ball(V3(x*0.23,1.5,0.54 - (k == .penguin ? -0.04 : 0)), V3(0.06,0.08,0.045), dark, seg: 8) }
+            let roll = { (a: Float) in simd_quatf(angle: a, axis: V3(0,0,1)) }
+            if k != .penguin { fur.append(Blend.ellipsoid(V3(x*0.24,0.08,0.2), V3(0.19,0.11,0.26))) }
+            switch k {
+            case .bunny: fur.append(Blend.ellipsoid(V3(x*0.22,1.95,-0.02) + roll(-x*0.16).act(V3(0,0.36,0)), V3(0.14,0.5,0.1), rot: roll(-x*0.16)))
+            case .cat: fur.append(Blend.cone(V3(x*0.38,1.9,0), top: 0.03, bottom: 0.2, height: 0.34, rot: roll(-x*0.35)))
+            case .mouse: fur.append(Blend.ellipsoid(V3(x*0.5,1.98,-0.04), V3(0.3,0.3,0.1)))
+            case .frog: fur.append(Blend.ellipsoid(V3(x*0.32,1.98,0.14), V3(0.22,0.22,0.22)))
+            case .penguin: fur.append(Blend.ellipsoid(V3(x*0.5,0.72,0), V3(0.11,0.38,0.24)))
+            case .duck: break
+            }
+        }
+        blob(fur) { mix(f*0.92, f, smooth(0, 1.2, $0.y)) }; ball(V3(0,0.55,0.14), V3(0.36,0.46,0.38), l, seg: 12)
+        for x: Float in [-1,1] {
+            if k == .penguin { ball(V3(x*0.24,0.08,0.2), V3(0.19,0.11,0.26), beak, seg: 8) }; if k != .frog { ball(V3(x*0.23,1.5,0.54 - (k == .penguin ? -0.04 : 0)), V3(0.06,0.08,0.045), dark, seg: 8) }
             ball(V3(x*0.4,1.34,0.45), V3(0.1,0.07,0.05), blush, seg: 8)
             switch k {
-            case .bunny: at(V3(x*0.22,1.95,-0.02), roll: -x*0.16) { $0.ball(V3(0,0.36,0), V3(0.14,0.5,0.1), f, seg: 10); $0.ball(V3(0,0.36,0.07), V3(0.08,0.36,0.06), blush, seg: 8) }
-            case .cat: at(V3(x*0.38,1.9,0), roll: -x*0.35) { $0.spin([(0.2,0),(0.12,0.2),(0.03,0.34)], f, seg: 10, smoothRings: true) }
-                for y: Float in [1.31, 1.41] { rope([V3(x*0.48, y, 0.36), V3(x*0.72, y + 0.02, 0.22)], [0.015], dark, seg: 4) }
-            case .mouse: ball(V3(x*0.5,1.98,-0.04), V3(0.3,0.3,0.1), f, seg: 12); ball(V3(x*0.5,1.98,0.04), V3(0.2,0.2,0.07), blush, seg: 10)
-            case .frog: ball(V3(x*0.32,1.98,0.14), V3(0.22,0.22,0.22), f, seg: 10); ball(V3(x*0.32,2.0,0.33), V3(0.07,0.09,0.05), dark, seg: 8)
-            case .penguin: ball(V3(x*0.2,1.46,0.36), V3(0.27,0.32,0.25), l, seg: 10); ball(V3(x*0.5,0.72,0), V3(0.11,0.38,0.24), f, seg: 8)
+            case .bunny: at(V3(x*0.22,1.95,-0.02), roll: -x*0.16) { $0.ball(V3(0,0.36,0.07), V3(0.08,0.36,0.06), blush, seg: 8) }
+            case .cat: for y: Float in [1.31, 1.41] { rope([V3(x*0.48, y, 0.36), V3(x*0.72, y + 0.02, 0.22)], [0.015], dark, seg: 4) }
+            case .mouse: ball(V3(x*0.5,1.98,0.04), V3(0.2,0.2,0.07), blush, seg: 10)
+            case .frog: ball(V3(x*0.32,2.0,0.33), V3(0.07,0.09,0.05), dark, seg: 8)
+            case .penguin: ball(V3(x*0.2,1.46,0.36), V3(0.27,0.32,0.25), l, seg: 10)
             case .duck: break
             } }
         if k == .penguin { ball(V3(0,1.36,0.64), V3(0.12,0.07,0.13), beak, seg: 8) } else if k != .frog { ball(V3(0,1.38,0.58), V3(0.055,0.04,0.04), lin(k == .cat ? 0xFFD43B : 0xF08C9C), seg: 6) }

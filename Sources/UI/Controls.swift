@@ -20,7 +20,7 @@ struct KeySpec: Hashable { let label: String; var symbol: String? = nil; let cod
 struct Shortcut: Identifiable { let keys: [KeySpec], title: String; var note: String? = nil, covers: [String] = []; var id: String { title }   // covers: the menu items this row stands for
     static let driving = [Shortcut(keys: [.shift], title: "Drift", note: "In the air, do a trick"), Shortcut(keys: [.space], title: "Boost", note: "Drifts, tricks and coins fill the tank"), Shortcut(keys: [.esc], title: "Pause", covers: ["Pause"]), Shortcut(keys: [.r], title: "Restart", note: "Hold for half a second")]
     static let menus = [Shortcut(keys: [.enter, KeySpec(label: "space", codes: [49], width: 84)], title: "Choose"), Shortcut(keys: [.esc], title: "Back"), Shortcut(keys: [.r], title: "Race again")]
-    static let app = [Shortcut(keys: [.m], title: "Mute", covers: ["Mute"]), Shortcut(keys: [.globe, .f], title: "Full screen", note: "Or Control-Command-F", covers: ["Enter Full Screen"]), Shortcut(keys: [.command, .comma], title: "Settings", covers: ["Settings…"]), Shortcut(keys: [.command, .question], title: "This screen", covers: ["Kitty Cart Controls"]), Shortcut(keys: [.command, .r], title: "Restart now", covers: ["Restart"]), Shortcut(keys: [.command, .h], title: "Hide", note: "Add Option to hide others", covers: ["Hide Kitty Cart", "Hide Others"]), Shortcut(keys: [.command, .m], title: "Minimize", covers: ["Minimize"]), Shortcut(keys: [.command, .w], title: "Close", covers: ["Close"]), Shortcut(keys: [.command, .q], title: "Quit", covers: ["Quit Kitty Cart"])]
+    static let app = [Shortcut(keys: [.m], title: "Mute", covers: ["Mute"]), Shortcut(keys: [.globe, .f], title: "Full screen", note: "Or Control-Command-F", covers: ["Enter Full Screen"]), Shortcut(keys: [.command, .comma], title: "Settings", covers: ["Settings…"]), Shortcut(keys: [.command, .question], title: "This screen", covers: ["Kitty Kart Controls"]), Shortcut(keys: [.command, .r], title: "Restart now", covers: ["Restart"]), Shortcut(keys: [.command, .h], title: "Hide", note: "Add Option to hide others", covers: ["Hide Kitty Kart", "Hide Others"]), Shortcut(keys: [.command, .m], title: "Minimize", covers: ["Minimize"]), Shortcut(keys: [.command, .w], title: "Close", covers: ["Close"]), Shortcut(keys: [.command, .q], title: "Quit", covers: ["Quit Kitty Kart"])]
     static let sandbox = [Shortcut(keys: (1...4).map(KeySpec.digit), title: "Open a gift", note: "Full tank, shield, magnet, yarn")]
 }
 
@@ -34,7 +34,7 @@ struct BigKey: View { let k: KeySpec; @Environment(AppModel.self) var app; @Envi
 
 /// All the keys, drawn as a keyboard. Press any of them to see it light up; nothing else happens while this is open.
 struct ControlsView: View { @Environment(AppModel.self) var app
-    var body: some View { ZStack { Color(hex: 0x140F2C).opacity(0.4).onTapGesture { app.setControls(false) }
+    var body: some View { ZStack {
         VStack(alignment: .leading, spacing: 20) {
             HStack { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }; VStack(alignment: .leading, spacing: 1) { Text(app.padName == nil ? "Keyboard controls" : "Controls").font(.round(28, .black)); Text("Press any key to try it. Esc goes back.").font(.round(13, .medium)).opacity(0.75) }.padding(.leading, 8); Spacer() }
             HStack(alignment: .top, spacing: 16) {
@@ -58,16 +58,20 @@ struct ControlsView: View { @Environment(AppModel.self) var app
 
 // MARK: Settings
 
-enum SettingsRow: Int, CaseIterable { case mute, music, effects, smooth, controls, sandbox, reset }
+enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, look, smooth, sandbox, reset }
 struct SettingsView: View { @Environment(AppModel.self) var app
     var body: some View { @Bindable var app = app
-        ZStack { Color(hex: 0x140F2C).opacity(0.4).onTapGesture { app.setSettings(false) }
+        ZStack {
             VStack(alignment: .leading, spacing: 4) { HStack { Text("Settings").font(.round(30, .black)); Spacer(); IconButton(symbol: "xmark", label: "Close") { app.setSettings(false) } }.padding(.horizontal, 14).padding(.bottom, 10)
-                line(.mute, "Mute", "Press M at any time", "speaker.slash.fill") { toggle(Binding(get: { app.muted }, set: { app.setMuted($0) })) }
+                line(.mute, "Mute", nil, "speaker.slash.fill") { toggle(Binding(get: { app.muted }, set: { app.setMuted($0) })) }
                 Group { line(.music, "Music", nil, "music.note") { Slider(value: $app.save.music).tint(app.tint).frame(width: 220).accessibilityLabel("Music") }; line(.effects, "Effects", nil, "speaker.wave.2.fill") { Slider(value: $app.save.effects).tint(app.tint).frame(width: 220).accessibilityLabel("Effects") } }.opacity(app.muted ? 0.5 : 1)
-                line(.smooth, "120 frames a second", "Smoother on ProMotion displays, uses more battery", "gauge.with.dots.needle.67percent") { toggle($app.save.smooth) }.onChange(of: app.save.smooth) { app.frameRateChanged() }
                 Button { app.setControls(true) } label: { line(.controls, "Keyboard controls", nil, "keyboard.fill") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain)
-                line(.sandbox, "Sandbox", app.inRace ? "Leave the race to change this" : "Try everything. Turn it off or quit, and everything goes back to how it was", "shippingbox.fill") { toggle(Binding(get: { app.sandbox }, set: { app.setSandbox($0) })).disabled(app.inRace) }.opacity(app.inRace ? 0.6 : 1)
+                line(.look, "Look", nil, "paintpalette.fill") { HStack(spacing: 10) {
+                    IconButton(symbol: "chevron.left", label: "Previous look") { app.setLook(app.look.id - 1) }
+                    LookSwatch(look: app.look).frame(width: 30, height: 30); Text(app.look.name).frame(width: 96).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity)
+                    IconButton(symbol: "chevron.right", label: "Next look") { app.setLook(app.look.id + 1) } }.accessibilityElement(children: .contain).accessibilityValue(app.look.name) }
+                line(.smooth, "120 frames a second", "Smoother on ProMotion displays, uses more battery", "gauge.with.dots.needle.67percent") { toggle($app.save.smooth) }.onChange(of: app.save.smooth) { app.frameRateChanged() }
+                line(.sandbox, "Sandbox", app.inRace ? "Leave the race to change this" : "Try everything. Your progress is kept safe.", "shippingbox.fill") { toggle(Binding(get: { app.sandbox }, set: { app.setSandbox($0) })).disabled(app.inRace) }.opacity(app.inRace ? 0.6 : 1)
                 Button { app.askReset() } label: { line(.reset, "Reset game", app.inRace ? "Leave the race to do this" : app.sandbox ? "Turn off Sandbox to do this" : "Erase all progress and start again", "arrow.counterclockwise") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain).disabled(!app.canReset).opacity(app.canReset ? 1 : 0.6)
             }.font(.round(16, .semibold)).foregroundStyle(.white).padding(16).padding(.vertical, 8).frame(width: 500).panel(34).onChange(of: app.save.music) { app.volumesChanged() }.onChange(of: app.save.effects) { app.volumesChanged() } }.ignoresSafeArea() }
     private func toggle(_ b: Binding<Bool>) -> some View { Toggle("", isOn: b).labelsHidden().toggleStyle(.switch).tint(app.tint) }
@@ -78,8 +82,8 @@ struct SettingsView: View { @Environment(AppModel.self) var app
 
 /// Asks before erasing anything. Cancel is highlighted first, so a stray Return changes nothing.
 struct ResetView: View { @Environment(AppModel.self) var app
-    var body: some View { ZStack { Color(hex: 0x140F2C).opacity(0.4).onTapGesture { app.cancelReset() }
-        VStack(spacing: 14) { Text("Reset the game?").font(.round(28, .black)); Text("This erases your coins, stars, unlocks, upgrades and records. Sound and display settings stay as they are.").font(.round(15, .medium)).opacity(0.85); Text("You can't undo this.").font(.round(15)); HStack(spacing: 12) { choice(0, "Cancel", app.tint) { app.cancelReset() }; choice(1, "Reset game", Color(hex: 0xE0405A)) { app.resetGame() } }.padding(.top, 8) }
+    var body: some View { ZStack {
+        VStack(spacing: 14) { Text("Reset the game?").font(.round(28, .black)); Text("This erases your coins, stars, unlocks and records. Sound and display settings stay as they are.").font(.round(15, .medium)).opacity(0.85); Text("You can't undo this.").font(.round(15)); HStack(spacing: 12) { choice(0, "Cancel", app.tint) { app.cancelReset() }; choice(1, "Reset game", Color(hex: 0xE0405A)) { app.resetGame() } }.padding(.top, 8) }
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).foregroundStyle(.white).padding(28).frame(width: 440).panel(34).accessibilityAddTraits(.isModal) }.ignoresSafeArea() }
     private func choice(_ i: Int, _ t: String, _ c: Color, _ f: @escaping () -> Void) -> some View { let on = app.resetIndex == i
         return Button(action: f) { Text(t).font(.round(17)).frame(maxWidth: .infinity).frame(height: 50).background { Capsule().fill(.white.opacity(0.13)); Capsule().fill(c.opacity(0.9)).opacity(on ? 1 : 0) }.contentShape(.capsule) }.buttonStyle(.plain).onContinuousHover { if case .active = $0 { app.point(reset: i) } }.animation(Motion.of(.easeOut(duration: 0.15)), value: on) } }
@@ -95,15 +99,31 @@ struct SandboxTools: View { @Environment(AppModel.self) var app
     var body: some View { @Bindable var app = app
         VStack(alignment: .leading, spacing: 14) {
             Label("Sandbox", systemImage: "shippingbox.fill").font(.round(20, .black))
-            section("Open a gift") { HStack(spacing: 8) { ForEach(Array(Gift.allCases.enumerated()), id: \.offset) { i, g in chip(["fuelpump.fill","shield.fill","dot.radiowaves.left.and.right","circle.dotted.circle"][i], ["Full tank","Shield","Magnet","Yarn"][i]) { app.sandboxRun { $0.open(g, $0.player) } } } } }
-            if app.event.kind != .rush { wide("Skip to the last lap", "forward.end.fill") { app.sandboxRun { $0.skipToLastLap() } } }
-            section(app.event.kind == .race ? "Finish in place" : "Finish with stars") { HStack(spacing: 8) { ForEach(app.event.kind == .race ? Array(0..<6) : [3, 2, 1, 0], id: \.self) { n in chip(nil, app.event.kind == .race ? "\(n + 1)" : "\(n)") { let race = app.event.kind == .race; app.sandboxRun { race ? $0.finishNow(place: n) : $0.finishNow(stars: n) } } } } }
+            if !app.toolsLive { Label(app.hud.time == 0 ? "Available once the race starts" : "The race is over", systemImage: app.hud.time == 0 ? "clock" : "flag.checkered").font(.round(13, .semibold)).opacity(0.8) }
+            Group {
+                section("Open a gift") { HStack(spacing: 8) { ForEach(Array(Gift.allCases.enumerated()), id: \.offset) { i, g in chip(["fuelpump.fill","shield.fill","dot.radiowaves.left.and.right","circle.dotted.circle"][i], ["Full tank","Shield","Magnet","Yarn"][i]) { app.sandboxRun { $0.open(g, $0.player) } } } } }
+                if app.racing.kind != .rush { wide("Skip to the last lap", "forward.end.fill") { app.sandboxRun { $0.skipToLastLap() } } }
+                if app.racing.kind != .free { section(app.racing.kind == .race ? "Finish in place" : "Finish with stars") { HStack(spacing: 8) { ForEach(app.racing.kind == .race ? Array(0..<6) : [3, 2, 1, 0], id: \.self) { n in chip(nil, app.racing.kind == .race ? "\(n + 1)" : "\(n)") { let race = app.racing.kind == .race; app.sandboxRun { race ? $0.finishNow(place: n) : $0.finishNow(stars: n) } } } } } }
+            }.disabled(!app.toolsLive).opacity(app.toolsLive ? 1 : 0.4)
             Toggle(isOn: $app.fullTank) { Text("Keep the tank full").frame(maxWidth: .infinity, alignment: .leading) }.onChange(of: app.fullTank) { let on = app.fullTank; app.game.run { $0.fullTank = on } }; Toggle(isOn: $app.showRate) { Text("Show the frame rate").frame(maxWidth: .infinity, alignment: .leading) }
         }.font(.round(14, .semibold)).toggleStyle(.switch).tint(app.tint).foregroundStyle(.white).padding(22).frame(width: 330).panel(30) }
     private func section<V: View>(_ t: String, @ViewBuilder _ v: () -> V) -> some View { VStack(alignment: .leading, spacing: 8) { Text(t).font(.round(13, .semibold)).opacity(0.75); v() } }
-    private func chip(_ s: String?, _ t: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { Group { if let s { Image(systemName: s).font(.system(size: 18, weight: .bold)) } else { Text(t).font(.round(16)) } }.frame(maxWidth: .infinity).frame(height: 42).background(.white.opacity(0.13), in: .rect(cornerRadius: 13)).contentShape(.rect) }.buttonStyle(.plain).modifier(HoverLight()).help(t).accessibilityLabel(t) }
+    private func chip(_ s: String?, _ t: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { Group { if let s { VStack(spacing: 3) { Image(systemName: s).font(.system(size: 17, weight: .bold)); Text(t).font(.round(10, .semibold)).lineLimit(1).minimumScaleFactor(0.8).opacity(0.85) } } else { Text(t).font(.round(16)) } }.frame(maxWidth: .infinity).frame(height: s == nil ? 42 : 52).background(.white.opacity(0.13), in: .rect(cornerRadius: 13)).contentShape(.rect) }.buttonStyle(.plain).modifier(HoverLight()).help(t).accessibilityLabel(t) }
     private func wide(_ t: String, _ s: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { Label(t, systemImage: s).frame(maxWidth: .infinity).frame(height: 42).background(.white.opacity(0.13), in: .rect(cornerRadius: 13)).contentShape(.rect) }.buttonStyle(.plain).modifier(HoverLight()) }
 }
 /// Fills while R is held, so a stray tap beside the driving keys never throws a race away.
 struct RestartHold: View { @Environment(AppModel.self) var app
     var body: some View { HStack(spacing: 12) { ZStack { Circle().stroke(.white.opacity(0.25), lineWidth: 5); Circle().trim(from: 0, to: app.restartHold).stroke(.white, style: .init(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)); Text("R").font(.round(14)) }.frame(width: 36, height: 36); Text("Hold to restart").font(.round(17)) }.foregroundStyle(.white).padding(.leading, 12).padding(.trailing, 20).frame(height: 56).glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.38)), in: .capsule) } }
+
+/// A little ball drawn in a look, so the Settings row shows what it does.
+struct LookSwatch: View { let look: Look
+    var body: some View { let c = Color(hex: 0xFF8FC3), d = Color(hex: 0xC2508C)
+        ZStack { switch look.id {
+            case 1: Circle().fill(c); Circle().trim(from: 0, to: 0.5).rotation(.degrees(25)).fill(d) ; Circle().stroke(Color(hex: 0x2A1830), lineWidth: 2.6) // two tones, bold line
+            case 2: Circle().fill(RadialGradient(colors: [Color(hex: 0xF6D4E2), Color(hex: 0xD8A9BE)], center: .init(x: 0.35, y: 0.3), startRadius: 1, endRadius: 18)); Circle().stroke(Color(hex: 0x7A5138), lineWidth: 1) // quiet pastel, pencil brown
+            case 3: Circle().fill(RadialGradient(colors: [c, d], center: .init(x: 0.4, y: 0.35), startRadius: 2, endRadius: 17)); Ellipse().fill(.white.opacity(0.85)).frame(width: 8, height: 5).offset(x: -5, y: -7) // glossy, no line
+            case 4: Circle().fill(Color(hex: 0xFF3FA4)); Circle().stroke(Color(hex: 0xFFE3F4), lineWidth: 2).blur(radius: 1.2).padding(1.5); Circle().stroke(Color(hex: 0x9A0F5A), lineWidth: 2.2) // bright, glowing rim, deep line
+            default: Circle().fill(RadialGradient(colors: [c, d.opacity(0.9)], center: .init(x: 0.35, y: 0.3), startRadius: 2, endRadius: 20)); Circle().stroke(Color(hex: 0x6B3A63), lineWidth: 1.4) // soft, plum line
+        } }.accessibilityHidden(true)
+    }
+}

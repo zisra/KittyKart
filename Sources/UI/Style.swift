@@ -5,9 +5,12 @@ extension Font { static func round(_ s: CGFloat, _ w: Font.Weight = .bold) -> Fo
 
 enum Art {
     private static var cache: [String: NSImage] = [:]
+    static func clear() { cache = [:] }
+    /// Found pictures are kept; a miss is not, so art that turns up later (say, the app rebuilt under a running game) still loads.
+    /// A picture drawn in each look is named `name~look`; the first look's has the plain name.
     static func image(_ name: String) -> Image {
-        if let i = cache[name] { return Image(nsImage: i) }
-        let i = ["png", "jpg"].lazy.compactMap { Bundle.main.url(forResource: name, withExtension: $0) }.compactMap { NSImage(contentsOf: $0) }.first ?? NSImage(size: NSSize(width: 8, height: 8)); cache[name] = i; return Image(nsImage: i)
+        let l = Toon.look.id, key = "\(name)~\(l)"; if let i = cache[key] { return Image(nsImage: i) }
+        let i = (l == 0 ? [name] : ["\(name)~\(l)", name]).lazy.flatMap { n in ["png", "jpg"].lazy.compactMap { Bundle.main.url(forResource: n, withExtension: $0) } }.compactMap { NSImage(contentsOf: $0) }.first; guard let i else { return Image(nsImage: NSImage(size: NSSize(width: 8, height: 8))) }; cache[key] = i; return Image(nsImage: i)
     }
 }
 struct Portrait: View { let id: Int, size: CGFloat; var ring: Color? = nil
@@ -21,8 +24,9 @@ struct StarRow: View { let filled: Int; var size: CGFloat = 16
 struct Keycap: View { let label: String; init(_ l: String) { label = l }
     var body: some View { Text(label).font(.round(12, .semibold)).foregroundStyle(.white).padding(.horizontal, 8).frame(minWidth: 26, minHeight: 24).background(.white.opacity(0.16), in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.35), lineWidth: 1) } } }
 
-struct Shake: GeometryEffect { var n: CGFloat; var animatableData: CGFloat { get { n } set { n = newValue } }
-    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: sin(n * .pi*5)*7, y: 0)) } }
+/// A side to side wobble each time `n` goes up by one. `on` only scales it, so moving the selection from one row to another never plays it.
+struct Shake: GeometryEffect { var n: CGFloat; var on = true; var animatableData: CGFloat { get { n } set { n = newValue } }
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: on ? sin(n * .pi*5)*7 : 0, y: 0)) } }
 
 /// Glass row used by every menu. The selected one takes the world's colour and leans forward.
 /// The colour switches at once, so a key press shows on the very next frame. Only the lean is animated.
@@ -45,7 +49,7 @@ struct IconButton: View { let symbol: String, label: String, action: () -> Void
 struct Wallet: View { @Environment(AppModel.self) var app
     var body: some View { GlassEffectContainer(spacing: 10) { HStack(spacing: 10) {
         HStack(spacing: 7) { Image(systemName: "star.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Color(hex: 0xFFD25E)); HStack(spacing: 5) { Text("\(app.save.totalStars)").contentTransition(.numericText()); Text("/ 45").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 42).glassEffect(.regular, in: .capsule)
-        HStack(spacing: 7) { CoinIcon(size: 22); if app.sandbox { Image(systemName: "infinity") } else { Text("\(app.save.coins)").contentTransition(.numericText(value: Double(app.save.coins))) } }.padding(.horizontal, 16).frame(height: 42).glassEffect(.regular, in: .capsule).modifier(Shake(n: CGFloat(app.refused)))
+        HStack(spacing: 7) { CoinIcon(size: 22); if app.sandbox { Image(systemName: "infinity") } else { Text("\(app.save.coins)").contentTransition(.numericText(value: Double(app.save.coins))) } }.padding(.horizontal, 16).frame(height: 42).glassEffect(.regular, in: .capsule).modifier(Shake(n: CGFloat(app.short)))
     }.font(.round(17).monospacedDigit()).foregroundStyle(.white) } } }
 
 extension View {

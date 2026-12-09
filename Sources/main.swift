@@ -6,13 +6,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow!, model: AppModel!, tour: String?, menus: MenuBar!, pad: Pad!
     private var down: Set<UInt16> = []   // keys the player is physically holding
     func applicationDidFinishLaunching(_ n: Notification) {
-        model = AppModel(save: tour == nil ? .load() : DevTools.tourSave(), sound: tour == nil ? Sound() : nil, persist: tour == nil)
+        let save = tour == nil ? Save.load() : DevTools.tourSave()
+        model = AppModel(save: save, sound: tour == nil ? Sound(music: save.music, effects: save.effects, muted: save.muted ?? false) : nil, persist: tour == nil)
         let frame = NSRect(x: 0, y: 0, width: 1360, height: 850), box = NSView(frame: frame)
         let v = SCNView(frame: frame, options: nil); v.scene = model.game.scene; v.pointOfView = model.game.rig.camera; v.delegate = model.game; v.autoresizingMask = [.width, .height]
         v.antialiasingMode = .multisampling4X; v.preferredFramesPerSecond = model.save.smooth ? 120 : 60; v.rendersContinuously = true; v.isPlaying = true; v.backgroundColor = .black; model.view = v; box.addSubview(v)
         let h = NSHostingView(rootView: RootView().environment(model)); h.frame = frame; h.autoresizingMask = [.width, .height]; h.sizingOptions = []; box.addSubview(h)
         window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "Kitty Cart"; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true; window.contentView = box; window.contentMinSize = NSSize(width: 1100, height: 760); window.collectionBehavior = .fullScreenPrimary
+        window.title = "Kitty Kart"; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true; window.contentView = box; window.contentMinSize = NSSize(width: 1100, height: 760); window.collectionBehavior = .fullScreenPrimary
         window.appearance = NSAppearance(named: .darkAqua); window.delegate = self; window.isReleasedWhenClosed = false; window.center(); if tour == nil, let f = WindowMemory.fit(WindowMemory.saved, NSScreen.screens.map(\.visibleFrame), least: window.contentMinSize) { window.setFrame(f, display: false) }; if CommandLine.arguments.contains("--sizes") { window.orderBack(nil) } else { window.makeKeyAndOrderFront(nil); NSApp.activate() }
         window.acceptsMouseMovedEvents = true; NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] e in if let self, e.window === self.window { self.model.pointerMoved(e.locationInWindow) }; return e }
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] e in self?.key(e) == true ? nil : e }
@@ -38,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if model.controls { model.pressed = down } else if !model.pressed.isEmpty { model.pressed = [] }
     }
     private func key(_ e: NSEvent) -> Bool {
-        guard window.isKeyWindow else { return false }; track(e); if e.type == .keyDown, model.padActive { model.padActive = false }
+        guard window.isKeyWindow, !model.typing else { return false }; track(e); // while a drawing's name is typed, every key is the text box's if e.type == .keyDown, model.padActive { model.padActive = false }
         if e.type == .flagsChanged { if e.keyCode == 56 || e.keyCode == 60 { _ = model.key(.drift, down: e.modifierFlags.contains(.shift)) }; return false }
         if e.modifierFlags.contains(.command) || e.modifierFlags.contains(.control) { return false }
         // Globe+F, the standard Mac shortcut. Handled and swallowed here, so the menu can't toggle it a second time.
@@ -62,11 +63,15 @@ let app = NSApplication.shared, args = CommandLine.arguments
 if args.count > 2, ["--assets", "--selftest"].contains(args[1]) { args[1] == "--assets" ? DevTools.assets(args[2]) : DevTools.selftest(args[2]); exit(0) }
 if args.count > 1, args[1] == "--uitest" { var bad = 0; DevTools.interface { print($0 ? "PASS" : "FAIL", $1); if !$0 { bad += 1 } }; print(bad == 0 ? "ALL PASS" : "\(bad) FAILED"); exit(bad == 0 ? 0 : 1) }
 if args.count > 2, args[1] == "--karts" { DevTools.karts(args[2]); exit(0) }
+if args.count > 2, args[1] == "--dmg" { DevTools.dmg(args[2]); exit(0) }
 if args.count > 2, args[1] == "--sounds" { DevTools.sounds(args[2]); exit(0) }
 if args.count > 2, args[1] == "--icon" { DevTools.icon(args[2]); exit(0) }
 if args.count > 2, args[1] == "--moments" { DevTools.moments(args[2]); exit(0) }
 if args.count > 2, args[1] == "--cast" { DevTools.cast(args[2]); exit(0) }
-if args.count > 2, args[1] == "--scenes" { DevTools.scenes(args[2], only: args.count > 3 ? Int(args[3]) : nil); exit(0) }
+if args.count > 1, args[1] == "--tracks" { DevTools.tracks(0); exit(0) }
+if args.count > 2, args[1] == "--looks" { DevTools.looks(args[2]); exit(0) }
+if args.count > 2, args[1] == "--readme" { MainActor.assumeIsolated { DevTools.readme(args[2], pick: args.count > 3 ? Int(args[3]) : nil) }; exit(0) }
+if args.count > 2, args[1] == "--scenes" { DevTools.scenes(args[2], only: args.count > 3 ? Int(args[3]) : nil, made: args.count > 4 ? try? Fit.theme(DevTools.shape(args[4]), world: Int(args[3]) ?? 0).get() : nil); exit(0) } // `--scenes dir world bean`: a drawn track there
 if args.count > 1, args[1] == "--trials" { DevTools.trials(args.count > 2 ? Int(args[2]) ?? 3 : 3); exit(0) }
 if args.count > 1, args[1] == "--balance" { DevTools.balance(args.count > 2 ? Int(args[2]) ?? 5 : 5); exit(0) }
 let delegate = AppDelegate(); if args.count > 2, ["--tour", "--keys", "--sizes"].contains(args[1]) { delegate.tour = args[2] }

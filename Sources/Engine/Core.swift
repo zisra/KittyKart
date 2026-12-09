@@ -163,6 +163,12 @@ struct Mesh {
             for (u, v) in [(1,2),(2,3),(3,4),(4,5)] as [(UInt32, UInt32)] { fine += [b0, b0+u, b0+v, b0, b0+v, b0+u] }
         }
     }
+    /// Round pieces melted into one seamless shape (see `Blend`), coloured by `color` at each point.
+    mutating func blob(_ pieces: [Blend.Piece], k: Float = 0.1, _ color: (V3) -> V3) {
+        let s = Blend.surface(pieces, k: k), base = UInt32(p.count)
+        for (q, nn) in zip(s.p, s.n) { vertex(q, nn, color(q)) }
+        i += s.i.map { $0 + base }
+    }
     /// Moves the fine triangles into a mesh of their own.
     mutating func takeFine() -> Mesh? {
         if fine.isEmpty { return nil }

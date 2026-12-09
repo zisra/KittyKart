@@ -1,16 +1,17 @@
 import SceneKit
 
-/// A kart to put a racer in. The differences are small, and no style is faster than the other.
+/// A kart to put a racer in. Every kart drives exactly the same: the choice is only about looks.
 struct Chassis: Identifiable {
-    let id: Int, name: String, blurb: String, speed: Float, accel: Float, handling: Float, price: Int
+    let id: Int, name: String, blurb: String, price: Int
     static let all = [
-        Chassis(id: 0, name: "Standard", blurb: "Balanced in every way.", speed: 1, accel: 1, handling: 1, price: 0),
-        Chassis(id: 1, name: "Teacup", blurb: "Quick pick-up and good handling, with a lower top speed.", speed: 0.992, accel: 1.06, handling: 1.05, price: 400),
-        Chassis(id: 2, name: "Macaron", blurb: "The quickest pick-up, with slightly heavier steering.", speed: 0.996, accel: 1.12, handling: 0.98, price: 600),
-        Chassis(id: 3, name: "Cloud Nine", blurb: "The best handling, with a slower pick-up.", speed: 0.994, accel: 0.97, handling: 1.09, price: 900),
-        Chassis(id: 4, name: "Apex", blurb: "The highest top speed, but harder to turn.", speed: 1.012, accel: 0.94, handling: 0.97, price: 900),
-        Chassis(id: 5, name: "Dune", blurb: "Strong pick-up, with a lower top speed.", speed: 0.99, accel: 1.1, handling: 1.03, price: 600),
-        Chassis(id: 6, name: "Midnight", blurb: "High top speed, with a slow pick-up.", speed: 1.008, accel: 0.92, handling: 1.01, price: 1200),
+        Chassis(id: 0, name: "Standard", blurb: "The classic go-kart, bright and simple.", price: 0),
+        Chassis(id: 1, name: "Teacup", blurb: "A china teacup on its saucer, spoon and all.", price: 400),
+        Chassis(id: 2, name: "Macaron", blurb: "A macaron on wheels, with a ruffle of cream.", price: 600),
+        Chassis(id: 3, name: "Cloud Nine", blurb: "Soft puffs of cloud, trailing a little rainbow.", price: 900),
+        Chassis(id: 4, name: "Apex", blurb: "A sleek racer with a tall rear wing.", price: 900),
+        Chassis(id: 5, name: "Dune", blurb: "A dune buggy with a roll cage and big tyres.", price: 600),
+        Chassis(id: 6, name: "Midnight", blurb: "A low sports car with a glow underneath.", price: 1200),
+        Chassis(id: 7, name: "Seafoam", blurb: "A little sailboat on wheels. Its sail fills as you speed up.", price: 800),
     ]
     /// What each racer drives as a rival.
     static let favorite = [0, 5, 3, 1, 4, 6]
@@ -24,8 +25,9 @@ func smooth(_ p: [V3], _ steps: Int = 6) -> [V3] {
 
 extension Mesh {
     /// A curved panel between two lines of points, for mudguards and windscreens.
-    mutating func panel(_ a: [V3], _ b: [V3], thick h: Float) {
-        let w = V3(1,1,1), n = a.count, nn = a.indices.map { k -> V3 in simd_normalize(simd_cross(a[min(n-1,k+1)] - a[max(0,k-1)], b[k] - a[k])) }
+    mutating func panel(_ a: [V3], _ b: [V3], thick: Float) {
+        // A negative thickness grows the other way: turn the normals round too, so the slab is never inside out (outlines need that)
+        let w = V3(1,1,1), n = a.count, h = abs(thick), nn = a.indices.map { k -> V3 in simd_normalize(simd_cross(a[min(n-1,k+1)] - a[max(0,k-1)], b[k] - a[k]))*(thick < 0 ? -1 : 1) }
         func face(_ q: [(V3, V3)]) { let s = UInt32(p.count), flip = simd_dot(simd_cross(q[1].0 - q[0].0, q[2].0 - q[0].0), q[0].1) < 0; for v in q { vertex(v.0, v.1, w) }; i += flip ? [s,s+2,s+1,s,s+3,s+2] : [s,s+1,s+2,s,s+2,s+3] }
         for k in 0..<(n-1) { let x = nn[k], y = nn[k+1], u = x*h, v = y*h, side = simd_normalize(b[k] - a[k])
             face([(a[k],x),(a[k+1],y),(b[k+1],y),(b[k],x)]); face([(a[k] - u,-x),(a[k+1] - v,-y),(b[k+1] - v,-y),(b[k] - u,-x)]); face([(a[k],-side),(a[k+1],-side),(a[k+1] - v,-side),(a[k] - u,-side)]); face([(b[k],side),(b[k+1],side),(b[k+1] - v,side),(b[k] - u,side)]) }
@@ -47,7 +49,7 @@ extension Mesh {
 extension KartModel {
     static let rainbow = drawImage(96, 8) { c in for (j, h) in [0xFF8FA6,0xFFC08A,0xFFE79A,0x9FE3B4,0x93C8F7,0xC3A8F7].enumerated() { c.setFillColor(rgb(h).cgColor); c.fill(CGRect(x: j*16, y: 0, width: 16, height: 8)) } }
     /// Where the racer's tail goes, so it never hides the back of the kart: position and size.
-    static let tailRoom: [(V3, V3)] = [(V3(0,1.2,-1.45),V3(1,1,1)),(V3(-0.1,1.35,-0.75),V3(0.72,0.72,0.5)),(V3(0,1.4,-0.95),V3(0.7,0.95,0.2)),(V3(0,1.75,-1.35),V3(0.6,0.6,0.6)),(V3(0,1.1,-1.35),V3(0.85,0.85,0.85)),(V3(0,1.3,-0.95),V3(0.66,0.66,0.66)),(V3(0,1.2,-1.45),V3(0.9,0.9,0.9))]
+    static let tailRoom: [(V3, V3)] = [(V3(0,1.2,-1.45),V3(1,1,1)),(V3(-0.1,1.35,-0.75),V3(0.72,0.72,0.5)),(V3(0,1.4,-0.95),V3(0.7,0.95,0.2)),(V3(0,1.75,-1.35),V3(0.6,0.6,0.6)),(V3(0,1.1,-1.35),V3(0.85,0.85,0.85)),(V3(0,1.3,-0.95),V3(0.66,0.66,0.66)),(V3(0,1.2,-1.45),V3(0.9,0.9,0.9)),(V3(0,1.25,-1.4),V3(0.85,0.85,0.85))]
     enum Tire { case road, slick, knobbly, sweet, low }
 
     func buildKart(_ r: Racer, _ p: Paint, _ c: Chassis) {
@@ -130,6 +132,24 @@ extension KartModel {
             let m = SCNMaterial(); m.lightingModel = .constant; m.blendMode = .add; m.writesToDepthBuffer = false; m.isDoubleSided = true; m.diffuse.contents = KartDot.image; m.multiply.contents = rgb(p.accent); under = m; let plane = SCNPlane(width: 4.6, height: 6.4), g = put(body, plane, m, V3(0,0.1,0), rot: V3(-.pi/2,0,0)); g.castsShadow = false; g.renderingOrder = 6
             quirk = { t, v, boost, dt in up += ((boost ? 1 : min(1, abs(v)/42)*0.55) - up)*ease(5, dt); wing.simdPosition.y = 0.86 + up*0.52; wing.simdEulerAngles.x = up*0.12; g.opacity = CGFloat(0.5 + 0.12*sin(t*3) + (boost ? 0.35 : 0)) }
             wheels([(1.24,1.32,0.5),(1.28,-1.38,0.55)], .low)
+        case 7: // Seafoam: a little sailboat on wheels, with portholes, a life ring, and a sail that fills as you speed up
+            let sail = material(0xFFF8EE, .paint(0)), wood = material(0xC98A5A, .plain)
+            let hullLine: [Mesh.Slice] = [(-2.05,0.78,0.5,1.04,3.2),(-1.5,0.92,0.36,1.02,3),(-0.4,0.96,0.32,0.98,2.8),(0.6,0.92,0.32,1.02,2.6),(1.4,0.72,0.36,1.12,2.4),(2.0,0.42,0.46,1.24,2.2),(2.42,0.1,0.6,1.34,2)]
+            hull(paint, hullLine); hull(accent, hullLine.map { ($0.z, $0.w + 0.035, $0.hi - 0.17, $0.hi + 0.012, $0.e) }) // the rubbing strake round the top
+            hull(accent, hullLine.prefix(5).map { ($0.z, $0.w + 0.02, $0.lo - 0.01, $0.lo + 0.12, $0.e) }) // a waterline stripe
+            put(body, block(1.5, 0.16, 3.6, 0.07), dark, V3(0,0.3,0)); seat(accent, y: 1.3)
+            shape(wood) { m in m.hull([(1.0,0.66,1.0,1.1,2.4),(1.5,0.6,1.06,1.16,2.4),(2.0,0.36,1.18,1.27,2.2),(2.36,0.08,1.3,1.37,2)]) } // a little wooden foredeck
+            for x: Float in [-1,1] { for z: Float in [0.55,-0.55] { put(body, hoop(0.17, 0.045), chrome, V3(x*0.955,0.74,z), rot: V3(0,0,.pi/2)); put(body, orb(0.15), material(0x6FC4E8, .glow(0.35)), V3(x*0.93,0.74,z), scale: V3(0.35,1,1)) } } // portholes
+            put(body, hoop(0.34, 0.1), sail, V3(0,0.96,-2.1), rot: V3(.pi/2,0,0)); for k in 0..<4 { let a = Float(k)*Float.pi/2 + 0.785; put(body, block(0.2,0.12,0.24,0.04), tail, V3(cos(a)*0.34,0.96 + sin(a)*0.34,-2.1), rot: V3(0,0,a)) } // life ring
+            put(body, rod(0.055, 1.6), wood, V3(0,1.85,1.45)); put(body, orb(0.09), accent, V3(0,2.68,1.45))
+            let canvas = mover(V3(0,1.12,1.5)) { n in // the jib, from the mast to the bow; it bellies out with speed
+                shape(sail, on: n) { m in let a = (0...10).map { k in V3(0, Float(k)*0.145, 0) }, b = (0...10).map { k -> V3 in let u = Float(k)/10; return V3(0.001, u*1.45, (1 - u)*0.88) }; m.panel(a, b, thick: 0.035) }
+                put(n, block(0.04,0.07,0.9,0.02), accent, V3(0,0.03,0.44)) }
+            lights(0.34, 1.0, 1.9, 0.1); for x: Float in [-1,1] { put(body, orb(0.1), tail, V3(x*0.62,0.86,-2.06)); exhaust(x*0.5, 0.5, -2.15, 0.12, tilt: 0.1) }
+            var fill: Float = 0
+            quirk = { [body] t, v, boost, dt in fill += ((boost ? 1 : min(1, abs(v)/36)) - fill)*ease(4, dt); canvas.simdScale = V3(1 + fill*5, 1, 1); canvas.simdEulerAngles.y = 0.08 + fill*0.18 + sin(t*7)*0.03*fill
+                body.simdEulerAngles.z = sin(t*2.2)*0.012*min(1, abs(v)/20) } // and a gentle roll, like a boat on a swell
+            wheels([(1.18,1.28,0.48),(1.24,-1.3,0.54)], .road)
         default: // Standard: low nose, clean lines, small lights
             hull(paint, [(-2.02,0.66,0.42,0.9,3.4),(-1.4,0.8,0.32,0.92,3.4),(-0.4,0.84,0.3,0.82,3.4),(0.6,0.76,0.3,0.84,3.2),(1.4,0.58,0.32,0.78,2.8),(2.1,0.4,0.36,0.64,2.6),(2.5,0.28,0.4,0.55,2.4)])
             hull(accent, [(0.95,0.13,0.8,0.855,2.4),(1.5,0.13,0.7,0.785,2.4),(2.1,0.11,0.55,0.655,2.4),(2.45,0.08,0.45,0.575,2.4)]); put(body, block(1.5, 0.16, 3.5, 0.07), dark, V3(0,0.3,0))

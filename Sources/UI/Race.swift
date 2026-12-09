@@ -2,17 +2,22 @@ import SwiftUI
 
 struct RaceView: View { @Environment(AppModel.self) var app
     var body: some View {
-        let h = app.hud, kind = app.event.kind
+        let h = app.hud, kind = app.racing.kind, field = kind == .race || (kind == .free && h.field > 1)
         ZStack {
             RadialGradient(colors: [.clear, app.tint.opacity(0.26)], center: .center, startRadius: 320, endRadius: 900).opacity(h.boosting ? 1 : 0).allowsHitTesting(false)
             RadialGradient(colors: [.clear, Color(hex: 0xFF3A5E).opacity(0.75)], center: .center, startRadius: 200, endRadius: 800).opacity(app.hit ? 1 : 0).allowsHitTesting(false)
-            VStack { HStack(alignment: .top) { if kind == .race { PlaceBadge().padding(.top, 14) }; Spacer(); if app.pauseButton && !app.paused { PauseButton().padding(.trailing, 2).arrive(.opacity.combined(with: .scale(scale: 0.9))) }; TimePanel(kind: kind) }.padding(.top, app.topInset); Spacer(); HStack(alignment: .bottom) { MiniMap(); Spacer(); Gauge() } }.padding(22)
-            if kind == .race { HStack { Standings(); Spacer() }.padding(.leading, 22) }
-            VStack(spacing: 10) { Spacer().frame(height: 120)
+            VStack { HStack(alignment: .top) { if field { PlaceBadge().padding(.top, 14) }; Spacer(); if app.pauseButton && !app.paused { PauseButton().padding(.trailing, 2).arrive(.opacity.combined(with: .scale(scale: 0.9))) }; TimePanel(kind: kind) }.padding(.top, app.topInset); Spacer(); HStack(alignment: .bottom) { MiniMap(); Spacer(); Gauge() } }.padding(22)
+            if field { HStack { Standings(); Spacer() }.padding(.leading, 22) }
+            // Popups: top middle, under the place, lap and time (and under the Sandbox badge), so they never cover the road
+            let top = app.topInset + 74 + (app.sandbox || app.soundNotice ? 46 : 0)
+            GlassEffectContainer(spacing: 6) { VStack(spacing: 6) { ForEach(app.popups) { p in Label(p.text, systemImage: p.symbol).font(.round(18)).foregroundStyle(.white).padding(.horizontal, 18).frame(height: 40).glassEffect(.regular.tint(app.tint.opacity(0.5)), in: .capsule)
+                .keyframeAnimator(initialValue: CGFloat(1), trigger: p.bumps) { v, k in v.scaleEffect(k) } keyframes: { _ in SpringKeyframe(1.12, duration: 0.1); SpringKeyframe(1, duration: 0.35) }
+                .arrive(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity.combined(with: .scale(scale: 0.9)))) } } }
+                .frame(maxHeight: .infinity, alignment: .top).padding(.top, top).allowsHitTesting(false)
+            VStack(spacing: 10) { Spacer().frame(height: max(120, app.popups.isEmpty ? 0 : top + CGFloat(app.popups.count)*46 + 6)) // the lap banner stays in the middle, just clear of any popups
                 if let b = app.banner { Text(b).font(.round(72, .black)).foregroundStyle(.white).shadow(color: app.tint, radius: 0, y: 4).legible().arrive(.asymmetric(insertion: .scale(scale: 0.4).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity))) }
                 if app.restartHold > 0 && !app.paused { RestartHold().arrive(.scale(scale: 0.8).combined(with: .opacity)) }
                 if h.wrongWay { Label("Wrong way", systemImage: "arrow.uturn.left").font(.round(24)).foregroundStyle(.white).padding(.horizontal, 24).frame(height: 56).glassEffect(.regular.tint(Color(hex: 0xE8304E).opacity(0.8)), in: .capsule).arrive(.scale.combined(with: .opacity)) }
-                GlassEffectContainer(spacing: 8) { VStack(spacing: 8) { ForEach(app.popups) { p in Label(p.text, systemImage: p.symbol).font(.round(19)).foregroundStyle(.white).padding(.horizontal, 20).frame(height: 44).glassEffect(.regular.tint(app.tint.opacity(0.5)), in: .capsule).arrive(.asymmetric(insertion: .scale(scale: 0.5).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity))) } } }
                 Spacer() }.animation(.spring(duration: 0.4, bounce: 0.35), value: h.wrongWay)
             if let c = app.count { Text(c).font(.round(c == "GO" ? 190 : 210, .black)).foregroundStyle(LinearGradient(colors: c == "GO" ? [app.tint2, app.tint] : [.white, Color(hex: 0xFFE3EE)], startPoint: .top, endPoint: .bottom)).shadow(color: .white.opacity(c == "GO" ? 0.9 : 0), radius: 2).legible().id(c).arrive(.asymmetric(insertion: .scale(scale: 2.2).combined(with: .opacity), removal: .scale(scale: 0.6).combined(with: .opacity))).offset(y: -60) }
             VStack { Spacer(); if app.hints { ControlsHint().arrive(.move(edge: .bottom).combined(with: .opacity)) } else if let c = app.lesson, !app.paused { LessonView(card: c).arrive(.move(edge: .bottom).combined(with: .opacity)) } }.padding(.bottom, 34)
@@ -28,12 +33,13 @@ struct PlaceBadge: View { @Environment(AppModel.self) var app
 struct TimePanel: View { let kind: EventKind; @Environment(AppModel.self) var app
     var body: some View { let h = app.hud, low = (h.timeLeft ?? 99) < 10
         GlassEffectContainer(spacing: 10) { HStack(spacing: 10) {
-            HStack(spacing: 7) { CoinIcon(size: 24); Text("\(h.coins)").contentTransition(.numericText(value: Double(h.coins))) ; if kind == .rush, let g = EventSpec.rushGoals[app.worldIndex].first(where: { $0 > h.coins }) { Text("/ \(g)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule).animation(.spring(duration: 0.25), value: h.coins)
+            if kind == .rush { HStack(spacing: 7) { CoinIcon(size: 24); Text("\(h.coins)").contentTransition(.numericText(value: Double(h.coins))) ; if kind == .rush, let g = EventSpec.rushGoals[app.worldIndex].first(where: { $0 > h.coins }) { Text("/ \(g)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule).animation(.spring(duration: 0.25), value: h.coins) } // coins are counted only where they're the point
             if kind != .rush { HStack(spacing: 7) { Image(systemName: "flag.checkered").font(.system(size: 15, weight: .bold)); HStack(spacing: 5) { Text("\(h.lap)").contentTransition(.numericText()); Text("/ \(h.laps)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule) }
             Text(timeText(h.timeLeft ?? h.time)).frame(width: 96).padding(.horizontal, 14).frame(height: 46).glassEffect(low ? .regular.tint(Color(hex: 0xE8304E).opacity(0.8)) : .regular, in: .capsule).scaleEffect(low ? 1.08 : 1)
         }.font(.round(20).monospacedDigit()).foregroundStyle(.white) } } }
 struct Standings: View { @Environment(AppModel.self) var app
-    var body: some View { VStack(alignment: .leading, spacing: 5) { ForEach(Array(app.hud.order.enumerated()), id: \.element) { i, id in let me = id == app.save.racer; HStack(spacing: 8) { Portrait(id: id, size: me ? 44 : 34, ring: me ? .white : nil); if me { Text(Racer.all[id].name).font(.round(14)).foregroundStyle(.white).legible() } }.frame(height: 44).zIndex(me ? 1 : 0) } } } }
+    // Faces only: the bigger, ringed one is you. Every row is the same square, so the smaller faces sit centred under yours.
+    var body: some View { VStack(spacing: 5) { ForEach(Array(app.hud.order.enumerated()), id: \.element) { i, id in let me = id == app.save.racer; Portrait(id: id, size: me ? 44 : 34, ring: me ? .white : nil).frame(width: 44, height: 44).zIndex(me ? 1 : 0).accessibilityElement().accessibilityLabel("\(i + 1). \(Racer.all[id].name)\(me ? ", you" : "")") } } } }
 struct MiniMap: View { @Environment(AppModel.self) var app
     var body: some View { let pts = Theme.all[app.worldIndex].outline, dots = app.hud.dots
         // The panel hugs each track's own outline, with the same margin all round and room for the dots.
@@ -52,7 +58,7 @@ struct Gauge: View { @Environment(AppModel.self) var app
                 Circle().trim(from: 0, to: 0.75).stroke(.white.opacity(0.16), style: .init(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(135))
                 Circle().trim(from: 0, to: 0.75*CGFloat(max(0.001, h.tank))).stroke(AngularGradient(colors: [app.tint2, app.tint], center: .center, startAngle: .degrees(0), endAngle: .degrees(270)), style: .init(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(135)).shadow(color: app.tint.opacity(h.boosting || full ? 1 : 0), radius: 9)
                 VStack(spacing: -4) { Text("\(h.speed)").font(.round(46, .black).monospacedDigit()).contentTransition(.identity); Text("km/h").font(.round(13, .semibold)).opacity(0.7) }.offset(y: -4)
-                HStack(spacing: 6) { Image(systemName: "flame.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(h.boosting ? app.tint2 : .white); Hint(.boost) }.offset(y: 62).opacity(h.tank > 0.12 ? 1 : 0.35).scaleEffect(full ? 1.08 : 1)
+                HStack(spacing: 6) { Image(systemName: "flame.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(h.boosting ? app.tint2 : .white) }.offset(y: 62).opacity(h.tank > 0.12 ? 1 : 0.35).scaleEffect(full ? 1.08 : 1)
             }.foregroundStyle(.white).frame(width: 150, height: 150).padding(20).glassEffect(h.drift > 1 ? .regular.tint((h.drift > 2 ? Color(hex: 0xFF5FB8) : Color(hex: 0x3FC0FF)).opacity(0.5)) : .regular, in: .circle).scaleEffect(h.boosting ? 1.05 : 1).arrive(.opacity.combined(with: .scale(scale: 0.9))) }
         } }
     private func power(_ s: String, _ v: Float, _ c: Color) -> some View { ZStack { Circle().trim(from: 0, to: CGFloat(v)).stroke(c, style: .init(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)).padding(5); Image(systemName: s).font(.system(size: 19, weight: .bold)).foregroundStyle(.white) }.frame(width: 58, height: 58).glassEffect(.regular, in: .circle).arrive(.scale.combined(with: .opacity)) } }

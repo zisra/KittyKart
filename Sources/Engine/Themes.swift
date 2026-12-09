@@ -4,7 +4,7 @@ enum RoadStyle: Int { case tarmac, beach, cobble, snow, cosmic }
 
 /// Everything that makes one world look and drive differently from another.
 struct Theme {
-    let id: Int, name: String, tagline: String, accent: Int, accent2: Int, stars: Int
+    let id: Int, name: String, accent: Int, accent2: Int, stars: Int
     // sky
     var zenith = 0, mid = 0, horizon = 0, below = 0
     var sun = V3(0,1,0), sunColor = 0, sunDisc: Float = 6, glow: Float = 0.5
@@ -16,6 +16,7 @@ struct Theme {
     var starry: Float = 0, aurora: Float = 0, nebula: Float = 0, moon = false
     // light
     var light = 0xFFFFFF, lightPower: Float = 1500, ambient: Float = 1, exposure: Float = 0, fog: Float = 0.0022, night = false
+    var grade = V3(1, 1, 1), gradeSat: Float = 1   // a light colour grade over the whole picture: a tint, and saturation
     // ground
     var road = RoadStyle.tarmac, roadA = 0, roadB = 0, kerbA = 0, kerbB = 0xFFFFFF
     var low = 0, main = 0, alt = 0, high = 0, tip = 0
@@ -26,6 +27,7 @@ struct Theme {
     // distance colours, patchwork, tiny flowers in the grass
     var halfWidth: Float = 9, follow: Float = 0, grass = 0, hasGround = true
     var points: [V3] = []                       // x, height, z
+    var drawn = false                           // a track the player drew, fitted to this world
     var natural: (Float, Float) -> Float = { _, _ in 0 }
     // feel
     var rivalSkill: Float = 0.95, tempo: Float = 112, key = 0, minor = false
@@ -56,7 +58,8 @@ struct Theme {
     static let meadowHills = ring(17, seed: 21, at: 330...430, r: 95...150, h: 22...48) + ring(17, seed: 8, at: 600...790, r: 170...260, h: 75...125) + ring(12, seed: 33, at: 1080...1300, r: 260...400, h: 210...340) + ring(14, seed: 5, at: 1000...1200, r: 170...260, h: 110...170)
 
     static let meadow: Theme = {
-        var t = Theme(id: 0, name: "Strawberry Meadow", tagline: "Rolling hills and windmills", accent: 0xFF6F9C, accent2: 0xFFC36B, stars: 0)
+        var t = Theme(id: 0, name: "Strawberry Meadow", accent: 0xFF6F9C, accent2: 0xFFC36B, stars: 0)
+        t.grade = V3(1.03, 1.0, 0.965); t.gradeSat = 1.02   // a little warmer
         t.zenith = 0x3F86DB; t.mid = 0x8FCBF6; t.horizon = 0xE4EDFC; t.below = 0xCFE3C0
         t.sun = simd_normalize(V3(0.55, 0.42, 0.62)); t.sunColor = 0xFFD9A0; t.glow = 0.45; t.cloudLit = 0xFFFDF8; t.cloudShade = 0xC9D3F2; t.cloudCover = 0.46; t.wisps = 0.3; t.cloudCount = 34
         t.light = 0xFFE3BA; t.lightPower = 1780; t.fog = 0.00105
@@ -70,7 +73,8 @@ struct Theme {
         return t
     }()
     static let bay: Theme = {
-        var t = Theme(id: 1, name: "Mochi Bay", tagline: "Race the sunset across the lagoon", accent: 0xFF8A5C, accent2: 0x37C8C3, stars: 4)
+        var t = Theme(id: 1, name: "Mochi Bay", accent: 0xFF8A5C, accent2: 0x37C8C3, stars: 4)
+        t.grade = V3(1.03, 0.99, 0.975); t.gradeSat = 1.03   // sunset warm
         t.zenith = 0x5566BE; t.mid = 0xEE9DBC; t.horizon = 0xFFD2A4; t.below = 0x7C8CC4
         t.sun = simd_normalize(V3(-0.35, 0.17, -0.9)); t.sunColor = 0xFFB066; t.sunDisc = 10; t.glow = 0.85; t.cloudLit = 0xFFD2B0; t.cloudShade = 0xB97FB0; t.cloudCover = 0.5; t.starry = 0.12; t.cloudWide = 1.5
         t.dusk = Dusk(zenith: (0x6E9DE4,0x343A8E), mid: (0xF6C4C6,0xCF6C9E), horizon: (0xFFE9C6,0xFFA074), sunColor: (0xFFD694,0xFF7F52), sunY: (0.31,0.055), lit: (0xFFF0DC,0xFFA890), shade: (0xD2AACC,0x8A5C9C), light: (0xFFE3C2,0xFFAE90), power: (1780,1420))
@@ -87,7 +91,8 @@ struct Theme {
         return t
     }()
     static let garden: Theme = {
-        var t = Theme(id: 2, name: "Lantern Garden", tagline: "Blossom trees and lanterns at night", accent: 0xB98CFF, accent2: 0xFFB45E, stars: 10)
+        var t = Theme(id: 2, name: "Lantern Garden", accent: 0xB98CFF, accent2: 0xFFB45E, stars: 10)
+        t.grade = V3(0.99, 0.975, 1.03); t.gradeSat = 1.08   // richer night colours
         t.zenith = 0x121A50; t.mid = 0x363F96; t.horizon = 0x9A86D6; t.below = 0x23265C
         t.sun = simd_normalize(V3(0.45, 0.36, -0.8)); t.sunColor = 0xBFD2FF; t.sunDisc = 2.4; t.glow = 0.22; t.cloudLit = 0x8F8FD0; t.cloudShade = 0x343676; t.cloudCover = 0.4; t.cloudWide = 1.3; t.cloudCount = 18; t.cloudSolid = 0.85; t.starry = 1; t.moon = true
         t.light = 0xB9C9FF; t.lightPower = 980; t.ambient = 1.5; t.exposure = 0.35; t.fog = 0.0009; t.night = true; t.lampsWait = true
@@ -103,7 +108,8 @@ struct Theme {
         return t
     }()
     static let peak: Theme = {
-        var t = Theme(id: 3, name: "Aurora Peak", tagline: "Climb the glacier, fly back down", accent: 0x48C6F0, accent2: 0x8CF0C0, stars: 17)
+        var t = Theme(id: 3, name: "Aurora Peak", accent: 0x48C6F0, accent2: 0x8CF0C0, stars: 17)
+        t.grade = V3(0.97, 1.0, 1.04)   // a little cooler
         t.zenith = 0x1B2F74; t.mid = 0x5C8FD2; t.horizon = 0xF9D3DF; t.below = 0xC4D6F2
         t.sun = simd_normalize(V3(0.75, 0.32, 0.5)); t.sunColor = 0xFFD2BC; t.sunDisc = 7; t.glow = 0.5; t.cloudLit = 0xFFDDE4; t.cloudShade = 0x8FA3D6; t.cloudCover = 0.38; t.cloudWide = 1.7; t.cloudCount = 20; t.starry = 0.55; t.aurora = 1
         t.light = 0xFFE4D2; t.lightPower = 1330; t.ambient = 1.12; t.fog = 0.00098
@@ -117,14 +123,15 @@ struct Theme {
         return t
     }()
     static let stardust: Theme = {
-        var t = Theme(id: 4, name: "Stardust Skyway", tagline: "One ribbon of light above the clouds", accent: 0xFF7BD5, accent2: 0x7CE8FF, stars: 25)
+        var t = Theme(id: 4, name: "Stardust Skyway", accent: 0xFF7BD5, accent2: 0x7CE8FF, stars: 25)
+        t.grade = V3(1.01, 0.975, 1.03); t.gradeSat = 1.05   // a touch of violet
         t.zenith = 0x151046; t.mid = 0x4A3FA4; t.horizon = 0xCFA0EA; t.below = 0x5A46A8
         t.sun = simd_normalize(V3(-0.6, 0.38, 0.5)); t.sunColor = 0xFFC8F0; t.sunDisc = 5; t.glow = 0.4; t.cloudLit = 0xFFC6EA; t.cloudShade = 0x8E7BEA; t.cloudCover = 0.3; t.cloudCount = 40; t.starry = 1.3; t.nebula = 0.5; t.calm = 0.8; t.calmInto = V3(0.38, 0.28, 0.72)
         t.light = 0xFFDDF5; t.lightPower = 1300; t.ambient = 1.7; t.exposure = 0.15; t.fog = 0.0010; t.night = true; t.hasGround = false
         t.road = .cosmic; t.roadA = 0x2A1E66; t.roadB = 0x46309A; t.kerbA = 0xFF8FDC; t.kerbB = 0x8CEAFF
         t.halfWidth = 10
         t.points = (0..<20).map { k in let a = Float.pi + Float(k) / 20 * 2 * .pi; return V3(180*sin(a), 18 + 18*cos(a) + 4*sin(a*3), 128*sin(a*2)) }
-        t.rivalSkill = 1.1; t.tempo = 126; t.key = 4
+        t.rivalSkill = 1.05; t.tempo = 126; t.key = 4   // lower than Aurora Peak, but this track is harder: a good driver wins narrowly
         return t
     }()
 }

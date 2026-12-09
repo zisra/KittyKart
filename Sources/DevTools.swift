@@ -13,12 +13,12 @@ enum DevTools {
         let b = NSBitmapImageRep(data: img.tiffRepresentation!)!, jpg = path.hasSuffix("jpg")
         try! b.representation(using: jpg ? .jpeg : .png, properties: jpg ? [.compressionFactor: 0.88] : [:])!.write(to: URL(fileURLWithPath: path))
     }
-    private static func studio(_ n: SCNNode, eye: V3, look: V3, fov: CGFloat, size: Int, back: NSColor = .clear) -> NSImage {
+    private static func studio(_ n: SCNNode, eye: V3, look: V3, fov: CGFloat, size: Int = 0, width: Int = 0, height: Int = 0, back: NSColor = .clear) -> NSImage {
         let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil), s = SCNScene(), c = SCNNode(); s.background.contents = back; s.rootNode.addChildNode(n)
         s.lightingEnvironment.contents = Shaders(t: Theme.meadow, length: 1).environment(); s.lightingEnvironment.intensity = 1.5
         c.camera = SCNCamera(); c.camera!.fieldOfView = fov; c.camera!.zNear = 0.1; c.simdPosition = eye; c.simdLook(at: look, up: V3(0,1,0), localFront: V3(0,0,-1)); s.rootNode.addChildNode(c)
-        let d = SCNNode(); d.light = SCNLight(); d.light!.type = .directional; d.light!.intensity = 900; d.simdEulerAngles = V3(-0.7,0.5,0); s.rootNode.addChildNode(d)
-        r.scene = s; r.pointOfView = c; SCNTransaction.flush(); return r.snapshot(atTime: 0, with: CGSize(width: size, height: size), antialiasingMode: .multisampling4X)
+        let d = SCNNode(); d.light = SCNLight(); d.light!.type = .directional; d.light!.intensity = 900; Toon.setSun(color: .white, intensity: 900); d.simdEulerAngles = V3(-0.7,0.5,0); s.rootNode.addChildNode(d)
+        r.scene = s; r.pointOfView = c; SCNTransaction.flush(); return r.snapshot(atTime: 0, with: size > 0 ? CGSize(width: size, height: size) : CGSize(width: width, height: height), antialiasingMode: .multisampling4X)
     }
     /// Every racer's faces, in a row: calm, celebrating, sulking, surprised. `--cast folder`
     static func cast(_ dir: String) {
@@ -28,9 +28,9 @@ enum DevTools {
     /// Every kart from behind and from the front, parked and boosting. `--karts folder`
     static func karts(_ dir: String) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        for c in Chassis.all { for (k, (eye, boost)) in ([(V3(3.4,4,-8.2),false),(V3(4.6,3.2,7.6),false),(V3(0,4.4,-9),true)] as [(V3, Bool)]).enumerated() { let m = KartModel(Racer.all[[0,2,4,2,1,5,0][c.id]], paint: Paint.all[[2,0,3,3,5,1,6][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: boost ? 50 : 0, steer: 0.1, time: 0.4, dt: 1/60, boosting: boost, cheer: 0) }; write(studio(m.root, eye: eye, look: V3(0,1.6,0), fov: 34, size: 520, back: NSColor(white: 0.5, alpha: 1)), "\(dir)/\(c.id)-\(k).png") } }
+        for c in Chassis.all { for (k, (eye, boost)) in ([(V3(3.4,4,-8.2),false),(V3(4.6,3.2,7.6),false),(V3(0,4.4,-9),true)] as [(V3, Bool)]).enumerated() { let m = KartModel(Racer.all[[0,2,4,2,1,5,0,3][c.id]], paint: Paint.all[[2,0,3,3,5,1,6,2][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: boost ? 50 : 0, steer: 0.1, time: 0.4, dt: 1/60, boosting: boost, cheer: 0) }; write(studio(m.root, eye: eye, look: V3(0,1.6,0), fov: 34, size: 520, back: NSColor(white: 0.5, alpha: 1)), "\(dir)/\(c.id)-\(k).png") } }
     }
-    /// Redraws the picture layers of the app icon. Only needed if the racer or kart changes. `--icon "Icon/KittyCart.icon/Assets"`
+    /// Redraws the picture layers of the app icon. Only needed if the racer or kart changes. `--icon "Icon/KittyKart.icon/Assets"`
     static func icon(_ dir: String) {
         let k = KartModel(Racer.all[0]); for _ in 0..<40 { k.animate(speed: 30, steer: 0.25, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }
         write(studio(k.root, eye: V3(4.1,3.1,8), look: V3(0.08,1.78,0), fov: 33.5, size: 1024), "\(dir)/racer.png")
@@ -39,11 +39,43 @@ enum DevTools {
         write(NSImage(cgImage: drawImage(1024, 1024) { c in c.setStrokeColor(.white); track(c, 300); c.strokePath() }, size: NSSize(width: 1024, height: 1024)), "\(dir)/track.png")
         write(NSImage(cgImage: drawImage(1024, 1024) { c in c.setStrokeColor(.white); track(c, 22); c.setLineDash(phase: 30, lengths: [92, 66]); c.strokePath() }, size: NSSize(width: 1024, height: 1024)), "\(dir)/line.png")
     }
+    /// The window you see on opening the download: the app on the left, Applications on the right, and a soft arrow between. 660 by 400 points, at 1x and 2x. `--dmg folder`
+    static func dmg(_ dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        for k in [1, 2] { let W = 660, H = 400, s = CGFloat(k)
+            let img = drawImage(W*k, H*k) { c in
+                c.scaleBy(x: s, y: s); c.translateBy(x: 0, y: CGFloat(H)); c.scaleBy(x: 1, y: -1) // points, with y down as in Finder
+                func col(_ h: Int, _ a: CGFloat = 1) -> CGColor { CGColor(srgbRed: CGFloat(h >> 16 & 255)/255, green: CGFloat(h >> 8 & 255)/255, blue: CGFloat(h & 255)/255, alpha: a) }
+                c.drawLinearGradient(CGGradient(colorsSpace: nil, colors: [col(0xFFEAF4), col(0xF1E8FF), col(0xE6EEFF)] as CFArray, locations: [0, 0.55, 1])!, start: .zero, end: CGPoint(x: 0, y: H), options: [])
+                // A light sprinkle of the game's bows, hearts and stars, kept clear of the icons, their names and the arrow
+                var rng = SeededRNG(11), placed: [CGPoint] = []
+                while placed.count < 26 { let p = CGPoint(x: CGFloat.random(in: 18...642, using: &rng), y: CGFloat.random(in: 18...382, using: &rng))
+                    let busy = [CGPoint(x: 165, y: 205), CGPoint(x: 495, y: 205)].contains { hypot($0.x - p.x, ($0.y - p.y)*1.1) < 118 } || (p.x > 220 && p.x < 440 && abs(p.y - 190) < 58) || (abs(p.x - 330) < 230 && p.y < 82)
+                    guard !busy, !placed.contains(where: { hypot($0.x - p.x, $0.y - p.y) < 58 }) else { continue }; placed.append(p)
+                    let size = CGFloat.random(in: 13...24, using: &rng), shape = placed.count % 3, tint = [0xFF9CC9, 0xC9A8FF, 0xFFC4DE, 0xA8C8FF][placed.count % 4]
+                    c.saveGState(); c.translateBy(x: p.x, y: p.y); c.rotate(by: CGFloat.random(in: -0.5...0.5, using: &rng)); c.setFillColor(col(tint, 0.45))
+                    if shape == 2 { c.addPath(starPath(.zero, size*0.55)) } else { c.addPath(Motif.scaled(shape == 0 ? Motif.bowIcon : Motif.heart, size)) }; c.fillPath(); c.restoreGState() }
+                // The arrow: a soft dashed arc from the app to Applications, with a round head
+                let from = CGPoint(x: 248, y: 196), to = CGPoint(x: 404, y: 196), top = CGPoint(x: 326, y: 150)
+                let arc = CGMutablePath(); arc.move(to: from); arc.addQuadCurve(to: to, control: top)
+                c.setLineCap(.round); c.setLineJoin(.round)
+                c.setStrokeColor(col(0xFFFFFF, 0.9)); c.setLineWidth(13); c.addPath(arc); c.strokePath()
+                c.setStrokeColor(col(0xFF6FAE)); c.setLineWidth(7); c.setLineDash(phase: 0, lengths: [0.1, 15]); c.addPath(arc); c.strokePath(); c.setLineDash(phase: 0, lengths: [])
+                let dir = atan2(to.y - top.y, to.x - top.x), head = CGMutablePath(); for a in [dir + 2.5, dir - 2.5] { head.move(to: to); head.addLine(to: CGPoint(x: to.x + cos(a)*20, y: to.y + sin(a)*20)) }
+                c.setStrokeColor(col(0xFFFFFF, 0.9)); c.setLineWidth(15); c.addPath(head); c.strokePath(); c.setStrokeColor(col(0xFF6FAE)); c.setLineWidth(8); c.addPath(head); c.strokePath()
+                // What to do, in the game's rounded type
+                let font = NSFont(descriptor: NSFont.systemFont(ofSize: 25, weight: .heavy).fontDescriptor.withDesign(.rounded)!, size: 25)!
+                let line = NSAttributedString(string: "Drag Kitty Kart into Applications", attributes: [.font: font, .foregroundColor: NSColor(srgbRed: 0.36, green: 0.2, blue: 0.47, alpha: 1)])
+                NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+                line.draw(at: NSPoint(x: 330 - line.size().width/2, y: 34)); NSGraphicsContext.restoreGraphicsState()
+            }
+            write(NSImage(cgImage: img, size: NSSize(width: W, height: H)), "\(dir)/background\(k == 2 ? "@2x" : "").png") }
+    }
     /// The player's view early in the first lap and through the last one, a puddle, and a rival right at the camera. `--moments folder`
     static func moments(_ dir: String) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil); var now = 0.0
         for t in Theme.all {
-            let w = World(t), g = Game(world: w, racer: Racer.all[[0,4,2,5,3][t.id]], paint: Paint.all[[0,2,3,5,6][t.id]], trail: Trail.all[0], sound: nil), L = w.track.length; r.scene = g.scene; r.pointOfView = g.rig.camera; g.autopilot = true; g.setPlayer(g.player.racer, Paint.all[[0,2,3,5,6][t.id]], Trail.all[0], [0,0,0], chassis: Chassis.all[[0,4,3,5,6][t.id]])
+            let w = World(t), g = Game(world: w, racer: Racer.all[[0,4,2,5,3][t.id]], paint: Paint.all[[0,2,3,5,6][t.id]], trail: Trail.all[0], sound: nil), L = w.track.length; r.scene = g.scene; r.pointOfView = g.rig.camera; g.autopilot = true; g.setPlayer(g.player.racer, Paint.all[[0,2,3,5,6][t.id]], Trail.all[0], chassis: Chassis.all[[0,4,3,5,6][t.id]])
             func step(_ n: Int, draw: Bool = false) { for _ in 0..<n { g.update(1/60); now += 1/60; if draw { SCNTransaction.flush(); r.update(atTime: now) } } }
             func shot(_ n: String) { step(30, draw: true); write(r.snapshot(atTime: now, with: CGSize(width: 960, height: 600), antialiasingMode: .multisampling4X), "\(dir)/\(t.id)-\(n).jpg") }
             g.start(EventSpec(world: t.id, kind: .race), on: w, ghost: []); step(240); while g.player.s < L*0.16 { step(1) }; shot("a-early"); g.skipToLastLap(); for (n, u) in [("b-last", Float(0.3)), ("c-last", 0.62), ("d-last", 0.86)] { var k = 0; while g.player.s < L*(2 + u) && k < 6000 { step(1); k += 1 }; shot(n) }
@@ -53,14 +85,113 @@ enum DevTools {
     }
     static func assets(_ dir: String) {
         for r in Racer.all { let tall = r.species == .melody || r.species == .kuromi; let m = KartModel(r); m.animate(speed: 30, steer: 0, time: 0.4, dt: 0, boosting: false, cheer: 0); m.head.simdPosition = .zero; write(studio(m.head, eye: V3(1.2,0.35,6.2), look: V3(0,tall ? 0.52 : 0.25,0), fov: tall ? 33 : 28, size: 256), "\(dir)/racer-\(r.id).png") }
-        for c in Chassis.all { let m = KartModel(Racer.all[0], paint: Paint.all[[2,0,4,3,5,1,6][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true; write(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,[0.75,1.3,1.2,0.9,0.8,1.7,0.75][c.id],0), fov: [30,30,28,30,33,34,30][c.id], size: 256), "\(dir)/kart-\(c.id).png") }
-        let coin = Game.coinNode(); coin.simdEulerAngles.y = 0.45; write(studio(coin, eye: V3(0,0.2,4), look: .zero, fov: 25, size: 128), "\(dir)/coin.png")
-        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
-        for t in Theme.all {
-            let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; g.player.model.root.isHidden = true; w.update(time: 20, camera: .zero)
-            let s = w.track.length*[Float(0.93),0.49,0.76,0.4,0.18][t.id], c = g.rig.camera; c.simdPosition = w.track.position(s, lateral: -3, up: 9); c.simdLook(at: w.track.position(s + 45, up: 5), up: V3(0,1,0), localFront: V3(0,0,-1)); w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush()
-            write(r.snapshot(atTime: 1, with: CGSize(width: 640, height: 360), antialiasingMode: .multisampling4X), "\(dir)/world-\(t.id).jpg")
+        for l in Look.all { Toon.setLook(l); let x = l.id == 0 ? "" : "~\(l.id)" // karts, coins and worlds in every look
+            for c in Chassis.all { let m = KartModel(Racer.all[0], paint: Paint.all[[2,0,4,3,5,1,6,2][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true; write(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,[0.75,1.3,1.2,0.9,0.8,1.7,0.75,1.2][c.id],0), fov: [30,30,28,30,33,34,30,31][c.id], size: 256), "\(dir)/kart-\(c.id)\(x).png") }
+            let coin = Game.coinNode(); coin.simdEulerAngles.y = 0.45; write(studio(coin, eye: V3(0,0.2,4), look: .zero, fov: 25, size: 128), "\(dir)/coin\(x).png")
+            let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+            for t in Theme.all {
+                let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; g.player.model.root.isHidden = true; w.update(time: 20, camera: .zero)
+                let s = w.track.length*[Float(0.93),0.49,0.76,0.4,0.18][t.id], c = g.rig.camera; c.simdPosition = w.track.position(s, lateral: -3, up: 9); c.simdLook(at: w.track.position(s + 45, up: 5), up: V3(0,1,0), localFront: V3(0,0,-1)); w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush()
+                write(r.snapshot(atTime: 1, with: CGSize(width: 640, height: 360), antialiasingMode: .multisampling4X), "\(dir)/world-\(t.id)\(x).jpg")
+            }
         }
+        Toon.setLook(Look.all[0])
+    }
+
+    /// The same scenes in every look, side by side, to keep the looks distinct: `--looks folder`. Racers are left out; karts, coins and scenery are in.
+    static func looks(_ dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        func paper(_ i: NSImage, _ l: Look) -> NSImage { guard l.paper > 0 else { return i }; let o = NSImage(size: i.size); o.lockFocus(); i.draw(at: .zero, from: .zero, operation: .copy, fraction: 1); NSColor(srgbRed: 0.96, green: 0.9, blue: 0.8, alpha: 0.1).setFill(); NSRect(origin: .zero, size: i.size).fill(using: .sourceOver)
+            let g = Paper.grainImage; var y: CGFloat = 0; while y < i.size.height { var x: CGFloat = 0; while x < i.size.width { g.draw(at: NSPoint(x: x, y: y), from: .zero, operation: .sourceOver, fraction: CGFloat(l.paper)); x += g.size.width }; y += g.size.height }; o.unlockFocus(); return o }
+        for l in Look.all { Toon.setLook(l)
+            for (t, f) in [(0, Float(0.27)), (2, 0.52), (3, 0.03)] {
+                let w = World(Theme.all[t]), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[2], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera
+                g.park(); g.update(1/60); g.player.model.driver.isHidden = true; let c = g.rig.camera; c.camera!.fieldOfView = 58
+                let k = g.player; let s = w.track.length*f; k.s = s; k.pos = w.track.position(s, lateral: 1); k.heading = w.track.heading(s); g.update(1/60); g.player.model.driver.isHidden = true
+                c.simdPosition = w.track.position(s - 9, lateral: -2.5, up: 3.6); c.simdLook(at: w.track.position(s + 14, lateral: 1, up: 1.2), up: V3(0,1,0), localFront: V3(0,0,-1)); w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush()
+                write(paper(r.snapshot(atTime: 1, with: CGSize(width: 960, height: 600), antialiasingMode: .multisampling4X), l), "\(dir)/\(l.id)-world\(t).jpg")
+            }
+            let m = KartModel(Racer.all[0], paint: Paint.all[2], chassis: Chassis.all[0]); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true
+            write(paper(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,0.75,0), fov: 30, size: 600, back: NSColor(srgbRed: 0.55, green: 0.62, blue: 0.75, alpha: 1)), l), "\(dir)/\(l.id)-kart.jpg")
+        }
+        Toon.setLook(Look.all[0])
+    }
+
+    /// The README's pictures, in the default look: a view of each world, the seven karts, and the logo. `--readme docs [world]`
+    /// With a world number, it shoots that world from 20 places round the track instead, to choose a view from.
+    @MainActor static func readme(_ dir: String, pick: Int?, at chosen: [Float] = [0.95, 0.5, 0.15, 0.35, 0.7]) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); Toon.setLook(Look.all[0])
+        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil), names = ["strawberry-meadow", "mochi-bay", "lantern-garden", "aurora-peak", "stardust-skyway"]
+        for t in Theme.all.indices where pick == nil || pick == t {
+            let w = World(Theme.all[t]), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera
+            g.park(); g.update(1/60); g.player.model.root.isHidden = true; let c = g.rig.camera; c.camera!.fieldOfView = 60; c.camera!.wantsDepthOfField = false
+            for f in pick == nil ? [chosen[t]] : Array(stride(from: Float(0), to: 1, by: 0.05)) {
+                let s = w.track.length*f; c.simdPosition = w.track.position(s - 10, lateral: -1.5, up: 3.2); c.simdLook(at: w.track.position(s + 22, lateral: 0.5, up: 1.6), up: V3(0,1,0), localFront: V3(0,0,-1))
+                w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush(); let big = pick == nil
+                write(r.snapshot(atTime: 1, with: big ? CGSize(width: 1280, height: 720) : CGSize(width: 480, height: 270), antialiasingMode: .multisampling4X), big ? "\(dir)/\(names[t]).jpg" : "\(dir)/\(t)-\(String(format: "%02d", Int(f*100))).jpg")
+            }
+        }
+        guard pick == nil else { return }
+        // The karts, empty, in two rows of four on a soft pink to lilac ground
+        let all = SCNNode(), paints = [2, 0, 4, 3, 5, 1, 6, 2]
+        for (i, c) in Chassis.all.enumerated() { let m = KartModel(Racer.all[0], paint: Paint.all[paints[i]], chassis: c); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true
+            let row = i < 4 ? 0 : 1, col = Float(i % 4) - 1.5; let h = SCNNode(); h.simdPosition = V3(col*8.2, 0, Float(row)*9 - 4.5); h.simdEulerAngles = V3(0, 0.6, 0); h.addChildNode(m.root); all.addChildNode(h) }
+        let shot = studio(all, eye: V3(0, 17, 29), look: V3(0, 0.2, 0.6), fov: 33, width: 1280, height: 720)
+        let px = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1280, pixelsHigh: 720, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: px) // exactly 1280x720, not doubled for the screen
+        NSGradient(starting: NSColor(srgbRed: 1, green: 0.88, blue: 0.93, alpha: 1), ending: NSColor(srgbRed: 0.86, green: 0.82, blue: 1, alpha: 1))!.draw(in: NSRect(x: 0, y: 0, width: 1280, height: 720), angle: -90)
+        shot.draw(in: NSRect(x: 0, y: 0, width: 1280, height: 720)); NSGraphicsContext.restoreGraphicsState()
+        try! px.representation(using: .jpeg, properties: [.compressionFactor: 0.88])!.write(to: URL(fileURLWithPath: "\(dir)/karts.jpg"))
+        // The logo, in Hello Kitty's colours like the home screen
+        let k = Racer.all[0], logo = ImageRenderer(content: Logo(tint: Color(hex: k.tint), tint2: Color(hex: k.tint2), width: 400)); logo.scale = 2
+        if let i = logo.nsImage { write(i, "\(dir)/logo.png") }
+    }
+
+    /// Drawing-like loops on the 0 to 1 canvas, for the tests: what a hand might draw, and what must be refused.
+    static func shape(_ kind: String) -> [SIMD2<Float>] {
+        func ring(_ n: Int, _ f: (Float) -> SIMD2<Float>) -> [SIMD2<Float>] { (0..<n).map { f(Float($0)/Float(n)*2 * .pi) } }
+        switch kind {
+        case "circle": return ring(90) { SIMD2(0.5 + 0.38*cos($0), 0.5 + 0.38*sin($0)) } + (0..<5).map { k in let a = Float(k)/90*2 * .pi; return SIMD2(0.5 + 0.38*cos(a), 0.5 + 0.38*sin(a)) } // runs a little past the start, like a hand does
+        case "figure8": return ring(120) { SIMD2(0.5 + 0.4*sin($0), 0.5 + 0.28*sin(2*$0)) }
+        case "tiny": return ring(40) { SIMD2(0.5 + 0.05*cos($0), 0.5 + 0.05*sin($0)) }
+        case "jagged": return (0..<90).map { k in let a = Float(k)/90*2 * .pi, r: Float = 0.36 + (k % 2 == 0 ? 0.025 : -0.025); return SIMD2(0.5 + r*cos(a), 0.5 + r*sin(a)) }
+        case "bean": return ring(110) { a in let r = 0.32 + 0.08*cos(2*a) + 0.05*sin(3*a); return SIMD2(0.5 + r*cos(a), 0.5 + r*0.85*sin(a)) }
+        case "squiggle": return ring(140) { a in let r = 0.33 + 0.06*sin(4*a) + 0.03*cos(a); return SIMD2(0.5 + r*cos(a)*1.1, 0.5 + r*0.8*sin(a)) }
+        default: return []
+        }
+    }
+
+    /// Fits drawing-like loops to every world and checks them: `--tracks`. The ones that fit get whole worlds built round them,
+    /// with scenery clear of the road, residents off it, and three laps raced on autopilot.
+    static func tracks(_ per: Int) {
+        let l = Maker.limits; print("limits: corner \(l.curve), slope \(l.slope), length \(l.length)")
+        for t in Theme.all { print("  \(t.name): own track \(Maker.check(Track(t)).map(\.text).joined(separator: ", "))") }
+        var fails = 0
+        for (kind, want) in [("circle", true), ("jagged", true), ("bean", true), ("squiggle", true), ("figure8", false), ("tiny", false)] {
+            for world in Theme.all.indices { let t0 = Date(), r = Fit.theme(shape(kind), world: world), took = Date().timeIntervalSince(t0)
+                guard case .success(let t) = r else { if case .failure(let p) = r { print("  \(want ? "no  " : "ok  ") \(kind) in \(Theme.all[world].name): \(p.text) (\(String(format: "%.2f", took)) s)") }; continue }
+                if !want { fails += 1; print("  FAIL \(kind) in \(Theme.all[world].name) should have been refused"); continue }
+                let w = World(t), (blocked, _) = roadBlocked(w), housed = w.life.residents.allSatisfy { w.track.terrain($0.home.x, $0.home.z).distance > w.track.half + 2 }
+                let g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.start(EventSpec(world: world, kind: .race), on: w, ghost: []); g.autopilot = true
+                var n = 0; while g.phase != .finished && n < 60*240 { g.update(1/60); n += 1 }
+                let slowest = g.karts.map { $0.s/w.track.length }.min()!, ok = blocked == 0 && housed && g.phase == .finished && slowest > 2.4
+                if !ok { fails += 1 }
+                print("  \(ok ? "ok  " : "FAIL") \(kind) in \(Theme.all[world].name): fitted in \(String(format: "%.2f", took)) s, \(Int(w.track.length)) m, \(w.track.ramps.count) jumps, \(w.track.pads.count) pads, \(blocked) in the road, residents \(housed ? "off" : "ON") the road, 3 laps in \(timeText(Float(n)/60)), last kart \(String(format: "%.2f", slowest)) laps")
+            }
+            if want && !Theme.all.indices.contains(where: { if case .success = Fit.theme(shape(kind), world: $0) { return true }; return false }) { fails += 1; print("  FAIL \(kind) fits no world") }
+        }
+        print(fails == 0 ? "ALL PASS" : "\(fails) FAILED")
+    }
+
+    /// Points of scenery standing in the road, at kart height, and one of them.
+    static func roadBlocked(_ w: World) -> (Int, V3) {
+        let k = w.track, t = w.theme; var deck: [SIMD2<Int32>: Float] = [:]; func cell(_ x: Float, _ z: Float) -> SIMD2<Int32> { SIMD2(Int32(floor(x)), Int32(floor(z))) }
+            var q: Float = 0; while q < k.length { var l = 1 - k.half; while l <= k.half - 1 { let p = k.position(q, lateral: l); if t.hasGround || deck[cell(p.x, p.z)] == nil { deck[cell(p.x, p.z)] = p.y }; l += 0.5 }; q += 0.5 }
+            var blocked = 0; let heights = Float(2.2)...6.2; var first = V3.zero
+            w.root.enumerateHierarchy { n, stop in guard let g = n.geometry, g.materials.first === w.leafMat, n.parent === w.root, let src = g.sources(for: .vertex).first else { return }; let m = n.simdWorldTransform
+                src.data.withUnsafeBytes { b in for i in stride(from: 0, to: src.vectorCount, by: 2) { let v = b.loadUnaligned(fromByteOffset: src.dataOffset + i*src.dataStride, as: V3.self), p = m*V4(v, 1); if let y = deck[cell(p.x, p.z)], heights.contains(p.y - y) { blocked += 1; first = V3(p.x, p.y - y, p.z) } } } }
+        return (blocked, first)
     }
 
     static func selftest(_ dir: String) {
@@ -75,10 +206,14 @@ enum DevTools {
             if t.id == 0 { // driving by hand
                 g.start(EventSpec(world: 0, kind: .race), on: w, ghost: []); run(3.9); g.press(.up); run(1) { g.phase == .racing }; check(g.tally.launches == 1, "rocket start"); run(2.2)
                 var h = g.player.heading; g.press(.right); run(0.3); g.release(.right); check(wrapAngle(g.player.heading - h) < -0.1, "right turns right"); h = g.player.heading; g.press(.left); run(0.4); check(wrapAngle(g.player.heading - h) > 0.1, "left turns left")
-                let t0 = g.player.tank; g.press(.drift); run(0.7); check(g.player.driftDir == 1 && g.player.tank > t0, "Shift drifts and fills the tank"); run(2) { g.player.driftLevel > 1 }; g.release(.drift); run(0.5) { g.player.boost > 0.3 }; check(g.player.boost > 0.3, "letting go of a drift boosts"); g.release(.left); run(1)
+                let t0 = g.player.tank; var spun = false; g.press(.drift); run(0.7) { spun = spun || g.player.trick > 0; return false }; check(g.player.driftDir == 1 && g.player.tank > t0, "Shift drifts and fills the tank"); check(!spun, "the hop into a drift is not a trick spin"); run(2) { g.player.driftLevel > 1 }; g.release(.drift); run(0.5) { g.player.boost > 0.3 }; check(g.player.boost > 0.3, "letting go of a drift boosts"); g.release(.left); run(1)
                 g.player.tank = 1; g.press(.boost); run(0.6); check(g.player.boost > 0 && g.player.tank < 0.9, "Space boosts and drains the tank"); g.release(.boost)
                 for q in Gift.allCases { g.player.shield = 0; g.player.magnet = 0; g.player.tank = 0; g.open(q, g.player); check(q == .turbo ? g.player.tank == 1 : q == .shield ? g.player.shield > 0 : q == .magnet ? g.player.magnet > 0 : true, "gift \(q)") }
                 let ramp = w.track.ramps[0]; g.releaseAll(); g.player.stun = 0; g.player.boost = 0; let tr = g.tally.tricks; g.player.s = ramp.s - 24; g.player.pos = w.track.position(ramp.s - 24, lateral: ramp.lat); g.player.heading = w.track.heading(ramp.s - 24); g.player.speed = 38; g.player.grounded = true; g.press(.up); run(3) { !g.player.grounded && g.player.air > 0.2 }; check(!g.player.grounded, "ramps launch you"); g.press(.drift); run(2) { g.player.grounded }; run(0.05); check(g.tally.tricks == tr + 1, "Shift in the air is a trick"); g.releaseAll()
+                for off: Float in [-0.3, 0.6] { var sink: Float = 0, jolt: Float = 0, lastRoll = g.player.roll; let edge = ramp.lat + Track.rampHalf + off // half on a ramp: no sinking into it, no shaking
+                    g.player.stun = 0; g.player.s = ramp.s - 6; g.player.pos = w.track.position(ramp.s - 6, lateral: edge); g.player.heading = w.track.heading(ramp.s - 6); g.player.speed = 12; g.player.grounded = true; g.press(.up)
+                    run(1.0) { let k = g.player, r = Track.right(w.track.tangent(k.s)); if k.grounded { for x: Float in [-1.1, 1.1] { let q = k.pos + r*x; let (qs, ql) = w.track.project(q, near: k.s); sink = max(sink, w.track.ground(qs, ql) - k.pos.y) } }; jolt = max(jolt, abs(k.roll - lastRoll)); lastRoll = k.roll; return false }
+                    g.releaseAll(); check(sink < 0.35 && jolt < 0.06, "half on a ramp (\(off < 0 ? "middle on" : "middle off")), a kart rides on it smoothly (sinks \(String(format: "%.2f", sink)), roll step \(String(format: "%.3f", jolt)))") }
                 g.setPaused(true); let rt = g.raceTime; run(1); check(g.raceTime == rt, "pause stops the clock"); g.setPaused(false)
             }
             g.autopilot = true; var places: [Int] = [], times: [Float] = []
@@ -95,17 +230,67 @@ enum DevTools {
         var old = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as! [String: Any]; for k in ["muted", "kart", "karts"] { old[k] = nil }
         let kept = try? JSONDecoder().decode(Save.self, from: JSONSerialization.data(withJSONObject: old)); check(kept?.coins == s.coins && kept?.stars == s.stars && kept?.muted == nil, "saves from before mute and the new karts still load")
         let snd = Sound(offline: true), m = AppModel(save: tourSave(), sound: snd, persist: false); check(AppDelegate.keys[46] == .mute && snd.peak(2) > 0.02, "M is mute, and sound starts on")
+        do { let mine = m.save.racer, other = Racer.all.first { !m.save.racers.contains($0.id) }!.id; // a locked racer: looking doesn't equip
+            m.go(.garage); m.setTab(.racers); m.pick(other); let shown = m.tintRacer; m.go(.home)
+            check(shown == other && m.tintRacer == mine, "the garage shows the colours of the racer you're looking at, and home goes back to yours") }
+        do { // Free race: the original track with rivals, then drawn tracks: refused shapes, kept ones, a race on one, renaming, deleting, and the save
+            func until(_ secs: Double, _ done: () -> Bool) { let t0 = Date(); while !done() && Date().timeIntervalSince(t0) < secs { RunLoop.main.run(until: Date().addingTimeInterval(0.03)) } }
+            func race(_ laps: Int) -> Outcome? { var o: Outcome?; let old = m.game.onEvent; m.game.onEvent = { e in if case .finished(let x, _) = e { o = x }; old(e) }
+                m.startFree(); until(15) { m.screen == .race }; m.game.update(1/60); m.game.autopilot = true; let t1 = Date()
+                while o == nil && Date().timeIntervalSince(t1) < 40 { for _ in 0..<60 { m.game.update(1/60) }; RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+                until(3) { m.screen == .results }; m.game.onEvent = old; m.game.autopilot = false; return o }
+            func draw(_ kind: String) { m.openDrawing(); for (i, p) in shape(kind).enumerated() { m.stroke(p, new: i == 0) }; m.finishDrawing(); until(20) { !m.drawBusy } }
+            let before = (m.save.stars, m.save.coins, m.save.missions.map(\.progress)); m.curtain = false; m.go(.free); m.game.update(1/60)
+            check(m.screen == .free && m.game.shot == .flyby && !m.free.draw, "Free race opens on the original track")
+            m.free.laps = 1; m.free.rivals = .gentle; let a = race(1)
+            check(!m.game.world.theme.drawn && m.game.world.theme.id == m.worldIndex && m.game.karts.count == 6 && a?.laps.count == 1, "a race on the original track, with rivals, gives a lap time")
+            check((m.save.stars, m.save.coins, m.save.missions.map(\.progress)) == before, "and stars, coins and missions are untouched")
+            m.leaveRace(); until(3) { m.screen == .free && !m.curtain }; m.game.update(1/60); check(m.screen == .free, "leaving goes back to Free race")
+            m.freeStep(.layout, 1); check(m.free.draw && m.free.drawn == nil && m.freeRows.contains(.drawing), "Draw shows the drawing row, starting on a new drawing")
+            let n0 = m.drawings.count
+            draw("figure8"); check(m.drawProblem?.text.contains("crosses") == true && m.drawProblem?.at != nil && m.drawings.count == n0, "a figure 8 is refused, and the crossing is circled")
+            draw("tiny"); check(m.drawProblem?.text.contains("bigger") == true && m.drawings.count == n0, "a tiny loop is refused")
+            m.clearStrokes(); check(m.strokes.isEmpty && m.drawProblem == nil, "Clear empties the canvas")
+            m.stroke(SIMD2(0.2, 0.2), new: true); m.stroke(SIMD2(0.3, 0.2), new: false); m.stroke(SIMD2(0.5, 0.5), new: true); m.undoStroke(); check(m.strokes.count == 1, "Undo takes back the last stroke")
+            draw("circle"); check(!m.drawing && m.drawings.count == n0 + 1 && m.drawings.last?.name == "My track 1" && m.free.drawn == m.drawings.last?.id, "a circle becomes My track 1")
+            draw("jagged"); check(!m.drawing && m.drawings.last?.name == "My track 2", "a shaky loop is smoothed into My track 2")
+            let d = m.drawings.last!; until(20) { m.fit(d.id, m.worldIndex) != .checking }
+            check(m.fit(d.id, m.worldIndex) == .fits, "it fits \(m.theme.name)")
+            m.free.laps = 2; m.free.rivals = .off; let b = race(2)
+            check(m.game.world.theme.drawn && m.game.karts.count == 1 && b?.laps.count == 2 && b!.laps.allSatisfy { $0 > 5 }, "a race on the drawing, alone, gives two lap times")
+            check(m.drawings.last?.best(in: m.worldIndex) == b?.laps.min() && m.outcome?.isBest == true, "and keeps its best lap")
+            m.leaveRace(); until(3) { m.screen == .free && !m.curtain }
+            m.renameDrawing(d.id, "  Loopy  "); check(m.drawings.last?.name == "Loopy", "drawings can be renamed")
+            let json = try! JSONEncoder().encode(m.save), back = try? JSONDecoder().decode(Save.self, from: json)
+            check(back?.drawn == m.save.drawn && back?.drawn?.count == n0 + 2, "drawings come back from the save, with names and best laps")
+            var old = try! JSONSerialization.jsonObject(with: json) as! [String: Any]; old["drawn"] = nil
+            let older = try? JSONDecoder().decode(Save.self, from: JSONSerialization.data(withJSONObject: old)); check(older != nil && older?.drawn == nil, "a save from before drawing still loads")
+            m.deleteDrawing(d.id); check(m.drawings.count == n0 + 1 && m.free.drawn == m.drawings.last?.id, "deleting a drawing picks another")
+            m.save.drawn = nil; m.free = FreeRace(); m.go(.home) }
+        do { // popups: the same one twice bounces instead of stacking; moving between events never shakes a card
+            m.popups = []; m.handle(.popup("Trick landed", "sparkles")); m.handle(.popup("Trick landed", "sparkles")); m.handle(.popup("Blocked", "shield.fill"))
+            check(m.popups.map(\.text) == ["Trick landed", "Blocked"] && m.popups[0].bumps == 1, "a popup that comes again bounces, and doesn't stack")
+            RunLoop.main.run(until: Date().addingTimeInterval(1.9)); check(m.popups.isEmpty, "and they go away"); m.popups = []
+            m.go(.worlds); let r = m.refused, sh = m.short; m.selectEvent(1); m.selectEvent(2); m.selectEvent(0); check(m.refused == r && m.short == sh, "moving between events shakes nothing"); m.go(.home) }
+        do { let song = snd.song; m.go(.worlds); for i in [1, 2, 3, 4, 3, 2, 1, 0, 4, 0] { m.selectWorld(i) }; RunLoop.main.run(until: Date().addingTimeInterval(3)); check(song != nil && snd.song == song, "flipping through worlds leaves the music alone"); m.go(.home) }
         for q in [Screen.home, .worlds, .garage, .race, .results] { for p in q == .race ? [false, true] : [false] { m.screen = q; m.paused = p; let v = (m.save.music, m.save.effects)
             _ = m.key(.mute, down: true); _ = m.key(.mute, down: false); _ = snd.peak(0.4); let quiet = snd.peak(2); let was = m.muted; _ = m.key(.mute, down: true); _ = m.key(.mute, down: false); _ = snd.peak(0.4)
             check(was && quiet < 0.0001 && !m.muted && snd.peak(2) > 0.005 && v == (m.save.music, m.save.effects), "M mutes and unmutes: \(q)\(p ? ", paused" : "")") } }
         m.paused = false; m.setMuted(true); m.save.music = 0.4; m.volumesChanged(); check(!m.muted, "moving a volume slider unmutes")
         for t in Theme.all { // the showpieces go over the road, never in it
-            let w = World(t), k = w.track; var deck: [SIMD2<Int32>: Float] = [:]; func cell(_ x: Float, _ z: Float) -> SIMD2<Int32> { SIMD2(Int32(floor(x)), Int32(floor(z))) }
-            var q: Float = 0; while q < k.length { var l = 1 - k.half; while l <= k.half - 1 { let p = k.position(q, lateral: l); if t.hasGround || deck[cell(p.x, p.z)] == nil { deck[cell(p.x, p.z)] = p.y }; l += 0.5 }; q += 0.5 }
-            var blocked = 0; let heights = Float(2.2)...6.2; var first = V3.zero
-            w.root.enumerateHierarchy { n, stop in guard let g = n.geometry, g.materials.first === w.leafMat, n.parent === w.root, let src = g.sources(for: .vertex).first else { return }; let m = n.simdWorldTransform
-                src.data.withUnsafeBytes { b in for i in stride(from: 0, to: src.vectorCount, by: 2) { let v = b.loadUnaligned(fromByteOffset: src.dataOffset + i*src.dataStride, as: V3.self), p = m*V4(v, 1); if let y = deck[cell(p.x, p.z)], heights.contains(p.y - y) { blocked += 1; first = V3(p.x, p.y - y, p.z) } } } }
+            let w = World(t), k = w.track; let (blocked, first) = roadBlocked(w)
             check(blocked == 0, "\(t.name): nothing stands in the road\(blocked == 0 ? "" : " (\(blocked) points, one at \(first), \(w.nearest(first)/k.length) round)")"); check(w.life.residents.count > 9 && w.life.residents.allSatisfy { k.terrain($0.home.x, $0.home.z).distance > k.half + 2 }, "\(t.name): \(w.life.residents.count) residents, all off the road")
+            do { let g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.park(); var low = Float.infinity // the menu camera never dips into the ground between shots
+                var leap: Float = 0 // home to worlds is one long glide: no cut on the way
+                for sh in [MenuShot.hero, .flyby, .hero, .garage, .flyby, .trail, .flyby, .reveal, .hero, .flyby, .hero] { g.shot = sh; var was = g.rig.camera.simdPosition; for i in 0..<240 { g.update(1/60); let c = g.rig.camera.simdPosition; low = min(low, c.y - k.hasGroundHeight(c)); if sh == .flyby && i > 0 { leap = max(leap, simd_distance(c, was)) }; was = c } }
+                check(leap < 8, "\(t.name): from home to the worlds screen the camera glides all the way (biggest step \(String(format: "%.1f", leap)) m)")
+                for f: Float in [0.2, 0.35, 0.5, 0.65, 0.8] { g.start(EventSpec(world: t.id, kind: .race), on: w, ghost: []); g.autopilot = true; var n = 0; while g.player.s < k.length*f && n < 9000 { g.update(1/60); n += 1 } // back from a race: the kart jumps home
+                    g.park(); for sh in [f < 0.5 ? MenuShot.hero : .flyby, .hero] { g.shot = sh; for _ in 0..<150 { g.update(1/60); let c = g.rig.camera.simdPosition; low = min(low, c.y - k.hasGroundHeight(c)) } } }; g.autopilot = false
+                check(low > 0.6, "\(t.name): the menu camera stays above ground (lowest \(String(format: "%.1f", low)))")
+                // After the finish, nobody piles into anybody: finished karts pull aside, the rest go by
+                g.start(EventSpec(world: t.id, kind: .race), on: w, ghost: []); g.autopilot = true; for _ in 0..<240 { g.update(1/60) }; g.skipToLastLap(); var n = 0; while g.phase != .finished && n < 12000 { g.update(1/60); n += 1 }
+                var shoves = 0; for _ in 0..<600 { let was = g.karts.map(\.touched); g.update(1/60); shoves += zip(was, g.karts).filter { $0 < $1.touched && $1.finish != nil }.count}
+                check(g.phase == .finished && shoves <= 2, "\(t.name): after the finish the karts don't pile up (\(shoves) shoves)"); g.autopilot = false; g.park() }
         }
         for c in Chassis.all { // every kart can be painted, and its wheels touch the road
             let m = KartModel(Racer.all[4], paint: Paint.all[0], chassis: c); m.animate(speed: 0, steer: 0, time: 0, dt: 1/60, boosting: false, cheer: 0); let low = m.spinners.map { $0.node.simdWorldPosition.y - $0.radius }; check(m.spinners.count == 4 && m.steerers.count == 2 && low.allSatisfy { abs($0) < 0.12 }, "\(c.name): four wheels on the road"); let mat = m.bodyPaint[0]; m.setPaint(Paint.all[5]); var used = false; m.root.enumerateHierarchy { n, _ in if n.geometry?.materials.contains(where: { $0 === mat }) == true { used = true } }; check(used, "\(c.name) can be repainted") }
@@ -119,6 +304,13 @@ enum DevTools {
         func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
         func tap(_ m: AppModel, _ k: Key) { _ = m.key(k, down: true); _ = m.key(k, down: false) }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kk-\(UUID())"); try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); Save.testFolder = dir; defer { Save.testFolder = nil; try? FileManager.default.removeItem(at: dir) }
+        do { // the rename: a Kitty Cart save comes across once, the same, and the old one is left alone. Uses a copy of the real save when there is one.
+            let fm = FileManager.default, real = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("KittyCart/save.json")
+            let old = dir.appendingPathComponent("KittyCart/save.json"), new = dir.appendingPathComponent("KittyKart/save.json"); try? fm.createDirectory(at: old.deletingLastPathComponent(), withIntermediateDirectories: true); try? fm.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
+            var made = Save(); made.coins = 777; made.stars = ["0-0": 3]; let bytes = (try? Data(contentsOf: real)) ?? (try! JSONEncoder().encode(made)); try! bytes.write(to: old)
+            let moved = Save.carryOver(from: old, to: new), again = Save.carryOver(from: old, to: new), a = try? JSONDecoder().decode(Save.self, from: Data(contentsOf: old)), b = try? JSONDecoder().decode(Save.self, from: Data(contentsOf: new))
+            check(moved && !again && a != nil && (try? Data(contentsOf: new)) == bytes && (try? Data(contentsOf: old)) == bytes && b?.coins == a?.coins && b?.stars == a?.stars, "an old Kitty Cart save comes across once, unchanged (\(fm.fileExists(atPath: real.path) ? "a copy of the real save" : "a made-up save"))")
+            try? fm.removeItem(at: old.deletingLastPathComponent()); try? fm.removeItem(at: new.deletingLastPathComponent()) }
         let s = tourSave(); s.write(); let disk = try! Data(contentsOf: Save.url), m = AppModel(save: s, sound: nil, persist: true); m.curtain = false
         check(s.nextEvent(in: 0) == 1 && s.nextEvent(in: 1) == 1 && s.nextEvent(in: 2) == 1, "the worlds screen points at stars still to earn")
 
@@ -141,26 +333,29 @@ enum DevTools {
             let n = AppModel(save: s, sound: nil, persist: false), p = Pad(n, live: false), c = GCController.withExtendedGamepad(), g = c.extendedGamepad!; n.curtain = false; var shakes = 0; let buzz = n.game.onRumble; n.game.onRumble = { shakes += 1; buzz($0, $1, $2) }
             func press(_ b: GCControllerButtonInput) { b.setValue(1); p.read(g, from: c); b.setValue(0); p.read(g, from: c) }; func stick(_ x: Float, _ y: Float) { g.leftThumbstick.setValueForXAxis(x, yAxis: y); p.read(g, from: c) }; func run(_ t: Float) { for _ in 0..<Int(t*60) { n.game.update(1/60) } }
             check(!n.padActive && n.padSymbol(.boost) == nil, "hints start with the keyboard"); stick(0, -1); stick(0, 0); check(n.homeIndex == 1 && n.padActive, "the stick moves through the menu"); check([Hint.Act.drive, .brake, .steer, .drift, .boost, .pause, .confirm, .back, .skip].allSatisfy { a in n.padSymbol(a).map { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil } == true }, "every hint has a button picture")
-            press(g.buttonA); check(n.screen == .garage, "A chooses"); press(g.rightShoulder); check(n.tab == .karts, "the shoulder buttons change tabs"); press(g.buttonB); check(n.screen == .home, "B goes back"); stick(0, -1); wait(0.95); stick(0, 0); check(n.homeIndex != 2, "holding a direction keeps moving"); n.homeIndex = 2; press(g.buttonA); check(n.settings, "Settings opens"); let v = n.save.music; stick(0, -1); stick(0, 0); stick(-1, 0); stick(0, 0); check(abs(n.save.music - v + 0.1) < 0.01, "and its sliders move"); press(g.buttonB)
+            stick(0, -1); stick(0, 0); press(g.buttonA); check(n.screen == .garage, "A chooses"); press(g.rightShoulder); check(n.tab == .karts, "the shoulder buttons change tabs"); press(g.buttonB); check(n.screen == .home, "B goes back"); stick(0, -1); wait(0.95); stick(0, 0); check(n.homeIndex != 2, "holding a direction keeps moving"); n.homeIndex = 3; press(g.buttonA); check(n.settings, "Settings opens"); let v = n.save.music; stick(0, -1); stick(0, 0); stick(-1, 0); stick(0, 0); check(abs(n.save.music - v + 0.1) < 0.01, "and its sliders move"); press(g.buttonB)
             n.worldIndex = 0; n.eventIndex = 0; n.go(.worlds); n.eventIndex = 0; press(g.buttonA); for _ in 0..<100 where n.screen != .race { wait(0.1) }; n.curtain = false; run(4.1); g.rightTrigger.setValue(1); p.read(g, from: c); run(3); let k = n.game.player; check(k.speed > 25, "the right trigger accelerates"); g.rightTrigger.setValue(0.5); p.read(g, from: c); run(1.5); check(k.speed > 8 && k.speed < 25, "and half a press is half the speed"); g.rightTrigger.setValue(1); p.read(g, from: c); run(2)
             var h = k.heading; stick(-0.45, 0); run(0.25); let little = wrapAngle(k.heading - h); run(0.1); k.speed = 30; h = k.heading; stick(-1, 0); run(0.25); let lot = wrapAngle(k.heading - h); check(little > 0.01 && lot > little*1.6, "pushing the stick further turns more"); k.speed = 30
             g.rightShoulder.setValue(1); p.read(g, from: c); run(0.5); check(k.driftDir != 0 || !k.grounded, "a shoulder button drifts"); press(g.buttonMenu); check(n.paused, "Menu pauses"); n.game.update(1/60); press(g.buttonA); check(!n.paused && p.stillHeld == [.drift], "A resumes, and a held drift carries on"); g.rightShoulder.setValue(0); p.read(g, from: c); run(0.3); check(k.driftDir == 0, "letting go ends it"); check(shakes > 0, "the controller rumbles")
             k.tank = 1; k.speed = 30; g.buttonA.setValue(1); p.read(g, from: c); run(0.3); check(k.burning, "A boosts"); g.buttonA.setValue(0); p.read(g, from: c); run(0.1); check(!k.burning, "until it's released"); p.lose(c); check(n.paused && n.padName == nil && !n.padActive, "losing the controller pauses the race")
         }
 
-        m.setSandbox(true); check(m.sandbox && Theme.all.allSatisfy { w in EventKind.allCases.allSatisfy { m.save.open(EventSpec(world: w.id, kind: $0)) } } && m.save.racers.count == Racer.all.count && m.save.paints.count == Paint.all.count, "Sandbox opens everything")
-        m.go(.garage); m.setTab(.upgrades); m.confirmPick(); m.confirmPick(); m.setTab(.racers); m.pick(5); m.go(.home); check(m.save.upgrades[0] == 4 && m.save.racer == 5 && m.save.coins == s.coins, "Sandbox coins never run out")
-        m.worldIndex = 4; m.eventIndex = 0; m.startEvent(); for _ in 0..<100 where !(m.screen == .race && m.game.world.theme.id == 4) { wait(0.2) }; m.game.autopilot = true; for _ in 0..<600 { m.game.update(1/60) }; check(m.screen == .race && m.game.phase == .racing, "any event starts in Sandbox")
+        m.setSandbox(true); check(m.sandbox && Theme.all.allSatisfy { w in EventKind.events.allSatisfy { m.save.open(EventSpec(world: w.id, kind: $0)) } } && m.save.racers.count == Racer.all.count && m.save.paints.count == Paint.all.count, "Sandbox opens everything")
+        m.go(.garage); m.setTab(.racers); m.pick(5); m.go(.home); check(m.save.racer == 5 && m.save.coins == s.coins, "Sandbox coins never run out")
+        m.worldIndex = 4; m.eventIndex = 0; m.startEvent(); for _ in 0..<100 where !(m.screen == .race && m.game.world.theme.id == 4) { wait(0.2) }; m.game.autopilot = true; for _ in 0..<5 { m.game.update(1/60) }; wait(0.1)
+        check(m.game.phase == .countdown && !m.toolsLive, "Sandbox's race tools are greyed out in the countdown"); m.sandboxRun { $0.skipToLastLap() }; m.game.update(1/60); check(m.game.player.s < m.game.world.track.length, "and do nothing then")
+        for _ in 0..<600 { m.game.update(1/60) }; wait(0.1); check(m.screen == .race && m.game.phase == .racing && m.toolsLive, "any event starts in Sandbox, and the tools work after GO")
         m.setSandbox(false); check(m.sandbox, "Sandbox can't be turned off mid-race")
-        let order = m.game.standings.map(\.racer.id); m.sandboxRun { $0.skipToLastLap() }; m.game.update(1/60); check(order == m.game.standings.map(\.racer.id) && Int(m.game.player.s/m.game.world.track.length) == 2, "skipping to the last lap keeps everyone's place")
-        m.sandboxRun { $0.finishNow(place: 2) }; m.game.update(1/60); wait(2.2); check(m.outcome?.place == 2 && m.outcome?.stars == 1 && m.outcome?.rows.map(\.racer).firstIndex(of: 5) == 2, "Sandbox can finish in any place")
+        let order = m.game.standings.map(\.racer.id); m.setPaused(true); m.sandboxRun { $0.skipToLastLap() }; for _ in 0..<4 { m.game.update(1/60) }; wait(0.1); check(order == m.game.standings.map(\.racer.id) && Int(m.game.player.s/m.game.world.track.length) == 2, "skipping to the last lap keeps everyone's place")
+        check(!m.paused && m.hud.lap == m.hud.laps, "skipping from the pause screen resumes on the final lap (\(m.hud.lap) of \(m.hud.laps))")
+        m.sandboxRun { $0.finishNow(place: 2) }; m.game.update(1/60); wait(2.2); check(m.outcome?.place == 2 && m.outcome?.stars == 1 && m.outcome?.rows.map(\.racer).firstIndex(of: 5) == 2, "Sandbox can finish in any place"); check(!m.toolsLive, "and the tools grey out once it's over")
         check((try? Data(contentsOf: Save.url)) == disk, "the save file is untouched while Sandbox is on, so a force quit loses nothing")
-        m.leaveRace(); wait(1); m.setSandbox(false); check((try? Data(contentsOf: Save.url)) == disk && m.save.racer == s.racer && m.save.stars == s.stars && m.save.coins == s.coins && m.save.upgrades == s.upgrades && m.save.missions == s.missions && m.save.bestTime == s.bestTime && m.save.everythingOpen == nil, "leaving Sandbox brings real progress back exactly"); check(m.save.worldOpen(m.worldIndex), "and returns to a world that is open")
+        m.leaveRace(); wait(1); m.setSandbox(false); check((try? Data(contentsOf: Save.url)) == disk && m.save.racer == s.racer && m.save.stars == s.stars && m.save.coins == s.coins && m.save.missions == s.missions && m.save.bestTime == s.bestTime && m.save.everythingOpen == nil, "leaving Sandbox brings real progress back exactly"); check(m.save.worldOpen(m.worldIndex), "and returns to a world that is open")
         m.setSandbox(true); m.save.music = 0.3; m.volumesChanged(); m.setMuted(true); m.save.smooth.toggle(); m.frameRateChanged(); check((try? Data(contentsOf: Save.url)) == disk, "settings changed in Sandbox aren't saved, so quitting drops them"); m.setSandbox(false); m.volumesChanged(); check(m.save.music == s.music && !m.muted && m.save.smooth == s.smooth && Save.load().music == s.music, "turning Sandbox off puts them back")
         do { var t = s; t.openEverything(); t.coins = 1; t.write(); check((try? Data(contentsOf: Save.url)) == disk, "Sandbox's copy can never be written to disk") }
         do { // the logo and menus
             let t = AppModel(save: s, sound: nil, persist: false); t.save.racer = 0; let pink = t.tint; check(pink == Color(hex: 0xFF6F9C), "the first racer has the original pink")
-            t.selectWorld(1); check(t.worldIndex == 1 && t.tint == pink, "another map doesn't change the color"); check(Set(Racer.all.map { t.save.racer = $0.id; return t.tint.description }).count == Racer.all.count, "every racer has their own color")
+            t.selectWorld(1); check(t.worldIndex == 1 && t.tint == pink, "another map doesn't change the color"); check(Set(Racer.all.map { t.save.racer = $0.id; t.syncTint(); return t.tint.description }).count == Racer.all.count, "every racer has their own color")
         }
         m.go(.garage); m.setTab(.trails); m.game.update(1/60); check(Trail.all.indices.allSatisfy { m.pick($0); m.game.update(1/60); return m.game.player.model.trail.birthRate > 0 } && m.save.trail == s.trail, "the garage shows every trail moving, bought or not"); m.setTab(.paint); m.game.update(1/60); check(m.game.player.model.trail.birthRate == 0, "and stops on other tabs"); m.setTab(.trails); m.go(.home); m.game.update(1/60); check(m.game.player.model.trail.birthRate == 0 && m.game.player.model.trail.particleVelocity == 3, "and outside the garage"); m.setTab(.racers)
         do { // holding an arrow key
@@ -172,10 +367,10 @@ enum DevTools {
             n.askReset(); check(!n.askingReset, "Reset is only offered from Settings"); ask(); check(n.askingReset && n.resetIndex == 0, "Reset asks first, with Cancel highlighted"); _ = n.key(.confirm, down: true); check(!n.askingReset && n.settings && n.save.coins == s.coins, "Return cancels"); ask(); _ = n.key(.right, down: true); _ = n.key(.back, down: true); check(!n.askingReset && n.save.coins == s.coins && (try? Data(contentsOf: Save.url)) == disk, "so does Esc, and nothing is erased")
             n.setSettings(false); n.setSandbox(true); ask(); check(!n.askingReset, "Reset is off in Sandbox"); n.setSettings(false); n.setSandbox(false); n.save.music = 0.4; n.volumesChanged(); ask(); n.setSettings(false); check(!n.askingReset, "closing Settings closes the question")
             ask(); _ = n.key(.right, down: true); _ = n.key(.confirm, down: true); let d = Save.load(), f = Save()
-            func fresh(_ q: Save) -> Bool { guard q.coins == 0, q.stars.isEmpty, q.bestTime.isEmpty, q.bestCoins.isEmpty, q.ghosts.isEmpty else { return false }; guard q.racers == f.racers, q.paints == f.paints, q.trails == f.trails, q.kartsOwned == f.kartsOwned else { return false }; return q.upgrades == f.upgrades && q.taught == nil && q.missions.count == 3 }
-            check(fresh(n.save) && fresh(d), "Reset erases all progress, on disk too"); check(d.music == 0.4 && d.smooth == s.smooth, "and keeps sound and display settings"); check(n.screen == .home && !n.settings && n.worldIndex == 0 && n.picks == [0,0,0,0,0], "and starts again from the home screen"); s.write() }
+            func fresh(_ q: Save) -> Bool { guard q.coins == 0, q.stars.isEmpty, q.bestTime.isEmpty, q.bestCoins.isEmpty, q.ghosts.isEmpty else { return false }; guard q.racers == f.racers, q.paints == f.paints, q.trails == f.trails, q.kartsOwned == f.kartsOwned else { return false }; return q.taught == nil && q.missions.count == 3 }
+            check(fresh(n.save) && fresh(d), "Reset erases all progress, on disk too"); check(d.music == 0.4 && d.smooth == s.smooth, "and keeps sound and display settings"); check(n.screen == .home && !n.settings && n.worldIndex == 0 && n.picks == [0,0,0,0], "and starts again from the home screen"); s.write() }
 
-        m.go(.home); m.setSettings(true); let loud = m.save.music; tap(m, .down); tap(m, .left); check(abs(m.save.music - loud + 0.1) < 0.001, "arrow keys work in Settings"); for _ in 0..<3 { tap(m, .down) }; tap(m, .confirm); check(m.controls, "Return opens the keyboard screen")
+        m.go(.home); m.setSettings(true); let loud = m.save.music; tap(m, .down); tap(m, .left); check(abs(m.save.music - loud + 0.1) < 0.001, "arrow keys work in Settings"); for _ in 0..<(SettingsRow.controls.rawValue - SettingsRow.music.rawValue) { tap(m, .down) }; tap(m, .confirm); check(m.controls, "Return opens the keyboard screen")
         let muted = m.muted; tap(m, .mute); tap(m, .boost); check(m.controls && m.muted == muted, "keys do nothing on the keyboard screen"); tap(m, .back); check(!m.controls && m.settings, "Esc goes back to Settings"); tap(m, .back); check(!m.settings, "and Esc again closes it")
         let all = (Shortcut.driving + Shortcut.menus + Shortcut.app), codes = Set(all.flatMap { $0.keys.flatMap(\.codes) } + [KeySpec.up, .down, .left, .right, .w, .a, .s, .d].flatMap(\.codes)); check(Set(AppDelegate.keys.keys).union([56, 60]).isSubset(of: codes), "the keyboard screen shows every key the game uses")
         let bar = MenuBar(AppDelegate()), named = Set(all.flatMap(\.covers)); let missing = bar.items.filter { !$0.keyEquivalent.isEmpty && !named.contains($0.title) }.map(\.title); check(missing.isEmpty, "and every menu shortcut \(missing)")
@@ -192,13 +387,13 @@ enum DevTools {
 
     /// Photographs every world from the same spots, and times the GPU at full MacBook resolution with six karts racing.
     /// Run it before and after changing scenery. `--scenes folder [world]`
-    static func scenes(_ dir: String, only: Int?) {
+    static func scenes(_ dir: String, only: Int?, made: Theme? = nil) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let gpu = MTLCreateSystemDefaultDevice()!, queue = gpu.makeCommandQueue()!, r = SCNRenderer(device: gpu, options: nil), dt: Float = 1/60, W = 3024, H = 1964
         func texture(_ f: MTLPixelFormat, _ samples: Int) -> MTLTexture { let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: W, height: H, mipmapped: false); d.usage = [.renderTarget, .shaderRead]; d.storageMode = .private; if samples > 1 { d.textureType = .type2DMultisample; d.sampleCount = samples }; return gpu.makeTexture(descriptor: d)! }
         let pass = MTLRenderPassDescriptor(); pass.colorAttachments[0].texture = texture(.bgra8Unorm_srgb, 4); pass.colorAttachments[0].resolveTexture = texture(.bgra8Unorm_srgb, 1); pass.colorAttachments[0].loadAction = .clear; pass.colorAttachments[0].storeAction = .multisampleResolve
         pass.depthAttachment.texture = texture(.depth32Float, 4); pass.depthAttachment.loadAction = .clear; pass.depthAttachment.clearDepth = 1; pass.depthAttachment.storeAction = .dontCare
-        for t in Theme.all where only == nil || only == t.id {
+        for t in made.map({ [$0] }) ?? Theme.all where made != nil || only == nil || only == t.id {
             let t0 = Date(), w = World(t), built = Date().timeIntervalSince(t0), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; var now = 1.0
             g.park(); g.update(dt); g.player.model.root.isHidden = true; let c = g.rig.camera; c.camera!.fieldOfView = 62
             for (n, f, side, up, ahead, lift) in [("a", 0.03, -2, 4.2, 34, 4), ("b", 0.27, 2, 4.2, 34, 4), ("c", 0.52, -2, 4.2, 34, 4), ("d", 0.78, 2, 4.2, 34, 4), ("e", 0.9, 0, 16, 60, 24), ("f", 0.4, 0, 24, 70, 20)] as [(String, Float, Float, Float, Float, Float)] {
@@ -227,7 +422,7 @@ enum DevTools {
     /// Seconds for a two-lap time trial, for every kart.
     static func lapTimes(_ world: Int, _ p: Pilot, tries: Int) -> [Float] {
         let w = World(Theme.all[world]), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.autopilot = true; g.pilot = p
-        return Chassis.all.map { c in g.setPlayer(Racer.all[0], Paint.all[0], Trail.all[0], [1,1,1], chassis: c); var sum: Float = 0
+        return Chassis.all.map { c in g.setPlayer(Racer.all[0], Paint.all[0], Trail.all[0], chassis: c); var sum: Float = 0
             for _ in 0..<tries { g.start(EventSpec(world: world, kind: .trial), on: w, ghost: []); var n = 0; while g.phase != .finished && n < 60*200 { g.update(1/60); if g.phase == .racing { n += 1 } }; sum += Float(n)/60 }; return sum/Float(tries) }
     }
     /// Writes every kind of sound to its own file and prints how loud it is. `--sounds folder`
@@ -249,9 +444,9 @@ enum DevTools {
     static func trials(_ runs: Int) {
         for t in Theme.all {
             let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.autopilot = true; print("\(t.name): targets \(EventSpec.trialTimes[t.id].map { Int($0) })")
-            for (name, p, up) in [("beginner", Pilot.beginner, Float(0)), ("never boosts", .casual, 0), ("average", .average, 1), ("skilled", .skilled, 0), ("skilled, maxed", .skilled, 5)] {
+            for (name, p) in [("beginner", Pilot.beginner), ("never boosts", .casual), ("average", .average), ("skilled", .skilled)] {
                 var times: [Float] = []
-                for _ in 0..<runs { g.pilot = p; g.player.engine = up; g.player.grip = up; g.player.tankSize = up; g.start(EventSpec(world: t.id, kind: .trial), on: w, ghost: []); var n = 0; while g.phase != .finished && n < 60*300 { g.update(1/60); n += 1 }; times.append(g.player.finish ?? 300) }
+                for _ in 0..<runs { g.pilot = p; g.start(EventSpec(world: t.id, kind: .trial), on: w, ghost: []); var n = 0; while g.phase != .finished && n < 60*300 { g.update(1/60); n += 1 }; times.append(g.player.finish ?? 300) }
                 let a = times.reduce(0, +)/Float(max(1, times.count)), stars = EventSpec.trialTimes[t.id].filter { a <= $0 }.count
                 print("  \(name.padding(toLength: 15, withPad: " ", startingAt: 0)) \(String(format: "%.1f s (%.1f to %.1f)", a, times.min() ?? 0, times.max() ?? 0)), \(stars) stars")
             }
@@ -261,9 +456,9 @@ enum DevTools {
         var done: Outcome?; let dt: Float = 1/60
         for t in Theme.all {
             let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.autopilot = true; g.onEvent = { if case .finished(let o, _) = $0 { done = o } }; print(t.name)
-            for (name, p, up) in [("beginner", Pilot.beginner, Float(0)), ("never boosts", .casual, 0), ("average", .average, 1), ("skilled", .skilled, 0), ("skilled, maxed", .skilled, 5)] {
+            for (name, p) in [("beginner", Pilot.beginner), ("never boosts", .casual), ("average", .average), ("skilled", .skilled)] {
                 var places: [Int] = [], gaps: [Float] = [], leads = 0
-                for _ in 0..<races { done = nil; g.pilot = p; g.player.engine = up; g.player.grip = up; g.player.tankSize = up; g.start(EventSpec(world: t.id, kind: .race), on: w, ghost: [])
+                for _ in 0..<races { done = nil; g.pilot = p; g.start(EventSpec(world: t.id, kind: .race), on: w, ghost: [])
                     var n = 0, last = -1; while g.phase != .finished && n < 60*300 { g.update(dt); n += 1; if n % 30 == 0 && g.phase == .racing { let now = g.standings.firstIndex { $0 === g.player }!; if last >= 0 && now != last { leads += 1 }; last = now } }
                     let t0 = Date(); while done == nil && Date().timeIntervalSince(t0) < 3 { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
                     guard let o = done, let place = o.place, let mine = o.time else { print("  no result"); continue }; let others = o.rows.filter { $0.racer != 0 }.compactMap(\.time).sorted(); places.append(place + 1); gaps.append(others[0] - mine) }
@@ -273,7 +468,7 @@ enum DevTools {
         }
     }
 
-    static func tourSave() -> Save { var s = Save(); s.coins = 640; s.stars = ["0-0": 3, "0-1": 2, "1-0": 2, "2-0": 1, "0-2": 3]; s.racers = [0,1,2]; s.upgrades = [2,1,0]; s.fillMissions(); s.missions[0].progress = 40; s.bestTime["0-0"] = 78.4; return s }
+    static func tourSave() -> Save { var s = Save(); s.coins = 640; s.stars = ["0-0": 3, "0-1": 2, "1-0": 2, "2-0": 1, "0-2": 3]; s.racers = [0,1,2]; s.fillMissions(); s.missions[0].progress = 40; s.bestTime["0-0"] = 78.4; return s }
     static func snap(_ d: AppDelegate, _ dir: String, _ n: String) async { do { let c = try await SCShareableContent.currentProcess; guard let w = c.windows.first(where: { $0.windowID == CGWindowID(d.window.windowNumber) }) else { print("no window"); return }
             let cfg = SCStreamConfiguration(); let size = d.window.frame.size; cfg.width = Int(size.width); cfg.height = Int(size.height); cfg.showsCursor = false; let i = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: w), configuration: cfg); write(NSImage(cgImage: i, size: .zero), "\(dir)/\(n).jpg") } catch { print("capture failed:", error) } }
     /// Sends real key and mouse events through the app's own event queue, then tries the smallest and largest windows.
@@ -328,8 +523,8 @@ enum DevTools {
         func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
         func tap(_ k: Key) { _ = m.key(k, down: true); _ = m.key(k, down: false) }
         Task { @MainActor in
-            await wait(3.5); await snap("01-home"); tap(.down); tap(.confirm); await wait(1.8); await snap("02-garage"); tap(.right); tap(.right); tap(.right); tap(.right); await wait(1.5); await snap("03-garage-fox")
-            tap(.down); tap(.right); tap(.right); await wait(1); await snap("04-paint"); tap(.down); tap(.down); await wait(1); await snap("05-upgrades"); tap(.back); await wait(1); m.homeIndex = 0; tap(.confirm); await wait(1.8); await snap("06-worlds")
+            await wait(3.5); await snap("01-home"); tap(.down); tap(.down); tap(.confirm); await wait(1.8); await snap("02-garage"); tap(.right); tap(.right); tap(.right); tap(.right); await wait(1.5); await snap("03-garage-fox")
+            tap(.down); tap(.right); tap(.right); await wait(1); await snap("04-paint"); tap(.down); tap(.down); await wait(1); await snap("05-trails"); tap(.back); await wait(1); m.homeIndex = 0; tap(.confirm); await wait(1.8); await snap("06-worlds")
             for k in 1...4 { tap(.right); await wait(2.4); await snap("07-world-\(k)") }; for _ in 0..<4 { tap(.left) }; await wait(1.5); tap(.up); tap(.up); tap(.confirm); await wait(3.2); await snap("08-countdown")
             m.game.run { $0.autopilot = true }; await wait(2.2); await snap("09-go"); await wait(7); await snap("10-race"); await wait(6); await snap("11-race"); tap(.back); await wait(1); await snap("12-pause"); tap(.back)
             let f0 = m.game.frames, t0 = Date(); while m.outcome == nil && Date().timeIntervalSince(t0) < 150 { await wait(0.5) }; print("Frames a second:", Double(m.game.frames - f0)/Date().timeIntervalSince(t0)); await wait(0.6); await snap("13-results-early"); await wait(3); await snap("14-results"); exit(0)
