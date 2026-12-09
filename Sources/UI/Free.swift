@@ -32,7 +32,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
                     }.font(.round(16, .semibold)).foregroundStyle(.white).padding(16).frame(width: 450).panel(30)
                 }
                 Spacer().frame(height: 28)
-            }.padding(.horizontal, 44).padding(.bottom, 20)
+            }.padding(24).padding(.horizontal, 14) // the same as the worlds screen, so Back sits clear of the window buttons
             if app.drawing { DrawView().arrive(.opacity.combined(with: .scale(scale: 0.96))) }
         }
         .onChange(of: typing) { app.typing = typing; if !typing && renaming { finishRename() } }
