@@ -51,7 +51,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private var coins: [Pickup] = [], gifts: [Pickup] = [], yarn: [YarnBall] = []
     private var ghost: KartModel?, ghostPath: [Float] = [], recording: [Float] = [], recordClock: Float = 0
     private var clock: Float = 0, count: Float = 0, last: TimeInterval = 0, hudClock: Float = 0, lap = 1, gasHeld: Float = 0, streak = 0, streakTime: Float = 0, shake: Float = 0, sinceFinish: Float = 0
-    private var camHeading: Float = 0, camPos = V3(0, 10, 0), camLook = V3.zero, flyS: Float = 0, camReady = false, lastShot = MenuShot.hero, lean: Float = 0, lookIn: Float = 0, dip: Float = 0, dipSpeed: Float = 0, scrape: Float = 0, buzz: Float = 0
+    private var camHeading: Float = 0, camPos = V3(0, 10, 0), camLook = V3.zero, flyS: Float = 0, camReady = false, lastShot = MenuShot.hero, sweeping = false, lean: Float = 0, lookIn: Float = 0, dip: Float = 0, dipSpeed: Float = 0, scrape: Float = 0, buzz: Float = 0
 
     // Keys and commands arrive on the main thread, and the game runs on the render thread.
     private let lock = NSLock(); private var held = Set<Key>(), stick = V2.zero, queue: [(Game) -> Void] = []
@@ -442,7 +442,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private func aim(_ p: V3, _ look: V3, up: V3 = V3(0,1,0)) { rig.camera.simdPosition = p; rig.camera.simdLook(at: look, up: up, localFront: V3(0,0,-1)) }
     private func menuCamera(_ dt: Float) {
         let t = world.track, k = player, c = rig.lens; var p: V3, look: V3, fov: CGFloat
-        if shot == .flyby && lastShot != .flyby && camReady { flyS = world.nearest(camPos) - 12 } // the fly-by sets off from where the camera already is
+        // Home to the worlds screen is a big sweep up over the hills to a stretch of track further on; with Reduce Motion, a short glide
+        if shot == .flyby && lastShot != .flyby && camReady { sweeping = !calm && lastShot == .hero; flyS = world.nearest(camPos) + (sweeping ? 150 : -12) }
         lastShot = shot
         switch shot {
         case .flyby:
@@ -457,16 +458,17 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             let a = k.heading + 0.5 + clock*(calm ? 0.06 : 0.3), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.4 + V3(0,3,0); look = k.pos + V3(0,1.55,0) + side*2.5; fov = 46
         }
         let g = t.hasGroundHeight(p) + 1.4; p.y = max(p.y, g)
-        // Getting there: a long way is a cut (it happens behind the curtain), a shorter one an arc over the hills, never through them
-        let away = simd_length(SIMD2(p.x - camPos.x, p.z - camPos.z)); if away > 90 { camReady = false }
-        let e = camReady ? ease(shot == .flyby ? 4 : 3.2, dt) : 1; camPos += (p + V3(0, camReady ? min(away*0.2, 14) : 0, 0) - camPos)*e; camLook += (look - camLook)*e; camReady = true
-        camPos.y = max(camPos.y, t.hasGroundHeight(camPos) + 1.4); aim(camPos, camLook)
+        // Getting there: the sweep, or a short arc over the hills; any other long way is a cut (back from a race it happens behind the curtain). Never through a hill
+        let away = simd_length(SIMD2(p.x - camPos.x, p.z - camPos.z)); if sweeping && (away < 4 || shot != .flyby) { sweeping = false }; if away > 90 && !sweeping { camReady = false }
+        let e = camReady ? ease(sweeping ? 1.6 : shot == .flyby ? 4 : 3.2, dt) : 1; camPos += (p + V3(0, camReady ? min(away*(sweeping ? 0.28 : 0.2), sweeping ? 34 : 14) : 0, 0) - camPos)*e; camLook += (look - camLook)*e; camReady = true
+        var floor = t.hasGroundHeight(camPos); if sweeping { for o in [V3(4,0,0), V3(-4,0,0), V3(0,0,4), V3(0,0,-4)] { floor = max(floor, t.hasGroundHeight(camPos + o)) } } // keep clear of the hillside too
+        camPos.y = max(camPos.y, floor + 1.4); aim(camPos, camLook)
         c.fieldOfView += (fov - c.fieldOfView)*CGFloat(e); c.colorFringeStrength = 0
         // In the garage only, a gentle blur behind the kart keeps the eye on it. The home screen, reveals and the fly-by stay sharp
-        c.wantsDepthOfField = shot == .garage || shot == .trail; c.focusDistance = CGFloat(simd_distance(camPos, k.pos + V3(0,1.4,0))); c.fStop = 0.2; c.focalBlurSampleCount = 16
+        c.wantsDepthOfField = shot == .garage || shot == .trail; c.focusDistance = CGFloat(simd_distance(camPos, k.pos + V3(0,1.4,0))); c.fStop = 0.12; c.focalBlurSampleCount = 16
     }
     private func chaseCamera(_ dt: Float) {
-        let k = player, c = rig.lens, done = phase == .finished; if done { sinceFinish += dt }; c.wantsDepthOfField = false // races stay sharp
+        let k = player, c = rig.lens, done = phase == .finished; if done { sinceFinish += dt }; c.wantsDepthOfField = false; lastShot = .flyby; sweeping = false // races stay sharp; back in the menus, no sweep
         camHeading += wrapAngle(k.heading + k.slide*0.35 - camHeading)*ease(done ? 2 : 5.5, dt)
         let a = camHeading + (done ? .pi*0.82 + sinceFinish*0.12 : 0), f = V3(sin(a),0,cos(a)), boosting = k.boost > 0
         var want = k.pos - f*(done ? 11 : boosting ? 9.8 : 8.8) + V3(0, done ? 3.2 : 4.5, 0); want.y = max(want.y, world.track.hasGroundHeight(want) + 1.3)
