@@ -280,6 +280,10 @@ enum DevTools {
         for t in Theme.all { // the showpieces go over the road, never in it
             let w = World(t), k = w.track; let (blocked, first) = roadBlocked(w)
             check(blocked == 0, "\(t.name): nothing stands in the road\(blocked == 0 ? "" : " (\(blocked) points, one at \(first), \(w.nearest(first)/k.length) round)")"); check(w.life.residents.count > 9 && w.life.residents.allSatisfy { k.terrain($0.home.x, $0.home.z).distance > k.half + 2 }, "\(t.name): \(w.life.residents.count) residents, all off the road")
+            if let wh = w.life.whale { // the whale splashes down once, as it meets the water, with a ripple where it lands
+                var st = Stage(); st.racing = true; st.s = wh.s - 90; st.player = k.position(st.s); st.dt = 1/60; var lands: [(Float, Float)] = []
+                for i in 0..<240 { w.update(time: Float(i)/60, camera: st.player, stage: st); if let p = w.life.splashed { lands.append((w.life.leap, wh.node.simdPosition.y)); w.life.splashed = nil; _ = p } }
+                check(lands.count == 1 && abs(lands[0].1 - (t.water ?? 0)) < 1 && !wh.ripple.isHidden && simd_distance(wh.ripple.simdPosition, wh.sprays[1].simdPosition) < 1, "\(t.name): the whale splashes down once, as it meets the water (\(lands.map { "at \(String(format: "%.2f", $0.0)) s, \(String(format: "%.1f", $0.1)) m" }.joined(separator: ", ")))") }
             do { let g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.park(); var low = Float.infinity // the menu camera never dips into the ground between shots
                 var leap: Float = 0 // home to worlds is one long glide: no cut on the way
                 for sh in [MenuShot.hero, .flyby, .hero, .garage, .flyby, .trail, .flyby, .reveal, .hero, .flyby, .hero] { g.shot = sh; var was = g.rig.camera.simdPosition; for i in 0..<240 { g.update(1/60); let c = g.rig.camera.simdPosition; low = min(low, c.y - k.hasGroundHeight(c)); if sh == .flyby && i > 0 { leap = max(leap, simd_distance(c, was)) }; was = c } }

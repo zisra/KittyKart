@@ -19,7 +19,9 @@ final class Resident {
 /// The moving showpieces and everything that changes while you race.
 final class Life {
     var residents: [Resident] = [], risers: [(node: SCNNode, home: V3, lift: Float, phase: Float)] = [], meteors: [(node: SCNNode, from: V3, dir: V3, phase: Float)] = [], beam: SCNNode?
-    var whale: (node: SCNNode, tail: SCNNode, s: Float, from: V3, across: V3, splash: [SCNParticleSystem], sprays: [SCNNode])?; var leap: Float = -1
+    var whale: (node: SCNNode, tail: SCNNode, s: Float, from: V3, across: V3, splash: [SCNParticleSystem], sprays: [SCNNode], ripple: SCNNode)?; var leap: Float = -1
+    var splashed: V3?   // where the whale just landed, for the game to play a splash; it clears it
+    static let ring = drawImage(128, 128) { c in c.setStrokeColor(CGColor(gray: 1, alpha: 1)); c.setLineWidth(14); c.strokeEllipse(in: CGRect(x: 10, y: 10, width: 108, height: 108)); c.setLineWidth(7); c.setStrokeColor(CGColor(gray: 1, alpha: 0.55)); c.strokeEllipse(in: CGRect(x: 32, y: 32, width: 64, height: 64)) }
     var mood: Float = 0.5, show: Float = 0
 }
 
@@ -126,8 +128,11 @@ extension World {
         let s = track.length*f, n = SCNNode(), body = piece(1.6) { $0.whale() }, tail = piece(1.6) { $0.whaleTail() }; tail.simdPosition = V3(0,0.1,-4.6)*1.6; n.addChildNode(body); n.addChildNode(tail); n.isHidden = true; root.addChildNode(n)
         let r = Track.right(track.tangent(s)), c = track.position(s); var sys: [SCNParticleSystem] = [], nodes: [SCNNode] = []
         for x: Float in [-1,1] { let p = SCNParticleSystem(); p.particleImage = KartDot.image; p.birthRate = 0; p.particleLifeSpan = 1.5; p.particleLifeSpanVariation = 0.5; p.particleSize = 0.34; p.particleSizeVariation = 0.26; p.particleVelocity = 15; p.particleVelocityVariation = 7; p.emittingDirection = SCNVector3(0,1,0); p.spreadingAngle = 34; p.acceleration = SCNVector3(0,-17,0); p.particleColor = rgb(0xFFF4F0); p.isLightingEnabled = false; p.blendMode = .alpha; p.emitterShape = SCNTorus(ringRadius: 3.6, pipeRadius: 0.5)
+            if x > 0 { p.particleVelocity = 18; p.particleSize = 0.4; p.emitterShape = SCNTorus(ringRadius: 4.4, pipeRadius: 0.6) } // the landing is a belly-flop, a little bigger than the takeoff
             let fade = CAKeyframeAnimation(); fade.values = [0.95,0.8,0]; p.propertyControllers = [.opacity: SCNParticlePropertyController(animation: fade)]; let e = SCNNode(); e.simdPosition = V3(c.x,theme.water! + 0.2,c.z) + r*x*31; e.addParticleSystem(p); root.addChildNode(e); sys.append(p); nodes.append(e) }
-        life.whale = (n, tail, s, V3(c.x,0,c.z) - r*36, r*72, sys, nodes)
+        let ring = SCNNode(geometry: SCNPlane(width: 12, height: 12)), rm = SCNMaterial(); rm.lightingModel = .constant; rm.diffuse.contents = Life.ring; rm.blendMode = .alpha; rm.writesToDepthBuffer = false; rm.isDoubleSided = true; ring.geometry!.materials = [rm]; ring.castsShadow = false; ring.renderingOrder = 11 // just after the sea (10), which would otherwise cover it
+        ring.simdPosition = nodes[1].simdPosition + V3(0,0.5,0); ring.simdEulerAngles.x = -.pi/2; ring.opacity = 0; ring.isHidden = true; root.addChildNode(ring) // a soft ring spreading out where it lands
+        life.whale = (n, tail, s, V3(c.x,0,c.z) - r*36, r*72, sys, nodes, ring)
         // The lighthouse beam comes on as the sun goes down
         let cone = SCNCone(topRadius: 0.8, bottomRadius: 15, height: 150), m = SCNMaterial(); m.lightingModel = .constant; m.blendMode = .add; m.writesToDepthBuffer = false; m.isDoubleSided = true; m.diffuse.contents = drawImage(4, 128) { c in c.drawLinearGradient(CGGradient(colorsSpace: nil, colors: [NSColor.black.cgColor, rgb(0x6A5238).cgColor] as CFArray, locations: nil)!, start: .zero, end: CGPoint(x: 0, y: 128), options: []) }; cone.materials = [m, SCNMaterial.clearCap, SCNMaterial.clearCap]
         let q = SCNNode(geometry: cone), hold = SCNNode(), l = V3(178,0,-48); q.simdEulerAngles.x = .pi/2; q.simdPosition = V3(0,0,-76); q.castsShadow = false; hold.addChildNode(q); hold.simdPosition = V3(l.x, max(height(l), 0.5) + 17.6*1.7, l.z); root.addChildNode(hold); life.beam = hold
@@ -202,7 +207,12 @@ extension World {
             if l.leap < 0 && gap > 62 && gap < 112 { l.leap = 0 } else if l.leap >= 0 { l.leap += dt; if l.leap > 3.3 && !(gap > 55 && gap < 115) { l.leap = -1 } }
             let u = l.leap/3, flying = l.leap >= 0 && u <= 1; w.node.isHidden = !flying
             if flying { func at(_ u: Float) -> V3 { w.from + w.across*u + V3(0, -8 + 33*(1 - pow(u*2 - 1, 2)), 0) }; let p = at(u), d = simd_normalize(at(u + 0.02) - at(u - 0.02)); w.node.simdPosition = p; w.node.simdLook(at: p + d, up: V3(0,1,0), localFront: V3(0,0,1)); w.tail.simdEulerAngles.x = sin(time*4.4)*0.3 }
-            for (k, p) in w.splash.enumerated() { let t = k == 0 ? Float(0.12) : 0.86; p.birthRate = flying && abs(u - t) < 0.07 ? 1000 : flying && u > 0.1 && u < 0.2 && k == 0 ? 260 : 0 }
+            // Splash where the arc actually meets the water: y = -8 + 33(1 - (2u - 1)²) crosses the water at u = (1 ∓ √(1 - (water + 8)/33))/2
+            let r = max(0, 1 - ((theme.water ?? 0) + 8)/33).squareRoot(), up = (1 - r)/2, down = (1 + r)/2, before = (l.leap - dt)/3
+            for (k, p) in w.splash.enumerated() { let c = k == 0 ? up : down, burst = flying && u > c - 0.015 && u < c + 0.05; p.birthRate = burst ? (k == 0 ? 800 : 1200) : flying && k == 0 && u >= c + 0.05 && u < c + 0.12 ? 220 : 0 }
+            if flying && before < down && u >= down && !st.calm { l.splashed = w.sprays[1].simdPosition
+                w.ripple.removeAllActions(); w.ripple.isHidden = false; w.ripple.simdScale = V3(0.6,0.6,0.6); w.ripple.opacity = 0.6
+                let spread = SCNAction.group([.scale(to: 2.4, duration: 2), .fadeOut(duration: 2)]); spread.timingMode = .easeOut; w.ripple.runAction(.sequence([spread, .hide()])) }
         }
     }
     private func nearestToCamera(_ c: V3) -> Float { nearest(c) }

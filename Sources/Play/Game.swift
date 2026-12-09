@@ -218,7 +218,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         applause = max(0, applause - dt*0.45); marks.tick(clock)
         var st = Stage(); let L = world.track.length; st.player = player.pos; st.s = player.s; st.lead = karts.map(\.s).max() ?? 0; st.racing = phase != .menu; st.fresh = phase == .countdown; st.cheer = applause; st.dt = dt; st.calm = calm
         if spec.kind == .rush { st.progress = clamp(raceTime/EventSpec.rushSeconds, 0, 1); st.finalLap = smooth(0.7, 0.85, st.progress) } else { let l = player.s/L; st.progress = clamp(l/Float(spec.laps), 0, 1); st.finalLap = clamp((l - Float(spec.laps - 1))*5, 0, 1) }
-        world.update(time: clock, camera: rig.camera.simdPosition, focus: focus, stage: st); if world.theme.dusk != nil { rig.evening(world.theme, world.life.mood) }
+        world.update(time: clock, camera: rig.camera.simdPosition, focus: focus, stage: st); if let p = world.life.splashed { world.life.splashed = nil; let to = p - rig.camera.simdPosition, d = simd_length(to); if d < 160 { sound?.play(.splash, vol: 0.55*min(1, (160 - d)/80), pan: 0.7*simd_dot(to/d, rig.camera.simdWorldRight)) } } // the whale's belly-flop, heard from where you are if world.theme.dusk != nil { rig.evening(world.theme, world.life.mood) }
         weatherNode.simdPosition = rig.camera.simdPosition + rig.camera.simdWorldFront*24 + V3(0,3,0)
     }
     func endLesson() { if coach != nil { coach = nil; emit(.lesson(nil)) } }

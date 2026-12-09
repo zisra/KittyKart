@@ -41,7 +41,7 @@ struct Standings: View { @Environment(AppModel.self) var app
     // Faces only: the bigger, ringed one is you. Every row is the same square, so the smaller faces sit centred under yours.
     var body: some View { VStack(spacing: 5) { ForEach(Array(app.hud.order.enumerated()), id: \.element) { i, id in let me = id == app.save.racer; Portrait(id: id, size: me ? 44 : 34, ring: me ? .white : nil).frame(width: 44, height: 44).zIndex(me ? 1 : 0).accessibilityElement().accessibilityLabel("\(i + 1). \(Racer.all[id].name)\(me ? ", you" : "")") } } } }
 struct MiniMap: View { @Environment(AppModel.self) var app
-    var body: some View { let pts = Theme.all[app.worldIndex].outline, dots = app.hud.dots
+    var body: some View { let pts = app.map, dots = app.hud.dots
         // The panel hugs each track's own outline, with the same margin all round and room for the dots.
         let xs = pts.map { CGFloat($0.x) }, zs = pts.map { CGFloat($0.y) }, x0 = xs.min() ?? 0, z0 = zs.min() ?? 0, w = max(1, (xs.max() ?? 1) - x0), d = max(1, (zs.max() ?? 1) - z0), s = min(0.43, 180/w, 132/d), edge: CGFloat = 17
         Canvas { c, _ in
@@ -57,9 +57,9 @@ struct Gauge: View { @Environment(AppModel.self) var app
             if h.moving { ZStack {
                 Circle().trim(from: 0, to: 0.75).stroke(.white.opacity(0.16), style: .init(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(135))
                 Circle().trim(from: 0, to: 0.75*CGFloat(max(0.001, h.tank))).stroke(AngularGradient(colors: [app.tint2, app.tint], center: .center, startAngle: .degrees(0), endAngle: .degrees(270)), style: .init(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(135)).shadow(color: app.tint.opacity(h.boosting || full ? 1 : 0), radius: 9)
-                VStack(spacing: -4) { Text("\(h.speed)").font(.round(46, .black).monospacedDigit()).contentTransition(.identity); Text("km/h").font(.round(13, .semibold)).opacity(0.7) }.offset(y: -4)
-                HStack(spacing: 6) { Image(systemName: "flame.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(h.boosting ? app.tint2 : .white) }.offset(y: 62).opacity(h.tank > 0.12 ? 1 : 0.35).scaleEffect(full ? 1.08 : 1)
-            }.foregroundStyle(.white).frame(width: 150, height: 150).padding(20).glassEffect(h.drift > 1 ? .regular.tint((h.drift > 2 ? Color(hex: 0xFF5FB8) : Color(hex: 0x3FC0FF)).opacity(0.5)) : .regular, in: .circle).scaleEffect(h.boosting ? 1.05 : 1).arrive(.opacity.combined(with: .scale(scale: 0.9))) }
+                Text("\(h.speed)").font(.round(24, .heavy).monospacedDigit()).opacity(0.8).contentTransition(.identity) // small: the ring is what matters
+                HStack(spacing: 6) { Image(systemName: "flame.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(h.boosting ? app.tint2 : .white) }.offset(y: 54).opacity(h.tank > 0.12 ? 1 : 0.35).scaleEffect(full ? 1.08 : 1)
+            }.foregroundStyle(.white).frame(width: 132, height: 132).padding(18).glassEffect(h.drift > 1 ? .regular.tint((h.drift > 2 ? Color(hex: 0xFF5FB8) : Color(hex: 0x3FC0FF)).opacity(0.5)) : .regular, in: .circle).scaleEffect(h.boosting ? 1.05 : 1).arrive(.opacity.combined(with: .scale(scale: 0.9))) }
         } }
     private func power(_ s: String, _ v: Float, _ c: Color) -> some View { ZStack { Circle().trim(from: 0, to: CGFloat(v)).stroke(c, style: .init(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)).padding(5); Image(systemName: s).font(.system(size: 19, weight: .bold)).foregroundStyle(.white) }.frame(width: 58, height: 58).glassEffect(.regular, in: .circle).arrive(.scale.combined(with: .opacity)) } }
 
@@ -96,4 +96,5 @@ struct ResultsView: View { let o: Outcome; @Environment(AppModel.self) var app
 struct Chip: ViewModifier { let c: Color; func body(content: Content) -> some View { content.font(.round(13)).lineLimit(1).padding(.horizontal, 12).frame(height: 30).background(c.opacity(0.6), in: .capsule) } }
 
 private var outlines: [Int: [V2]] = [:]
-extension Theme { var outline: [V2] { if let o = outlines[id] { return o }; let t = Track(self), o = stride(from: 0, to: t.count, by: 6).map { V2(t.flat[$0].x, t.flat[$0].z) }; outlines[id] = o; return o } }
+extension Track { var outline: [V2] { stride(from: 0, to: count, by: 6).map { V2(flat[$0].x, flat[$0].z) } } }
+extension Theme { var outline: [V2] { if let o = outlines[id] { return o }; let o = Track(self).outline; outlines[id] = o; return o } }
