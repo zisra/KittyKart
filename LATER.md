@@ -2,10 +2,6 @@
 
 Ideas that haven't been built. Do not build them, even when asked to follow this file, unless the user asks for them by name.
 
-## Update the README pictures and text
-
-After the visual overhaul (toon shading, smoother models and more detail) is finished, the README still shows the old look. Retake the pictures in docs/ (strawberry-meadow.jpg, mochi-bay.jpg, lantern-garden.jpg, aurora-peak.jpg, stardust-skyway.jpg, karts.jpg) in the new style, from the same views, and check logo.png and download.png still match. Then update the README text, for example anything describing racer or kart stats, upgrades or how the game looks. If the Looks below get built, take the pictures in the default look.
-
 ## Draw your own track
 
 Draw a loop with the mouse and get a track code for it, built on the track maker.

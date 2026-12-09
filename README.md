@@ -14,11 +14,17 @@ Needs macOS 26 or later and Apple silicon (M1 or newer).
 
 |                                              Strawberry Meadow                                              |                                        Mochi Bay                                         |                                       Lantern Garden                                       |
 | :---------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------: |
-| <img src="docs/strawberry-meadow.jpg" alt="A road through green hills with windmills and hot air balloons"> |       <img src="docs/mochi-bay.jpg" alt="A wooden bridge over the sea at sunset">        |  <img src="docs/lantern-garden.jpg" alt="A night road under a red gate, lit by lanterns">  |
+| <img src="docs/strawberry-meadow.jpg" alt="A road toward the start gate, past cheering fans, windmills and hot air balloons"> |       <img src="docs/mochi-bay.jpg" alt="A wooden bridge with a boost pad, over the sea at sunset">        |  <img src="docs/lantern-garden.jpg" alt="A cobbled road at night under red gates and a full moon">  |
 |                                               **Aurora Peak**                                               |                                   **Stardust Skyway**                                    |                                      **Seven karts**                                       |
-|                    <img src="docs/aurora-peak.jpg" alt="A snowy road into an ice cave">                     | <img src="docs/stardust-skyway.jpg" alt="A rainbow road in space beside ringed planets"> | <img src="docs/karts.jpg" alt="Seven karts, including a teacup, a cloud and a dune buggy"> |
+|                    <img src="docs/aurora-peak.jpg" alt="A snowy road toward an ice cave">                     | <img src="docs/stardust-skyway.jpg" alt="A rainbow road in space beside ringed planets"> | <img src="docs/karts.jpg" alt="Seven karts, including a teacup, a cloud and a dune buggy"> |
 
-Five worlds, each with a race, a coin rush and a time trial. Play with the keyboard or a game controller.
+Five worlds, each with a race, a coin rush and a time trial. Every racer and kart drives the same, so getting better is down to you.
+
+**Free race** sets the laps and how fast the rivals are, with nothing to win or lose. Pick a world's own track, or **New track** for a fresh one made in that world's style. Each made track has a code like `strawberry-teacup-48`; type it in to race the same track again.
+
+Choose how the game is drawn in Settings: Soft Plush, Cel Anime, Storybook, Clay Toy or Candy Pop.
+
+Play with the keyboard or a game controller.
 
 ## Opening it the first time
 

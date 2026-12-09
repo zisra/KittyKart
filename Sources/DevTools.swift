@@ -13,12 +13,12 @@ enum DevTools {
         let b = NSBitmapImageRep(data: img.tiffRepresentation!)!, jpg = path.hasSuffix("jpg")
         try! b.representation(using: jpg ? .jpeg : .png, properties: jpg ? [.compressionFactor: 0.88] : [:])!.write(to: URL(fileURLWithPath: path))
     }
-    private static func studio(_ n: SCNNode, eye: V3, look: V3, fov: CGFloat, size: Int, back: NSColor = .clear) -> NSImage {
+    private static func studio(_ n: SCNNode, eye: V3, look: V3, fov: CGFloat, size: Int = 0, width: Int = 0, height: Int = 0, back: NSColor = .clear) -> NSImage {
         let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil), s = SCNScene(), c = SCNNode(); s.background.contents = back; s.rootNode.addChildNode(n)
         s.lightingEnvironment.contents = Shaders(t: Theme.meadow, length: 1).environment(); s.lightingEnvironment.intensity = 1.5
         c.camera = SCNCamera(); c.camera!.fieldOfView = fov; c.camera!.zNear = 0.1; c.simdPosition = eye; c.simdLook(at: look, up: V3(0,1,0), localFront: V3(0,0,-1)); s.rootNode.addChildNode(c)
         let d = SCNNode(); d.light = SCNLight(); d.light!.type = .directional; d.light!.intensity = 900; Toon.setSun(color: .white, intensity: 900); d.simdEulerAngles = V3(-0.7,0.5,0); s.rootNode.addChildNode(d)
-        r.scene = s; r.pointOfView = c; SCNTransaction.flush(); return r.snapshot(atTime: 0, with: CGSize(width: size, height: size), antialiasingMode: .multisampling4X)
+        r.scene = s; r.pointOfView = c; SCNTransaction.flush(); return r.snapshot(atTime: 0, with: size > 0 ? CGSize(width: size, height: size) : CGSize(width: width, height: height), antialiasingMode: .multisampling4X)
     }
     /// Every racer's faces, in a row: calm, celebrating, sulking, surprised. `--cast folder`
     static func cast(_ dir: String) {
@@ -116,6 +116,36 @@ enum DevTools {
             write(paper(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,0.75,0), fov: 30, size: 600, back: NSColor(srgbRed: 0.55, green: 0.62, blue: 0.75, alpha: 1)), l), "\(dir)/\(l.id)-kart.jpg")
         }
         Toon.setLook(Look.all[0])
+    }
+
+    /// The README's pictures, in the default look: a view of each world, the seven karts, and the logo. `--readme docs [world]`
+    /// With a world number, it shoots that world from 20 places round the track instead, to choose a view from.
+    @MainActor static func readme(_ dir: String, pick: Int?, at chosen: [Float] = [0.95, 0.5, 0.15, 0.35, 0.7]) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); Toon.setLook(Look.all[0])
+        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil), names = ["strawberry-meadow", "mochi-bay", "lantern-garden", "aurora-peak", "stardust-skyway"]
+        for t in Theme.all.indices where pick == nil || pick == t {
+            let w = World(Theme.all[t]), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera
+            g.park(); g.update(1/60); g.player.model.root.isHidden = true; let c = g.rig.camera; c.camera!.fieldOfView = 60; c.camera!.wantsDepthOfField = false
+            for f in pick == nil ? [chosen[t]] : stride(from: Float(0), to: 1, by: 0.05).map { $0 } {
+                let s = w.track.length*f; c.simdPosition = w.track.position(s - 10, lateral: -1.5, up: 3.2); c.simdLook(at: w.track.position(s + 22, lateral: 0.5, up: 1.6), up: V3(0,1,0), localFront: V3(0,0,-1))
+                w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush(); let big = pick == nil
+                write(r.snapshot(atTime: 1, with: big ? CGSize(width: 1280, height: 720) : CGSize(width: 480, height: 270), antialiasingMode: .multisampling4X), big ? "\(dir)/\(names[t]).jpg" : "\(dir)/\(t)-\(String(format: "%02d", Int(f*100))).jpg")
+            }
+        }
+        guard pick == nil else { return }
+        // The karts, empty, in a 4 and 3 arrangement on a soft pink to lilac ground
+        let all = SCNNode(), paints = [2, 0, 4, 3, 5, 1, 6]
+        for (i, c) in Chassis.all.enumerated() { let m = KartModel(Racer.all[0], paint: Paint.all[paints[i]], chassis: c); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true
+            let row = i < 4 ? 0 : 1, col = row == 0 ? Float(i) - 1.5 : Float(i - 4) - 1; let h = SCNNode(); h.simdPosition = V3(col*8.2, 0, Float(row)*9 - 4.5); h.simdEulerAngles = V3(0, 0.6, 0); h.addChildNode(m.root); all.addChildNode(h) }
+        let shot = studio(all, eye: V3(0, 17, 29), look: V3(0, 0.2, 0.6), fov: 33, width: 1280, height: 720)
+        let px = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1280, pixelsHigh: 720, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: px) // exactly 1280x720, not doubled for the screen
+        NSGradient(starting: NSColor(srgbRed: 1, green: 0.88, blue: 0.93, alpha: 1), ending: NSColor(srgbRed: 0.86, green: 0.82, blue: 1, alpha: 1))!.draw(in: NSRect(x: 0, y: 0, width: 1280, height: 720), angle: -90)
+        shot.draw(in: NSRect(x: 0, y: 0, width: 1280, height: 720)); NSGraphicsContext.restoreGraphicsState()
+        try! px.representation(using: .jpeg, properties: [.compressionFactor: 0.88])!.write(to: URL(fileURLWithPath: "\(dir)/karts.jpg"))
+        // The logo, in Hello Kitty's colours like the home screen
+        let k = Racer.all[0], logo = ImageRenderer(content: Logo(tint: Color(hex: k.tint), tint2: Color(hex: k.tint2), width: 400)); logo.scale = 2
+        if let i = logo.nsImage { write(i, "\(dir)/logo.png") }
     }
 
     /// Makes many tracks and checks every one: `--tracks [how many per world]`.
