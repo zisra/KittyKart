@@ -148,28 +148,39 @@ enum DevTools {
         if let i = logo.nsImage { write(i, "\(dir)/logo.png") }
     }
 
-    /// Makes many tracks and checks every one: `--tracks [how many per world]`.
+    /// Drawing-like loops on the 0 to 1 canvas, for the tests: what a hand might draw, and what must be refused.
+    static func shape(_ kind: String) -> [SIMD2<Float>] {
+        func ring(_ n: Int, _ f: (Float) -> SIMD2<Float>) -> [SIMD2<Float>] { (0..<n).map { f(Float($0)/Float(n)*2 * .pi) } }
+        switch kind {
+        case "circle": return ring(90) { SIMD2(0.5 + 0.38*cos($0), 0.5 + 0.38*sin($0)) } + (0..<5).map { k in let a = Float(k)/90*2 * .pi; return SIMD2(0.5 + 0.38*cos(a), 0.5 + 0.38*sin(a)) } // runs a little past the start, like a hand does
+        case "figure8": return ring(120) { SIMD2(0.5 + 0.4*sin($0), 0.5 + 0.28*sin(2*$0)) }
+        case "tiny": return ring(40) { SIMD2(0.5 + 0.05*cos($0), 0.5 + 0.05*sin($0)) }
+        case "jagged": return (0..<90).map { k in let a = Float(k)/90*2 * .pi, r: Float = 0.36 + (k % 2 == 0 ? 0.025 : -0.025); return SIMD2(0.5 + r*cos(a), 0.5 + r*sin(a)) }
+        case "bean": return ring(110) { a in let r = 0.32 + 0.08*cos(2*a) + 0.05*sin(3*a); return SIMD2(0.5 + r*cos(a), 0.5 + r*0.85*sin(a)) }
+        case "squiggle": return ring(140) { a in let r = 0.33 + 0.06*sin(4*a) + 0.03*cos(a); return SIMD2(0.5 + r*cos(a)*1.1, 0.5 + r*0.8*sin(a)) }
+        default: return []
+        }
+    }
+
+    /// Fits drawing-like loops to every world and checks them: `--tracks`. The ones that fit get whole worlds built round them,
+    /// with scenery clear of the road, residents off it, and three laps raced on autopilot.
     static func tracks(_ per: Int) {
         let l = Maker.limits; print("limits: corner \(l.curve), slope \(l.slope), length \(l.length)")
-        for t in Theme.all { print("  \(t.name): own track \(Maker.check(Track(t)).joined(separator: ", "))") }
-        var g = SeededRNG(7)
-        for style in Theme.all.indices { var bad = 0, fallback = 0, lengths: [Float] = []; let t0 = Date()
-            for _ in 0..<per { let code = Maker.newCode(style: style, using: &g); guard let t = Maker.theme(for: code) else { bad += 1; continue }
-                if t.code == nil { fallback += 1; continue }; let k = Track(t); if !Maker.check(k).isEmpty { bad += 1 }; lengths.append(k.length)
-                if Maker.theme(for: code.uppercased().replacingOccurrences(of: "-", with: " "))!.points != t.points { bad += 1 } }
-            print("\(Theme.all[style].name): \(per) codes, \(bad) bad, \(fallback) fell back, \(String(format: "%.0f", Date().timeIntervalSince(t0)*1000/Double(per))) ms each, length \(Int(lengths.min() ?? 0))-\(Int(lengths.max() ?? 0)) m")
+        for t in Theme.all { print("  \(t.name): own track \(Maker.check(Track(t)).map(\.text).joined(separator: ", "))") }
+        var fails = 0
+        for (kind, want) in [("circle", true), ("jagged", true), ("bean", true), ("squiggle", true), ("figure8", false), ("tiny", false)] {
+            for world in Theme.all.indices { let t0 = Date(), r = Fit.theme(shape(kind), world: world), took = Date().timeIntervalSince(t0)
+                guard case .success(let t) = r else { if case .failure(let p) = r { print("  \(want ? "no  " : "ok  ") \(kind) in \(Theme.all[world].name): \(p.text) (\(String(format: "%.2f", took)) s)") }; continue }
+                if !want { fails += 1; print("  FAIL \(kind) in \(Theme.all[world].name) should have been refused"); continue }
+                let w = World(t), (blocked, _) = roadBlocked(w), housed = w.life.residents.allSatisfy { w.track.terrain($0.home.x, $0.home.z).distance > w.track.half + 2 }
+                let g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.start(EventSpec(world: world, kind: .race), on: w, ghost: []); g.autopilot = true
+                var n = 0; while g.phase != .finished && n < 60*240 { g.update(1/60); n += 1 }
+                let slowest = g.karts.map { $0.s/w.track.length }.min()!, ok = blocked == 0 && housed && g.phase == .finished && slowest > 2.4
+                if !ok { fails += 1 }
+                print("  \(ok ? "ok  " : "FAIL") \(kind) in \(Theme.all[world].name): fitted in \(String(format: "%.2f", took)) s, \(Int(w.track.length)) m, \(w.track.ramps.count) jumps, \(w.track.pads.count) pads, \(blocked) in the road, residents \(housed ? "off" : "ON") the road, 3 laps in \(timeText(Float(n)/60)), last kart \(String(format: "%.2f", slowest)) laps")
+            }
+            if want && !Theme.all.indices.contains(where: { if case .success = Fit.theme(shape(kind), world: $0) { return true }; return false }) { fails += 1; print("  FAIL \(kind) fits no world") }
         }
-        // Whole worlds round a few made tracks: clear roads, residents off them, and full races on autopilot
-        var fails = 0, h = SeededRNG(99)
-        for style in Theme.all.indices { for _ in 0..<max(4, per/10) {
-            let code = Maker.newCode(style: style, using: &h), t = Maker.theme(for: code)!, t0 = Date(), w = World(t), built = Date().timeIntervalSince(t0)
-            let (blocked, _) = roadBlocked(w), housed = w.life.residents.allSatisfy { w.track.terrain($0.home.x, $0.home.z).distance > w.track.half + 2 }
-            let g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.start(EventSpec(world: style, kind: .race), on: w, ghost: []); g.autopilot = true
-            var n = 0; while g.phase != .finished && n < 60*240 { g.update(1/60); n += 1 }
-            let time = Float(n)/60, slowest = g.karts.map { $0.s/w.track.length }.min()!, ok = blocked == 0 && housed && g.phase == .finished && slowest > 2.4
-            if !ok { fails += 1 }
-            print("  \(ok ? "ok  " : "FAIL") \(code): built in \(String(format: "%.1f", built)) s, \(blocked) in the road, residents \(housed ? "off" : "ON") the road, 3 laps in \(timeText(time)), last kart \(String(format: "%.2f", slowest)) laps")
-        } }
         print(fails == 0 ? "ALL PASS" : "\(fails) FAILED")
     }
 
@@ -222,17 +233,40 @@ enum DevTools {
         do { let mine = m.save.racer, other = Racer.all.first { !m.save.racers.contains($0.id) }!.id; // a locked racer: looking doesn't equip
             m.go(.garage); m.setTab(.racers); m.pick(other); let shown = m.tintRacer; m.go(.home)
             check(shown == other && m.tintRacer == mine, "the garage shows the colours of the racer you're looking at, and home goes back to yours") }
-        do { // a free race: a made track, one lap, no rivals; only lap times come back, and progress is left alone
-            let before = (m.save.stars, m.save.coins, m.save.missions.map(\.progress)); m.curtain = false; m.go(.free); m.game.update(1/60); check(m.screen == .free && m.game.shot == .flyby, "Free race opens over the track")
-            m.free.laps = 2; m.free.rivals = .off; m.freeStep(.layout, 1); let code = m.free.code; check(m.free.made && code.flatMap(Maker.parse) != nil, "a new track gets a code")
-            check(m.useCode("not a code") != nil && m.useCode((code ?? "").uppercased().replacingOccurrences(of: "-", with: " ")) == nil && m.free.code == code, "typed codes are checked, and bring the same track back")
-            var o: Outcome?; let old = m.game.onEvent; m.game.onEvent = { e in if case .finished(let x, _) = e { o = x }; old(e) }
-            m.startFree(); let t0 = Date(); while m.screen != .race && Date().timeIntervalSince(t0) < 8 { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }; m.game.update(1/60)
-            check(m.game.world.theme.code == code && m.game.karts.count == 1 && m.game.spec.laps == 2, "the race is on the made track, alone, two laps")
-            m.game.autopilot = true; let t1 = Date(); while o == nil && Date().timeIntervalSince(t1) < 30 { for _ in 0..<60 { m.game.update(1/60) }; RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-            check(o?.laps.count == 2 && o!.laps.allSatisfy { $0 > 5 }, "two lap times come back")
-            RunLoop.main.run(until: Date().addingTimeInterval(2.2)); check(m.screen == .results && (m.save.stars, m.save.coins, m.save.missions.map(\.progress)) == before, "and stars, coins and missions are untouched")
-            m.game.onEvent = old; m.game.autopilot = false; m.leaveRace(); RunLoop.main.run(until: Date().addingTimeInterval(1)); m.game.update(1/60); check(m.screen == .free, "leaving goes back to Free race"); m.go(.home) }
+        do { // Free race: the original track with rivals, then drawn tracks: refused shapes, kept ones, a race on one, renaming, deleting, and the save
+            func until(_ secs: Double, _ done: () -> Bool) { let t0 = Date(); while !done() && Date().timeIntervalSince(t0) < secs { RunLoop.main.run(until: Date().addingTimeInterval(0.03)) } }
+            func race(_ laps: Int) -> Outcome? { var o: Outcome?; let old = m.game.onEvent; m.game.onEvent = { e in if case .finished(let x, _) = e { o = x }; old(e) }
+                m.startFree(); until(15) { m.screen == .race }; m.game.update(1/60); m.game.autopilot = true; let t1 = Date()
+                while o == nil && Date().timeIntervalSince(t1) < 40 { for _ in 0..<60 { m.game.update(1/60) }; RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+                until(3) { m.screen == .results }; m.game.onEvent = old; m.game.autopilot = false; return o }
+            func draw(_ kind: String) { m.openDrawing(); for (i, p) in shape(kind).enumerated() { m.stroke(p, new: i == 0) }; m.finishDrawing(); until(20) { !m.drawBusy } }
+            let before = (m.save.stars, m.save.coins, m.save.missions.map(\.progress)); m.curtain = false; m.go(.free); m.game.update(1/60)
+            check(m.screen == .free && m.game.shot == .flyby && !m.free.draw, "Free race opens on the original track")
+            m.free.laps = 1; m.free.rivals = .gentle; let a = race(1)
+            check(!m.game.world.theme.drawn && m.game.world.theme.id == m.worldIndex && m.game.karts.count == 6 && a?.laps.count == 1, "a race on the original track, with rivals, gives a lap time")
+            check((m.save.stars, m.save.coins, m.save.missions.map(\.progress)) == before, "and stars, coins and missions are untouched")
+            m.leaveRace(); until(3) { m.screen == .free && !m.curtain }; m.game.update(1/60); check(m.screen == .free, "leaving goes back to Free race")
+            m.freeStep(.layout, 1); check(m.free.draw && m.free.drawn == nil && m.freeRows.contains(.drawing), "Draw shows the drawing row, starting on a new drawing")
+            let n0 = m.drawings.count
+            draw("figure8"); check(m.drawProblem?.text.contains("crosses") == true && m.drawProblem?.at != nil && m.drawings.count == n0, "a figure 8 is refused, and the crossing is circled")
+            draw("tiny"); check(m.drawProblem?.text.contains("bigger") == true && m.drawings.count == n0, "a tiny loop is refused")
+            m.clearStrokes(); check(m.strokes.isEmpty && m.drawProblem == nil, "Clear empties the canvas")
+            m.stroke(SIMD2(0.2, 0.2), new: true); m.stroke(SIMD2(0.3, 0.2), new: false); m.stroke(SIMD2(0.5, 0.5), new: true); m.undoStroke(); check(m.strokes.count == 1, "Undo takes back the last stroke")
+            draw("circle"); check(!m.drawing && m.drawings.count == n0 + 1 && m.drawings.last?.name == "My track 1" && m.free.drawn == m.drawings.last?.id, "a circle becomes My track 1")
+            draw("jagged"); check(!m.drawing && m.drawings.last?.name == "My track 2", "a shaky loop is smoothed into My track 2")
+            let d = m.drawings.last!; until(20) { m.fit(d.id, m.worldIndex) != .checking }
+            check(m.fit(d.id, m.worldIndex) == .fits, "it fits \(m.theme.name)")
+            m.free.laps = 2; m.free.rivals = .off; let b = race(2)
+            check(m.game.world.theme.drawn && m.game.karts.count == 1 && b?.laps.count == 2 && b!.laps.allSatisfy { $0 > 5 }, "a race on the drawing, alone, gives two lap times")
+            check(m.drawings.last?.best(in: m.worldIndex) == b?.laps.min() && m.outcome?.isBest == true, "and keeps its best lap")
+            m.leaveRace(); until(3) { m.screen == .free && !m.curtain }
+            m.renameDrawing(d.id, "  Loopy  "); check(m.drawings.last?.name == "Loopy", "drawings can be renamed")
+            let json = try! JSONEncoder().encode(m.save), back = try? JSONDecoder().decode(Save.self, from: json)
+            check(back?.drawn == m.save.drawn && back?.drawn?.count == n0 + 2, "drawings come back from the save, with names and best laps")
+            var old = try! JSONSerialization.jsonObject(with: json) as! [String: Any]; old["drawn"] = nil
+            let older = try? JSONDecoder().decode(Save.self, from: JSONSerialization.data(withJSONObject: old)); check(older != nil && older?.drawn == nil, "a save from before drawing still loads")
+            m.deleteDrawing(d.id); check(m.drawings.count == n0 + 1 && m.free.drawn == m.drawings.last?.id, "deleting a drawing picks another")
+            m.save.drawn = nil; m.free = FreeRace(); m.go(.home) }
         do { // popups: the same one twice bounces instead of stacking; moving between events never shakes a card
             m.popups = []; m.handle(.popup("Trick landed", "sparkles")); m.handle(.popup("Trick landed", "sparkles")); m.handle(.popup("Blocked", "shield.fill"))
             check(m.popups.map(\.text) == ["Trick landed", "Blocked"] && m.popups[0].bumps == 1, "a popup that comes again bounces, and doesn't stack")

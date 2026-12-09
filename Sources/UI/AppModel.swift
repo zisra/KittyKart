@@ -164,7 +164,7 @@ struct Popup: Identifiable, Equatable {
         withAnimation(Motion.of(.spring(duration: 0.32, bounce: 0.12))) { screen = s; settings = false }
         if leaving == .garage { unlock = nil; wearSaved() }
         if s == .worlds { eventIndex = save.nextEvent(in: worldIndex) }
-        if s == .free { if !save.worldOpen(worldIndex) { worldIndex = save.world }; freeIndex = 0; if free.made && free.code == nil { newCode() } else { showFree() } }
+        if s == .free { if !save.worldOpen(worldIndex) { worldIndex = save.world }; freeIndex = 0; if free.drawn.map({ id in !drawings.contains { $0.id == id } }) == true { free.drawn = drawings.last?.id }; showFree() }
         let shot: MenuShot = s == .garage ? garageShot : s == .worlds || s == .free ? .flyby : .hero; game.run { $0.shot = shot }; syncTint()
     }
     func selectWorld(_ i: Int) { guard i != worldIndex, Theme.all.indices.contains(i) else { return }; withAnimation(Motion.of(.spring(duration: 0.26, bounce: 0.15))) { worldIndex = i; eventIndex = save.nextEvent(in: i) }; browse() }
@@ -313,7 +313,7 @@ struct Popup: Identifiable, Equatable {
         case .coin: break
         case .hit: hit = true; after(0.12) { withAnimation(Motion.of(.easeOut(duration: 0.6))) { self.hit = false } }
         case .finished(var o, let ghost):
-            save.apply(&o, ghost: ghost); store(); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = "Finish"; popups = [] }
+            save.apply(&o, ghost: ghost); recordLap(&o); store(); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = "Finish"; popups = [] }
             after(1.7) { [self] in guard screen == .race else { return }; withAnimation(Motion.of(.spring(duration: 0.7, bounce: 0.2))) { banner = nil; outcome = o; screen = .results }; newWorld = o.unlocked.flatMap { n in Theme.all.firstIndex { $0.name == n } }; after(1.4 + Double(o.stars)*0.35 + 1.2) { [weak self] in if self?.outcome?.unlocked == o.unlocked { _ = self?.showNewWorld() } } }
         case .paused: setPaused(true)
         case .lesson(let c): withAnimation(Motion.of(.easeOut(duration: 0.25))) { lesson = c }; if c == nil && save.taught != true { save.taught = true; store() }
@@ -324,42 +324,112 @@ struct Popup: Identifiable, Equatable {
 
     var free = FreeRace()
     var freeIndex = 0
-    /// True while a track code is being typed, so letters go to the box and not to the game.
+    /// The rows on the Free race screen, in order: the drawing row only when drawing.
+    var freeRows: [FreeRow] { FreeRow.allCases.filter { $0 != .drawing || free.draw } }
+    var freeRow: FreeRow { freeRows[min(freeIndex, freeRows.count - 1)] }
+    /// True while a drawing's name is being typed, so letters go to the box and not to the game.
     var typing = false
-    @ObservationIgnored private var made: [String: World] = [:]
-    /// Worlds you've opened: free races and made tracks come only in these.
-    private var openWorlds: [Int] { Theme.all.indices.filter(save.worldOpen) }
+    /// Worlds you've opened: free races come only in these.
+    var openWorlds: [Int] { Theme.all.indices.filter(save.worldOpen) }
+    var drawings: [DrawnTrack] { save.drawn ?? [] }
+    var drawingChosen: DrawnTrack? { free.drawn.flatMap { id in drawings.first { $0.id == id } } }
     func freeStep(_ r: FreeRow, _ d: Int) {
         switch r {
-        case .world: let o = openWorlds, i = o.firstIndex(of: worldIndex) ?? 0; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = o[(i + d + o.count) % o.count] }; if free.made { newCode(); return }
-        case .layout: withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.made.toggle() }; if free.made { newCode(); return }
+        case .world: let o = openWorlds, i = o.firstIndex(of: worldIndex) ?? 0; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = o[(i + d + o.count) % o.count] }
+        case .layout: withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.draw.toggle(); if free.draw && free.drawn == nil { free.drawn = drawings.last?.id } }
+        case .drawing: let ids: [UUID?] = drawings.map(\.id) + [nil], i = ids.firstIndex(of: free.drawn) ?? 0; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.drawn = ids[(i + d + ids.count) % ids.count] }
         case .laps: free.laps = min(FreeRace.lapRange.upperBound, max(FreeRace.lapRange.lowerBound, free.laps + d))
         case .rivals: let n = FreeRace.Rivals.allCases.count; free.rivals = FreeRace.Rivals(rawValue: (free.rivals.rawValue + d + n) % n)!
         case .start: return
         }
         sound?.play(.click); showFree()
     }
-    /// A fresh made track in the chosen world.
-    func newCode() { var g = SystemRandomNumberGenerator(); withAnimation(Motion.of(.easeOut(duration: 0.2))) { free.code = Maker.newCode(style: worldIndex, using: &g); free.made = true }; sound?.play(.click); showFree() }
-    /// A typed code: its world and its track. Returns why not, if it can't be used.
-    func useCode(_ text: String) -> String? {
-        guard let (style, code) = Maker.parse(text) else { return "That isn't a track code. They look like \"strawberry-muffin-42\"." }
-        guard save.worldOpen(style) else { return "That track is in \(Theme.all[style].name), which isn't open yet." }
-        withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = style; free.made = true; free.code = code }; showFree(); return nil
+    /// Return or A on the Free race screen.
+    func freeConfirm() { if freeRow == .drawing && free.drawn == nil { openDrawing() } else { startFree() } }
+    func startFree() {
+        guard !curtain, save.worldOpen(worldIndex) else { refuse(); return }
+        if free.draw { guard let d = drawingChosen else { openDrawing(); return }; guard case .fits = fit(d.id, worldIndex) else { refuse(); return } }
+        typing = false; begin(EventSpec(world: worldIndex, kind: .free, free: free))
     }
-    func startFree() { guard !curtain, save.worldOpen(worldIndex), !free.made || free.code != nil else { refuse(); return }; typing = false; begin(EventSpec(world: worldIndex, kind: .free, free: free)) }
-    /// Shows the chosen track behind the menu: the world's own, or the made one, built in the background.
+    /// Shows the chosen track behind the menu: the world's original, or the drawing fitted to it, built in the background.
     private func showFree() {
-        guard free.made, let c = free.code else { browse(); return }
-        loadMade(c) { [weak self] w in guard let self, self.screen == .free, self.free.made, self.free.code == c else { return }; self.game.run { $0.show(w) } }
+        guard free.draw, let d = drawingChosen else { browse(); return }
+        checkFits(d); let w = worldIndex
+        loadDrawn(d, w) { [weak self] world in guard let self, self.screen == .free, self.free.draw, self.free.drawn == d.id, self.worldIndex == w else { return }; self.game.run { $0.show(world) } }
     }
-    private func world(for e: EventSpec, _ done: @escaping (World) -> Void) { if e.kind == .free, e.free?.made == true, let c = e.free?.code { loadMade(c, done) } else { load(e.world, done) } }
-    private func loadMade(_ code: String, _ done: @escaping (World) -> Void) {
-        if let w = made[code] { done(w); return }
+    private func world(for e: EventSpec, _ done: @escaping (World) -> Void) {
+        if e.kind == .free, e.free?.draw == true, let id = e.free?.drawn, let d = drawings.first(where: { $0.id == id }) { loadDrawn(d, e.world, done) } else { load(e.world, done) }
+    }
+
+    // MARK: Drawn tracks
+
+    enum FitState: Equatable { case checking, fits, no(String) }
+    /// Whether each drawing fits each world, found in the background. Keyed "drawing id, world".
+    private(set) var fits: [String: FitState] = [:]
+    @ObservationIgnored private var fitted: [String: Theme] = [:]
+    @ObservationIgnored private var built: [String: World] = [:]
+    func fit(_ id: UUID, _ world: Int) -> FitState { fits["\(id) \(world)"] ?? .checking }
+    private func checkFits(_ d: DrawnTrack) {
+        let todo = Theme.all.indices.filter { fits["\(d.id) \($0)"] == nil }; guard !todo.isEmpty else { return }
+        for w in todo { fits["\(d.id) \(w)"] = .checking }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let t = Maker.theme(for: code) else { return }; let w = World(t)
-            DispatchQueue.main.async { guard let self else { return }; let ready = { if self.made.count > 3 { self.made = [:] }; self.made[code] = w; done(w) }; if let v = self.view { v.prepare([w.root]) { _ in DispatchQueue.main.async(execute: ready) } } else { ready() } }
+            let found = todo.map { ($0, Fit.theme(d.points, world: $0)) }
+            DispatchQueue.main.async { guard let self else { return }
+                for (w, r) in found { let k = "\(d.id) \(w)"; switch r { case .success(let t): self.fitted[k] = t; self.fits[k] = .fits; case .failure(let p): self.fits[k] = .no(p.text) } }
+                if self.screen == .free, self.free.drawn == d.id { self.showFree() } }
         }
+    }
+    private func loadDrawn(_ d: DrawnTrack, _ world: Int, _ done: @escaping (World) -> Void) {
+        let k = "\(d.id) \(world)"
+        if let w = built[k] { done(w); return }
+        guard let t = fitted[k] else { return } // not checked yet, or doesn't fit: shown once the check is done
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let w = World(t)
+            DispatchQueue.main.async { guard let self else { return }; let ready = { if self.built.count > 3 { self.built = [:] }; self.built[k] = w; done(w) }; if let v = self.view { v.prepare([w.root]) { _ in DispatchQueue.main.async(execute: ready) } } else { ready() } }
+        }
+    }
+
+    /// The drawing canvas: open, the strokes so far, and what's wrong with them after Done.
+    var drawing = false
+    var strokes: [[SIMD2<Float>]] = []
+    var drawProblem: Fit.Problem?
+    var drawBusy = false
+    func openDrawing() { guard !curtain else { return }; strokes = []; drawProblem = nil; drawBusy = false; withAnimation(Motion.of(.spring(duration: 0.35, bounce: 0.15))) { drawing = true }; sound?.play(.click) }
+    func closeDrawing() { withAnimation(Motion.of(.easeOut(duration: 0.25))) { drawing = false }; typing = false }
+    func stroke(_ p: SIMD2<Float>, new: Bool) {
+        let p = simd_clamp(p, SIMD2(0, 0), SIMD2(1, 1)); drawProblem = nil
+        if new || strokes.isEmpty { strokes.append([p]) } else if simd_distance(strokes[strokes.count - 1].last!, p) > 0.004 { strokes[strokes.count - 1].append(p) }
+    }
+    func undoStroke() { if !strokes.isEmpty { strokes.removeLast() }; drawProblem = nil }
+    func clearStrokes() { strokes = []; drawProblem = nil }
+    /// Done: keep the drawing if it fits at least one open world, otherwise say why, and where.
+    func finishDrawing() {
+        guard !drawBusy else { return }; let pts = strokes.flatMap { $0 }, worlds = openWorlds, here = worldIndex; drawBusy = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let found = worlds.map { ($0, Fit.theme(pts, world: $0)) }
+            DispatchQueue.main.async { guard let self else { return }; self.drawBusy = false
+                guard let ok = found.first(where: { if case .success = $0.1 { return true }; return false }) else {
+                    if case .failure(let p) = (found.first { $0.0 == here } ?? found[0]).1 { withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.3))) { self.drawProblem = p } }; self.sound?.play(.deny); return }
+                let used = Set(self.drawings.map(\.name)), n = (1...).first { !used.contains("My track \($0)") }!
+                let d = DrawnTrack(name: "My track \(n)", points: pts); self.save.drawn = self.drawings + [d]; self.store()
+                for (w, r) in found { let k = "\(d.id) \(w)"; switch r { case .success(let t): self.fitted[k] = t; self.fits[k] = .fits; case .failure(let p): self.fits[k] = .no(p.text) } }
+                withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.15))) { self.free.draw = true; self.free.drawn = d.id; if self.fit(d.id, here) != .fits { self.worldIndex = ok.0 } }
+                self.sound?.play(.buy); self.closeDrawing(); self.freeIndex = self.freeRows.firstIndex(of: .drawing) ?? 0; self.showFree()
+            }
+        }
+    }
+    func renameDrawing(_ id: UUID, _ name: String) {
+        let t = name.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty, let i = save.drawn?.firstIndex(where: { $0.id == id }) else { return }
+        save.drawn![i].name = String(t.prefix(28)); store()
+    }
+    func deleteDrawing(_ id: UUID) {
+        save.drawn?.removeAll { $0.id == id }; store(); sound?.play(.click)
+        withAnimation(Motion.of(.spring(duration: 0.25, bounce: 0.1))) { if free.drawn == id { free.drawn = drawings.last?.id } }; showFree()
+    }
+    /// After a race on a drawing: its best lap in that world.
+    private func recordLap(_ o: inout Outcome) {
+        guard o.spec.kind == .free, let id = o.spec.free?.drawn, o.spec.free?.draw == true, let lap = o.laps.min(), let i = save.drawn?.firstIndex(where: { $0.id == id }) else { return }
+        let k = "\(o.spec.world)"; if lap < save.drawn![i].best[k] ?? .infinity { save.drawn![i].best[k] = lap; o.isBest = true }
     }
 
     private func expire(_ p: Popup) { after(1.5) { withAnimation(Motion.of(.easeOut(duration: 0.3))) { self.popups.removeAll { $0.id == p.id && $0.stamp == p.stamp } } } }
@@ -368,7 +438,7 @@ struct Popup: Identifiable, Equatable {
 
     /// Returns true when the key was used.
     func key(_ k: Key, down: Bool) -> Bool {
-        if typing { return false } // the code box has the keyboard
+        if typing { return false } // the name box has the keyboard
         if down { pointing = false }
         if controls { if down && k == .back { setControls(false) }; return true } // keys only light up here
         if k == .mute { if down { setMuted(!muted) }; return true }
@@ -386,7 +456,8 @@ struct Popup: Identifiable, Equatable {
         if paused { switch k { case .up: pauseIndex = (pauseIndex + 3) % 4; case .down: pauseIndex = (pauseIndex + 1) % 4; case .back: setPaused(false); case .restart: restart(); default: if yes { pauseAction(pauseIndex) } }; return true }
         switch screen {
         case .home: if k == .up { homeIndex = (homeIndex + 3) % 4 } else if k == .down { homeIndex = (homeIndex + 1) % 4 } else if yes { homeAction(homeIndex) }
-        case .free: let n = FreeRow.allCases.count; switch k { case .up: freeIndex = (freeIndex + n - 1) % n; case .down: freeIndex = (freeIndex + 1) % n; case .left, .right: if let r = FreeRow(rawValue: freeIndex), r != .start { freeStep(r, k == .left ? -1 : 1) }; case .back: go(.home); default: if yes { startFree() } }
+        case .free: let n = freeRows.count; if drawing { if k == .back { closeDrawing() } else if yes { finishDrawing() }; break }
+            switch k { case .up: freeIndex = (freeIndex + n - 1) % n; case .down: freeIndex = (freeIndex + 1) % n; case .left, .right: if freeRow != .start { freeStep(freeRow, k == .left ? -1 : 1) }; case .back: go(.home); default: if yes { freeConfirm() } }
         case .worlds: switch k { case .left: selectWorld(worldIndex - 1); case .right: selectWorld(worldIndex + 1); case .up: selectEvent(eventIndex - 1); case .down: selectEvent(eventIndex + 1); case .back: go(.home); default: if yes { startEvent() } }
         case .garage: switch k { case .left: pick(picks[tab.rawValue] - 1); case .right: pick(picks[tab.rawValue] + 1); case .up: setTab(GarageTab(rawValue: (tab.rawValue + 3) % 4)!); case .down: setTab(GarageTab(rawValue: (tab.rawValue + 1) % 4)!); case .back: go(.home); default: if yes { confirmPick() } }
         case .results: if yes { playNext() } else if k == .restart { startEvent() } else if k == .back { leaveRace() }
@@ -418,7 +489,7 @@ struct Popup: Identifiable, Equatable {
     func point(settings i: Int) { guard pointing, settings, !controls, !askingReset, settingsIndex != i else { return }; settingsIndex = i }
     func homeAction(_ i: Int) { homeIndex = i; switch i { case 0: go(.worlds); case 1: go(.free); case 2: go(.garage); default: setSettings(true) } }
     /// Pointing at a menu row moves the same highlight the arrow keys do.
-    func point(free i: Int) { guard pointing, screen == .free, !settings, !curtain, freeIndex != i else { return }; freeIndex = i }
+    func point(free r: FreeRow) { guard pointing, screen == .free, !settings, !curtain, !drawing, let i = freeRows.firstIndex(of: r), freeIndex != i else { return }; freeIndex = i }
     func point(home i: Int) { guard pointing, screen == .home, !settings, !curtain, homeIndex != i else { return }; homeIndex = i }
     func point(pause i: Int) { guard pointing, paused, !settings, !curtain, pauseIndex != i else { return }; pauseIndex = i }
     func pauseAction(_ i: Int) { pauseIndex = i; switch i { case 0: setPaused(false); case 1: restart(); case 2: setSettings(true); default: leaveRace() } }

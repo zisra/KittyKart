@@ -13,7 +13,9 @@ struct FreeRace: Equatable, Codable {
         /// Added to the world's own rival skill.
         var skill: Float { [0, -0.07, 0, 0.045][rawValue] }
     }
-    var laps = 3, rivals = Rivals.normal, made = false, code: String? = nil
+    var laps = 3, rivals = Rivals.normal
+    var draw = false        // the world's original track, or one the player drew
+    var drawn: UUID? = nil  // which drawing
     static let lapRange = 1...9
 }
 struct EventSpec: Equatable {
@@ -78,6 +80,7 @@ struct Save: Codable {
     var music = 0.7, effects = 0.9, smooth = true
     var muted: Bool? // optional, like any setting added later: a missing required one would make older saves unreadable
     var look: Int?   // which Look; nil is the first, Soft Plush
+    var drawn: [DrawnTrack]?   // tracks the player drew, for Free race; nil in saves from before drawing
 
     var kart: Int?, karts: Set<Int>?, taught: Bool?   // `taught`: the first race's lesson is over
     var kartsOwned: Set<Int> { karts ?? [0] }

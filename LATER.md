@@ -2,16 +2,6 @@
 
 Ideas that haven't been built. Do not build them, even when asked to follow this file, unless the user asks for them by name.
 
-## Draw your own track
-
-Draw a loop with the mouse and get a track code for it, built on the track maker.
-
-- In Free race, a "Draw" choice next to the world's own track and New track: draw one closed loop over a top-down view of the chosen world, and the game smooths it into a track in that world's style.
-- Run it through the track maker's own quality check (no crossings or crowding, no corner sharper than the hand-made tracks, not too steep, the right length, a straight start). If it fails, say why in plain words and point to the problem spot, rather than refusing silently. Add the jump and the boost pad automatically if the drawing has none.
-- Hills come from the world's own ground, so drawing stays a simple 2D loop.
-- Give each drawn track a code too, so it can be raced again. A drawn shape can't fit in three cute words, so either save drawn tracks in the save file with a name, or make a longer code. Decide which when it's built.
-- Keep it simple: one loop, an undo and a clear button, no editing tools beyond that.
-
 ## Comfort settings
 
 In-game switches for reduced motion and less camera shake, colorblind-friendly colors, and custom keys. The game already follows the Mac's own Reduce Motion setting.
