@@ -191,7 +191,9 @@ final class Sound {
         case .sam: let m: (Float, Float) = (760, 1700); happy ? say(330, 415, 0.26, bend: 60, rough: 34, mouth: m) : say(310, 205, 0.38, rough: 26, mouth: m)
         }
     }
-    func play(_ e: Effect) {
+    /// `vol` and `pan` place a sound out in the world: quieter, and to one side.
+    func play(_ e: Effect, vol: Float = 1, pan: Float = 0) {
+        func push(_ v: [Voice]) { self.push(v.map { var x = $0; x.vol *= vol; x.pan = max(-1, min(1, x.pan + pan)); return x }) }
         func arp(_ n: [Int], _ gap: Float, _ d: Float, _ v: Float = 0.1) -> [Voice] { n.enumerated().map { Voice(from: hz($1), to: hz($1), dur: d, vol: v, t: -Float($0)*gap, wave: .bell) } }
         func sweep(_ a: Float, _ b: Float, _ d: Float, _ v: Float, _ w: Wave = .pluck) -> [Voice] { [Voice(from: a, to: b, dur: d, vol: v, t: 0, wave: w)] }
         switch e {
