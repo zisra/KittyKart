@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The home screen logo. Drawn from letter outlines so both words lock together into one solid, leaning shape:
-/// thick plum outline, chunky edge in the world's colour, a ribbon bow on the I and a chequered stripe through CART.
+/// thick plum outline, chunky edge in the player's colour, a ribbon bow on the I and a chequered stripe through CART.
 struct Logo: View { let tint: Color, tint2: Color; var width: CGFloat = 400
     private static let ink = Color(red: 0.15, green: 0.07, blue: 0.27)
     private static let art = Outlines()

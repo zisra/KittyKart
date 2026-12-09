@@ -6,13 +6,14 @@ struct Racer: Identifiable {
     let id: Int, name: String, blurb: String, species: Species
     let fur: Int, light: Int, mark: Int, trim: Int, paint: Int
     let speed: Float, accel: Float, handling: Float, price: Int
+    let tint: Int, tint2: Int   // the logo and menus, while this racer is chosen
     static let all = [
-        Racer(id: 0, name: "Hello Kitty", blurb: "A balanced all-rounder.", species: .kitty, fur: 0xFFFDF8, light: 0xFFFFFF, mark: 0xFF7DBA, trim: 0xFF7DBA, paint: 0, speed: 1, accel: 1, handling: 1, price: 0),
-        Racer(id: 1, name: "Pompompurin", blurb: "High top speed, slow pick-up.", species: .purin, fur: 0xFFE07D, light: 0xFFF6D6, mark: 0x7A4B3A, trim: 0x7A4B3A, paint: 1, speed: 1.03, accel: 0.84, handling: 0.94, price: 0),
-        Racer(id: 2, name: "My Melody", blurb: "The quickest pick-up, with a lower top speed.", species: .melody, fur: 0xFF9AC6, light: 0xFFFFFF, mark: 0xFFD452, trim: 0xFFC7DF, paint: 3, speed: 0.985, accel: 1.35, handling: 1.02, price: 300),
-        Racer(id: 3, name: "Keroppi", blurb: "The best handling.", species: .keroppi, fur: 0x9BE068, light: 0xFFFDF5, mark: 0xF24B64, trim: 0xF24B64, paint: 4, speed: 0.99, accel: 1.05, handling: 1.15, price: 500),
-        Racer(id: 4, name: "Kuromi", blurb: "Above average at everything.", species: .kuromi, fur: 0x342E46, light: 0xFFFDFB, mark: 0xFF7EB6, trim: 0xC79CFF, paint: 6, speed: 1.02, accel: 1.1, handling: 1.04, price: 900),
-        Racer(id: 5, name: "Tuxedosam", blurb: "The highest top speed.", species: .sam, fur: 0x7CC4F2, light: 0xFFFFFF, mark: 0xFFC44D, trim: 0xFF6B8B, paint: 2, speed: 1.045, accel: 1.0, handling: 1.02, price: 1400),
+        Racer(id: 0, name: "Hello Kitty", blurb: "A balanced all-rounder.", species: .kitty, fur: 0xFFFDF8, light: 0xFFFFFF, mark: 0xFF7DBA, trim: 0xFF7DBA, paint: 0, speed: 1, accel: 1, handling: 1, price: 0, tint: 0xFF6F9C, tint2: 0xFFC36B),
+        Racer(id: 1, name: "Pompompurin", blurb: "High top speed, slow pick-up.", species: .purin, fur: 0xFFE07D, light: 0xFFF6D6, mark: 0x7A4B3A, trim: 0x7A4B3A, paint: 1, speed: 1.03, accel: 0.84, handling: 0.94, price: 0, tint: 0xF0982E, tint2: 0xFFE07D),
+        Racer(id: 2, name: "My Melody", blurb: "The quickest pick-up, with a lower top speed.", species: .melody, fur: 0xFF9AC6, light: 0xFFFFFF, mark: 0xFFD452, trim: 0xFFC7DF, paint: 3, speed: 0.985, accel: 1.35, handling: 1.02, price: 300, tint: 0xFF86C8, tint2: 0xFFE08A),
+        Racer(id: 3, name: "Keroppi", blurb: "The best handling.", species: .keroppi, fur: 0x9BE068, light: 0xFFFDF5, mark: 0xF24B64, trim: 0xF24B64, paint: 4, speed: 0.99, accel: 1.05, handling: 1.15, price: 500, tint: 0x45B86A, tint2: 0xC4F07A),
+        Racer(id: 4, name: "Kuromi", blurb: "Above average at everything.", species: .kuromi, fur: 0x342E46, light: 0xFFFDFB, mark: 0xFF7EB6, trim: 0xC79CFF, paint: 6, speed: 1.02, accel: 1.1, handling: 1.04, price: 900, tint: 0xA97BF5, tint2: 0xFF9BD0),
+        Racer(id: 5, name: "Tuxedosam", blurb: "The highest top speed.", species: .sam, fur: 0x7CC4F2, light: 0xFFFFFF, mark: 0xFFC44D, trim: 0xFF6B8B, paint: 2, speed: 1.045, accel: 1.0, handling: 1.02, price: 1400, tint: 0x3FA9F0, tint2: 0x9CEBFF),
     ]
 }
 struct Paint: Identifiable {

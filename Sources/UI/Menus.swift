@@ -29,11 +29,11 @@ struct SoundNotice: View { @Environment(AppModel.self) var app
 /// An iris that closes between scenes.
 struct Iris: Shape { var open: CGFloat; var animatableData: CGFloat { get { open } set { open = newValue } }
     func path(in r: CGRect) -> Path { var p = Path(r); let q = hypot(r.width, r.height)*0.52*max(0, open); p.addEllipse(in: CGRect(x: r.midX - q, y: r.midY - q, width: q*2, height: q*2)); return p } }
-/// Covers the screen between places. At launch it carries the logo in the game's own pink and peach; after that, the world you're heading to.
+/// Covers the screen between places. At launch it carries the logo in the player's colors; after that, the world you're heading to in its own.
 struct Curtain: View { let closed: Bool; @Environment(AppModel.self) var app
-    var body: some View { let pink = Color(hex: Theme.meadow.accent), peach = Color(hex: Theme.meadow.accent2); ZStack {
-        Iris(open: closed || app.calm ? 0 : 1).fill(LinearGradient(colors: app.launching ? [pink, peach] : [app.tint, app.tint2], startPoint: .topLeading, endPoint: .bottomTrailing), style: FillStyle(eoFill: true)).opacity(app.calm && !closed ? 0 : 1)
-        Group { if app.launching { Logo(tint: pink, tint2: peach, width: 500) } else { VStack(spacing: 16) { BowShape().frame(width: 118, height: 82); Text(app.theme.name).font(.round(26)) } } }.foregroundStyle(.white).opacity(closed ? 1 : 0).scaleEffect(closed || app.calm ? 1 : 1.5)
+    var body: some View { let t = app.theme; ZStack {
+        Iris(open: closed || app.calm ? 0 : 1).fill(LinearGradient(colors: app.launching ? [app.tint, app.tint2] : [Color(hex: t.accent), Color(hex: t.accent2)], startPoint: .topLeading, endPoint: .bottomTrailing), style: FillStyle(eoFill: true)).opacity(app.calm && !closed ? 0 : 1)
+        Group { if app.launching { Logo(tint: app.tint, tint2: app.tint2, width: 500) } else { VStack(spacing: 16) { BowShape().frame(width: 118, height: 82); Text(t.name).font(.round(26)) } } }.foregroundStyle(.white).opacity(closed ? 1 : 0).scaleEffect(closed || app.calm ? 1 : 1.5)
     }.allowsHitTesting(closed).accessibilityHidden(!closed).ignoresSafeArea() } }
 
 struct HomeView: View { @Environment(AppModel.self) var app
@@ -42,7 +42,7 @@ struct HomeView: View { @Environment(AppModel.self) var app
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.62), location: 0), .init(color: .clear, location: 0.55)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 0) {
                 Spacer()
-                Logo(tint: app.tint, tint2: app.worldIndex == 1 ? Color(hex: 0xFFD25E) : app.tint2).padding(.leading, -14)
+                Logo(tint: app.tint, tint2: app.tint2).padding(.leading, -14)
                 Spacer().frame(height: 22)
                 GlassEffectContainer(spacing: 12) { VStack(alignment: .leading, spacing: 12) {
                     MenuButton(title: "Race", symbol: "flag.checkered", selected: app.homeIndex == 0, tint: app.tint, point: { app.point(home: 0) }) { app.homeAction(0) }

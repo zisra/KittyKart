@@ -113,8 +113,7 @@ struct Save: Codable {
     static var testFolder: URL?   // the self-test never touches real progress
     static var url: URL {
         if let t = testFolder { return t.appendingPathComponent("save.json") }
-        // The folder keeps the game's first name, so progress carries over
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Kitten Kart", isDirectory: true)
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("KittyCart", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); return d.appendingPathComponent("save.json")
     }
     static func load() -> Save { var s = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Save.self, from: $0) } ?? Save(); s.fillMissions(); return s }

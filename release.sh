@@ -2,7 +2,7 @@
 # Builds the game and packs it for download, in dist/. GitHub runs this for each release: ./release.sh 2.1
 set -euo pipefail
 cd "$(dirname "$0")"
-APP="Kitty Cart.app"; FILE="Kitty-Cart"; STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
+APP="Kitty Cart.app"; FILE="KittyCart"; STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 VERSION="${1:?Which version? For example: ./release.sh 2.1}" ./build.sh
 codesign --verify --strict "$APP"
 # The build draws the menu pictures on the graphics chip. A machine without a working one could leave them empty

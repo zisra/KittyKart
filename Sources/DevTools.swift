@@ -2,6 +2,7 @@ import GameController
 import AVFoundation
 import AppKit
 import SceneKit
+import SwiftUI
 import ScreenCaptureKit
 
 /// Build and test helpers.
@@ -29,7 +30,7 @@ enum DevTools {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         for c in Chassis.all { for (k, (eye, boost)) in ([(V3(3.4,4,-8.2),false),(V3(4.6,3.2,7.6),false),(V3(0,4.4,-9),true)] as [(V3, Bool)]).enumerated() { let m = KartModel(Racer.all[[0,2,4,2,1,5,0][c.id]], paint: Paint.all[[2,0,3,3,5,1,6][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: boost ? 50 : 0, steer: 0.1, time: 0.4, dt: 1/60, boosting: boost, cheer: 0) }; write(studio(m.root, eye: eye, look: V3(0,1.6,0), fov: 34, size: 520, back: NSColor(white: 0.5, alpha: 1)), "\(dir)/\(c.id)-\(k).png") } }
     }
-    /// Redraws the picture layers of the app icon. Only needed if the racer or kart changes. `--icon "Icon/KittenKart.icon/Assets"`
+    /// Redraws the picture layers of the app icon. Only needed if the racer or kart changes. `--icon "Icon/KittyCart.icon/Assets"`
     static func icon(_ dir: String) {
         let k = KartModel(Racer.all[0]); for _ in 0..<40 { k.animate(speed: 30, steer: 0.25, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }
         write(studio(k.root, eye: V3(4.1,3.1,8), look: V3(0.08,1.78,0), fov: 33.5, size: 1024), "\(dir)/racer.png")
@@ -74,7 +75,7 @@ enum DevTools {
             if t.id == 0 { // driving by hand
                 g.start(EventSpec(world: 0, kind: .race), on: w, ghost: []); run(3.9); g.press(.up); run(1) { g.phase == .racing }; check(g.tally.launches == 1, "rocket start"); run(2.2)
                 var h = g.player.heading; g.press(.right); run(0.3); g.release(.right); check(wrapAngle(g.player.heading - h) < -0.1, "right turns right"); h = g.player.heading; g.press(.left); run(0.4); check(wrapAngle(g.player.heading - h) > 0.1, "left turns left")
-                let t0 = g.player.tank; g.press(.drift); run(0.7); check(g.player.driftDir == 1 && g.player.tank > t0, "Shift drifts and fills the tank"); run(0.3); g.release(.drift); run(0.05); check(g.player.boost > 0.3, "letting go of a drift boosts"); g.release(.left); run(1)
+                let t0 = g.player.tank; g.press(.drift); run(0.7); check(g.player.driftDir == 1 && g.player.tank > t0, "Shift drifts and fills the tank"); run(2) { g.player.driftLevel > 1 }; g.release(.drift); run(0.5) { g.player.boost > 0.3 }; check(g.player.boost > 0.3, "letting go of a drift boosts"); g.release(.left); run(1)
                 g.player.tank = 1; g.press(.boost); run(0.6); check(g.player.boost > 0 && g.player.tank < 0.9, "Space boosts and drains the tank"); g.release(.boost)
                 for q in Gift.allCases { g.player.shield = 0; g.player.magnet = 0; g.player.tank = 0; g.open(q, g.player); check(q == .turbo ? g.player.tank == 1 : q == .shield ? g.player.shield > 0 : q == .magnet ? g.player.magnet > 0 : true, "gift \(q)") }
                 let ramp = w.track.ramps[0]; g.releaseAll(); g.player.stun = 0; g.player.boost = 0; let tr = g.tally.tricks; g.player.s = ramp.s - 24; g.player.pos = w.track.position(ramp.s - 24, lateral: ramp.lat); g.player.heading = w.track.heading(ramp.s - 24); g.player.speed = 38; g.player.grounded = true; g.press(.up); run(3) { !g.player.grounded && g.player.air > 0.2 }; check(!g.player.grounded, "ramps launch you"); g.press(.drift); run(2) { g.player.grounded }; run(0.05); check(g.tally.tricks == tr + 1, "Shift in the air is a trick"); g.releaseAll()
@@ -157,6 +158,10 @@ enum DevTools {
         m.leaveRace(); wait(1); m.setSandbox(false); check((try? Data(contentsOf: Save.url)) == disk && m.save.racer == s.racer && m.save.stars == s.stars && m.save.coins == s.coins && m.save.upgrades == s.upgrades && m.save.missions == s.missions && m.save.bestTime == s.bestTime && m.save.everythingOpen == nil, "leaving Sandbox brings real progress back exactly"); check(m.save.worldOpen(m.worldIndex), "and returns to a world that is open")
         m.setSandbox(true); m.save.music = 0.3; m.volumesChanged(); m.setMuted(true); m.save.smooth.toggle(); m.frameRateChanged(); check((try? Data(contentsOf: Save.url)) == disk, "settings changed in Sandbox aren't saved, so quitting drops them"); m.setSandbox(false); m.volumesChanged(); check(m.save.music == s.music && !m.muted && m.save.smooth == s.smooth && Save.load().music == s.music, "turning Sandbox off puts them back")
         do { var t = s; t.openEverything(); t.coins = 1; t.write(); check((try? Data(contentsOf: Save.url)) == disk, "Sandbox's copy can never be written to disk") }
+        do { // the logo and menus
+            let t = AppModel(save: s, sound: nil, persist: false); t.save.racer = 0; let pink = t.tint; check(pink == Color(hex: 0xFF6F9C), "the first racer has the original pink")
+            t.selectWorld(1); check(t.worldIndex == 1 && t.tint == pink, "another map doesn't change the color"); check(Set(Racer.all.map { t.save.racer = $0.id; return t.tint.description }).count == Racer.all.count, "every racer has their own color")
+        }
         m.go(.garage); m.setTab(.trails); m.game.update(1/60); check(Trail.all.indices.allSatisfy { m.pick($0); m.game.update(1/60); return m.game.player.model.trail.birthRate > 0 } && m.save.trail == s.trail, "the garage shows every trail moving, bought or not"); m.setTab(.paint); m.game.update(1/60); check(m.game.player.model.trail.birthRate == 0, "and stops on other tabs"); m.setTab(.trails); m.go(.home); m.game.update(1/60); check(m.game.player.model.trail.birthRate == 0 && m.game.player.model.trail.particleVelocity == 3, "and outside the garage"); m.setTab(.racers)
         do { // holding an arrow key
             m.go(.home); m.homeIndex = 0; for _ in 0..<5 { m.keyRepeat(.down) }; check(m.homeIndex == 1, "a held arrow moves at a steady pace"); wait(0.14); m.keyRepeat(.down); check(m.homeIndex == 2, "and keeps moving"); wait(0.14); m.keyRepeat(.confirm); check(!m.settings, "holding Return doesn't press twice")

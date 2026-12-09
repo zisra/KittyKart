@@ -2,7 +2,7 @@ import AVFoundation
 
 /// Every note and noise is synthesised live, so the game ships no audio files.
 final class Sound {
-    enum Effect { case beep, go, gift, boost, charge, trick, land, draft, hit, lap, win, click, move, buy, star, deny, splash, bump, unlock }
+    enum Effect { case beep, go, gift, boost, charge, trick, land, draft, hit, lap, win, click, buy, star, deny, splash, bump, unlock }
     private enum Wave { case soft, bell, pluck, noise, kick, pure, speech, whoosh }
     private enum Bus { case effects, music, world }
     private struct Voice { var from: Float, to: Float, dur: Float, vol: Float, t: Float, wave: Wave; var bus = Bus.effects, pan: Float = 0, bend: Float = 0, rough: Float = 0, tone = SIMD8<Float>.zero, phase: Float = 0, lp: Float = 0, bp: Float = 0 }
@@ -191,7 +191,7 @@ final class Sound {
         case .beep: push(arp([12], 0, 0.35)); case .go: push(arp([24,19,16], 0, 0.8)); case .gift: push(arp([12,16,19,24], 0.045, 0.3)); case .charge: push(arp([19,26], 0.04, 0.2, 0.06)); case .draft: push(sweep(300, 620, 0.35, 0.04) + sweep(500, 1500, 0.5, 0.09, .whoosh))
         case .boost: push(sweep(180, 920, 0.5, 0.075) + sweep(320, 2600, 0.75, 0.2, .whoosh) + sweep(90, 45, 0.22, 0.14, .kick)); case .trick: push(arp([16,21,28], 0.06, 0.25) + sweep(700, 2400, 0.3, 0.08, .whoosh)); case .land: push(sweep(120, 45, 0.16, 0.25, .kick) + sweep(900, 250, 0.22, 0.12, .whoosh))
         case .hit: push(sweep(480, 80, 0.6, 0.16) + [Voice(from: 0, to: 0, dur: 0.25, vol: 0.12, t: 0, wave: .noise)]); case .lap: push(arp([12,19,24], 0.09, 0.45)); case .win: push(arp([12,16,19,24,19,24,28,31], 0.12, 0.7))
-        case .click: push(arp([19], 0, 0.12, 0.06)); case .move: push(arp([14], 0, 0.07, 0.035)); case .buy: push(arp([12,19,24,31], 0.06, 0.5)); case .star: push(arp([24,31], 0.07, 0.6)); case .deny: push(sweep(200, 130, 0.2, 0.09))
+        case .click: push(arp([19], 0, 0.12, 0.06)); case .buy: push(arp([12,19,24,31], 0.06, 0.5)); case .star: push(arp([24,31], 0.07, 0.6)); case .deny: push(sweep(200, 130, 0.2, 0.09))
         case .splash: push(sweep(2600, 500, 0.42, 0.2, .whoosh) + [Voice(from: 900, to: 1500, dur: 0.07, vol: 0.03, t: -0.12, wave: .pure, pan: 0.3), Voice(from: 1100, to: 1900, dur: 0.06, vol: 0.025, t: -0.2, wave: .pure, pan: -0.3)])
         case .bump: push(sweep(170, 70, 0.12, 0.2, .kick) + sweep(420, 260, 0.09, 0.05))
         case .unlock: push(arp([0,7,12,16,19,24], 0.085, 1.1, 0.075) + [12,16,19,24].map { Voice(from: hz($0), to: hz($0), dur: 2.2, vol: 0.035, t: -0.55, wave: .soft) } + sweep(600, 5200, 0.6, 0.1, .whoosh))
