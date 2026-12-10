@@ -162,6 +162,33 @@ enum DevTools {
         }
     }
 
+    /// Down the straightest 360 m of a world's track, 9 s from 38 m/s with no Space boosting: how far a kart gets steering straight down it,
+    /// and wiggling down it in drifts held as straight as it can steer them, letting go at the big burst. Also the bursts it earned,
+    /// and the widest it strayed from the middle, so a run that only scraped the walls shows.
+    /// `ways` are how wide the wiggle swings (radians each side) and which burst it lets go at; the best of them counts.
+    static func snaking(_ world: Int, ways: [(swing: Float, upTo: Float)] = [(0.14, Drift.pink), (0.25, Drift.pink), (0.2, Drift.blue), (0.3, Drift.blue), (0.4, Drift.blue)]) -> (plain: Float, snake: Float, bursts: Int, wide: Float) {
+        let w = World(Theme.all[world]), k = w.track, L = k.length; var at: Float = 0, least = Float.infinity
+        for i in 0..<240 { let s0 = L*Float(i)/240, m = stride(from: 0, to: 360, by: 6).map { abs(k.bend(s0 + Float($0))) }.max()!; if m < least { least = m; at = s0 } }
+        func go(_ snake: Bool, swing: Float = 0, upTo: Float = Drift.pink) -> (Float, Int, Float) {
+            let g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.start(EventSpec(world: world, kind: .trial), on: w, ghost: [])
+            for _ in 0..<Int(4.2*60) { g.update(1/60) } // through the countdown, standing still
+            let p = g.player; p.s = at; p.lateral = 0; p.pos = k.position(at); p.heading = k.heading(at); p.speed = 38; p.grounded = true; p.boost = 0; p.tank = 0; p.driftDir = 0; p.driftTime = 0
+            var last = p.s, gone: Float = 0, dir: Float = 1, bursts = 0, wide: Float = 0, held: Float = 0
+            for _ in 0..<Int(9*60) {
+                // A drift can't run quite straight, so a good wiggler angles away first and lets each drift arc back across: it aims a little
+                // to the outside as a drift starts, sweeping to the inside by the time it lets go, and keeps to the middle of the road
+                let e = wrapAngle(p.heading - k.heading(p.s)), side = p.driftDir != 0 ? p.driftDir : dir, sweep: Float = p.driftDir == 0 ? -1 : min(1, p.driftTime/upTo)*2 - 1
+                let aim: Float = snake ? side*swing*sweep : 0, want = clamp(-2.2*(e - aim) + 0.12*p.lateral, -1.8, 1.8)
+                if !snake { g.axes(steer: clamp(want/1.5, -1, 1), gas: 1) }
+                else if p.driftDir == 0 { held -= 1/60; if p.grounded && held <= 0 && abs(e - aim) < 0.03 { g.axes(steer: dir*0.35, gas: 1); g.press(.drift) } else { g.release(.drift); g.axes(steer: clamp(want/1.5, -1, 1), gas: 1) } }
+                else if !p.grounded { g.axes(steer: dir*0.35, gas: 1) }
+                else { g.axes(steer: clamp((want - p.driftDir*Drift.turn)/0.85, -1, 1), gas: 1); if p.driftTime >= upTo + 0.02 || (p.driftTime < Drift.blue && p.chargeRate < 0.05 && p.s != last) { g.release(.drift); dir = -p.driftDir; held = 0.15 } }
+                let was = p.boost; g.update(1/60); if p.boost > was + 0.5 { bursts += 1 }
+                var d = p.s - last; if d < -L/2 { d += L }; if d > L/2 { d -= L }; gone += d; last = p.s; wide = max(wide, abs(p.lateral)) }
+            return (gone, bursts, wide) }
+        let a = go(false), b = ways.map { go(true, swing: $0.swing, upTo: $0.upTo) }.max { $0.0 < $1.0 }!; return (a.0, b.0, b.1, b.2)
+    }
+
     /// Fits drawing-like loops to every world and checks them: `--tracks`. The ones that fit get whole worlds built round them,
     /// with scenery clear of the road, residents off it, and three laps raced on autopilot.
     static func tracks(_ per: Int) {
@@ -317,6 +344,33 @@ enum DevTools {
                 var shoves = 0; for _ in 0..<600 { let was = g.karts.map(\.touched); g.update(1/60); shoves += zip(was, g.karts).filter { $0 < $1.touched && $1.finish != nil }.count}
                 check(g.phase == .finished && shoves <= 2, "\(t.name): after the finish the karts don't pile up (\(shoves) shoves)"); g.autopilot = false; g.park() }
         }
+        do { // the PIT: front into a back corner, faster, parallel and steering into it, fishtails them; anything else is just a bump
+            let w = World(Theme.all[0]), k = w.track, L = k.length; var at: Float = 0, least = Float.infinity
+            for i in 0..<240 { let s0 = L*Float(i)/240, m = stride(from: -40, to: 80, by: 6).map { abs(k.bend(s0 + Float($0))) }.max()!; if m < least { least = m; at = s0 } }
+            let g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.start(EventSpec(world: 0, kind: .race), on: w, ghost: []); for _ in 0..<Int(4.2*60) { g.update(1/60) }
+            let me = g.player, them = g.karts.first { $0 !== me }!
+            func place(_ q: Kart, _ s: Float, _ lat: Float, _ v: Float) { q.s = s; q.lateral = lat; q.pos = k.position(s, lateral: lat); q.heading = k.heading(s); q.speed = v; q.grounded = true; q.vy = 0; q.air = 0; q.touched = 0; q.stun = 0; q.shield = 0; q.boost = 0; q.driftDir = 0 }
+            /// Puts `h` `back` m behind and `left` m to the left of `v` (negative is right), and runs one step. Returns whether `v` fishtails.
+            func hit(_ h: Kart, on v: Kart, back: Float = 2.2, left: Float = 1.4, faster: Float = 6, steer: Float? = nil, fresh: Bool = true) -> Bool {
+                for q in g.karts where q !== h && q !== v { place(q, at + 300 + Float(q.racer.id)*8, 0, 30) } // everyone else well out of the way
+                if fresh { v.fish = 0; v.pitCalm = 0 }; let n = g.pits.count
+                place(v, at, 0, 30); place(h, at - back, -left, 30 + faster); g.releaseAll(); let into = steer ?? (left > 0 ? -1 : 1); h.steer = into
+                if h === me { g.press(into < 0 ? .right : .left) }; g.update(1/60); g.releaseAll(); return g.pits.count > n && v.fish > 0 }
+            var landed = hit(me, on: them); let kept = them.speed, paid = me.speed
+            check(landed && them.fishDir == 1 && kept < 30*0.9 && paid < 36*0.95, "a PIT on a rival's back left corner fishtails it, nose swinging left; both lose speed (they keep \(Int(kept)) of 30 m/s, you \(Int(paid)) of 36)")
+            check(hit(me, on: them, left: -1.4) && them.fishDir == -1, "and on the back right corner, the other way")
+            check(!hit(me, on: them, left: 0.2), "hitting square from behind is just a bump"); check(!hit(me, on: them, back: 0.3, left: 2.8), "and so is a side-swipe")
+            check(!hit(me, on: them, steer: 0), "and so is brushing past without steering into them"); check(!hit(me, on: them, faster: 2), "or barely going faster")
+            _ = hit(me, on: them); check(!hit(me, on: them, fresh: false), "a kart just fishtailed can't be again at once")
+            them.fish = 0; them.pitCalm = 0; for q in g.karts where q !== me && q !== them { place(q, at + 300 + Float(q.racer.id)*8, 0, 30) }; place(them, at, 0, 30); them.shield = 3; place(me, at - 2.2, -1.4, 36); me.shield = 0; them.shield = 3; me.steer = -1; g.press(.right); let n0 = g.pits.count; g.update(1/60); g.releaseAll()
+            check(g.pits.count == n0 && them.fish <= 0, "a shield blocks it")
+            let other = g.karts.first { $0 !== me && $0 !== them }!; check(!hit(other, on: them), "rivals don't PIT each other")
+            landed = hit(them, on: me); check(landed, "a rival can PIT you"); check(!hit(other, on: me), "but not again for a while, even another rival")
+            func tailTime(_ against: Bool) -> Float { me.fish = Pit.time; me.fishDir = 1; place(me, at, 0, 30); for q in g.karts where q !== me { place(q, at + 300 + Float(q.racer.id)*8, 0, 30) }; g.releaseAll(); g.press(.up); if against { g.press(.right) }; var t: Float = 0; while me.fish > 0 && t < 2 { g.update(1/60); t += 1/60 }; g.releaseAll(); return t }
+            let loose = tailTime(false), caught = tailTime(true); check(caught < loose*0.6, "steering against a fishtail catches it sooner (\(String(format: "%.2f", caught)) s against \(String(format: "%.2f", loose)) s)")
+        }
+        for i in Theme.all.indices { let r = snaking(i) // drifts pay in bends: wiggling down a straight in drifts, however it's done, is never faster than driving it
+            check(r.snake < r.plain, "\(Theme.all[i].name): wiggling down the straight in drifts is slower than driving it (\(Int(r.snake)) m against \(Int(r.plain)) m in 9 s, \(r.bursts) bursts)") }
         for c in Chassis.all { // wheels roll forwards at every speed: never so far in one frame that the tread looks frozen or backwards, and truly when slow
             let m = KartModel(Racer.all[0], paint: Paint.all[0], chassis: c); var worst: Float = 0, back = false, slow = true
             for fps: Float in [120, 60] { KartModel.frame = 1/fps; let n = max(1, Int((61/fps).rounded(.up)))
