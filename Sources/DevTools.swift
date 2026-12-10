@@ -349,7 +349,7 @@ enum DevTools {
             for i in 0..<240 { let s0 = L*Float(i)/240, m = stride(from: -40, to: 80, by: 6).map { abs(k.bend(s0 + Float($0))) }.max()!; if m < least { least = m; at = s0 } }
             let g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.start(EventSpec(world: 0, kind: .race), on: w, ghost: []); for _ in 0..<Int(4.2*60) { g.update(1/60) }
             let me = g.player, them = g.karts.first { $0 !== me }!
-            func place(_ q: Kart, _ s: Float, _ lat: Float, _ v: Float) { q.s = s; q.lateral = lat; q.pos = k.position(s, lateral: lat); q.heading = k.heading(s); q.speed = v; q.grounded = true; q.vy = 0; q.air = 0; q.touched = 0; q.stun = 0; q.shield = 0; q.boost = 0; q.driftDir = 0 }
+            func place(_ q: Kart, _ s: Float, _ lat: Float, _ v: Float) { q.s = s; q.lateral = lat; q.pos = k.position(s, lateral: lat); q.heading = k.heading(s); q.speed = v; q.grounded = true; q.vy = 0; q.air = 0; q.touched = 0; q.knock = .zero; q.stun = 0; q.shield = 0; q.boost = 0; q.driftDir = 0 }
             /// Puts `h` `back` m behind and `left` m to the left of `v` (negative is right), and runs one step. Returns whether `v` fishtails.
             func hit(_ h: Kart, on v: Kart, back: Float = 2.2, left: Float = 1.4, faster: Float = 6, steer: Float? = nil, fresh: Bool = true) -> Bool {
                 for q in g.karts where q !== h && q !== v { place(q, at + 300 + Float(q.racer.id)*8, 0, 30) } // everyone else well out of the way
@@ -360,7 +360,7 @@ enum DevTools {
             check(landed && them.fishDir == 1 && kept < 30*0.9 && paid < 36*0.95, "a PIT on a rival's back left corner fishtails it, nose swinging left; both lose speed (they keep \(Int(kept)) of 30 m/s, you \(Int(paid)) of 36)")
             check(hit(me, on: them, left: -1.4) && them.fishDir == -1, "and on the back right corner, the other way")
             check(!hit(me, on: them, left: 0.2), "hitting square from behind is just a bump"); check(!hit(me, on: them, back: 0.3, left: 2.8), "and so is a side-swipe")
-            check(!hit(me, on: them, steer: 0), "and so is brushing past without steering into them"); check(!hit(me, on: them, faster: 2), "or barely going faster")
+            check(!hit(me, on: them, steer: 0), "and so is brushing past without steering into them"); check(!hit(me, on: them, faster: 0.5), "or barely going faster"); check(hit(me, on: them, left: 0.7, faster: 2), "but catching up is enough, and so is a corner just off the middle")
             _ = hit(me, on: them); check(!hit(me, on: them, fresh: false), "a kart just fishtailed can't be again at once")
             them.fish = 0; them.pitCalm = 0; for q in g.karts where q !== me && q !== them { place(q, at + 300 + Float(q.racer.id)*8, 0, 30) }; place(them, at, 0, 30); them.shield = 3; place(me, at - 2.2, -1.4, 36); me.shield = 0; them.shield = 3; me.steer = -1; g.press(.right); let n0 = g.pits.count; g.update(1/60); g.releaseAll()
             check(g.pits.count == n0 && them.fish <= 0, "a shield blocks it")

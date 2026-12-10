@@ -14,13 +14,13 @@ enum Drift {
 /// The PIT: your front into the back corner of a kart ahead, going faster and pointing the same way, swings its tail out.
 /// A fishtail, not a wreck: enough to get past, never enough to knock anyone out of a race. One place for all of it.
 enum Pit {
-    static let faster: Float = 3.5                          // how much faster the hitter has to be going
-    static let aligned: Float = 0.7                         // how parallel the two have to be: within about 45°
-    static let corner: ClosedRange<Float> = 0.35...1.25     // where on the back it lands, from straight behind: square on, or a side-swipe, is just a bump
+    static let faster: Float = 1.5                          // how much faster the hitter has to be going: catching up is enough, no boost needed
+    static let aligned: Float = 0.64                        // how parallel the two have to be: within about 50°
+    static let corner: ClosedRange<Float> = 0.2...1.3       // where on the back it lands, from straight behind (radians): anywhere from about half a metre off the middle out past the corner. Square on, or a side-swipe, is just a bump
     static let time: Float = 0.6                            // how long the fishtail lasts, less for a driver who steers against it
     static let kept: Float = 0.85, cost: Float = 0.9        // speed the one hit keeps at once (the slide takes a little more), and what the hitter keeps
     static let calm: Float = 4                              // a kart just fishtailed can't be again for this long, so nobody is pinned
-    static let into: Float = 0.3                            // how hard the hitter has to be steering into them: brushing past is just a bump
+    static let into: Float = 0.25, angled: Float = 0.08     // steering into them this hard, or already pointed in this far (radians): brushing past is just a bump
     static let rivals: Float = 45                           // rivals can do it to you, but not more often than this, and never to each other
 }
 enum Pilot: CaseIterable { case beginner, casual, average, skilled }
@@ -411,7 +411,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private func pit(_ h: Kart, on v: Kart) -> Bool {
         let rel = h.pos - v.pos, back = -simd_dot(rel, v.forward), side = simd_dot(rel, V3(cos(v.heading), 0, -sin(v.heading))) // v's left
         guard h === player || (v === player && rivalPit <= 0), back > 0, Pit.corner.contains(atan2(abs(side), back)), simd_dot(h.forward, v.forward) > Pit.aligned, h.speed - v.speed > Pit.faster,
-              h.steer*(side > 0 ? -1 : 1) > Pit.into, v.fish <= 0, v.pitCalm <= 0, v.stun <= 0, v.shield <= 0, v.finish == nil, h.finish == nil else { return false }
+              h.steer*(side > 0 ? -1 : 1) > Pit.into || wrapAngle(h.heading - v.heading)*(side > 0 ? -1 : 1) > Pit.angled, v.fish <= 0, v.pitCalm <= 0, v.stun <= 0, v.shield <= 0, v.finish == nil, h.finish == nil else { return false }
         if h !== player { rivalPit = Pit.rivals }
         v.fish = Pit.time; v.fishDir = side > 0 ? 1 : -1; v.pitCalm = Pit.calm; v.speed *= Pit.kept; h.speed *= Pit.cost; v.driftDir = 0; v.driftTime = 0 // the nose swings towards the side it was hit on, and any drift is lost
         pits.append((h.racer.id, v.racer.id))
