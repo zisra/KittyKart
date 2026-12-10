@@ -27,8 +27,16 @@ struct Popup: Identifiable, Equatable {
     var timeLeft: Float?
     var shield: Float = 0
     var magnet: Float = 0
-    var drift = 0
+    var charge: Float = 0   // the drift building towards its biggest burst, 0 to 1
+    var chargeFrom: Float = 0   // the dial glides from where it was to the latest charge over one update, so it never guesses, stalls or jumps
+    var chargeAt = Date()
+    /// What the drift dial shows at a moment: one update behind the game, moving evenly between the last two charges it was sent.
+    func chargeShown(at t: Date) -> Float { mix(chargeFrom, charge, Float(clamp(t.timeIntervalSince(chargeAt)*30, 0, 1))) }
     var drafting = false
+    /// The coin icon swells while coins come in. A spring takes it there and back, keeping its momentum when the next coin
+    /// interrupts it, so one coin is a soft pop and a quick run is one smooth swell, however fast they come.
+    var coinPop = false
+    @ObservationIgnored private var popUntil = Date.distantPast
     var wrongWay = false
     var live = false
     var dots: [HUDState.Dot] = []
@@ -36,12 +44,16 @@ struct Popup: Identifiable, Equatable {
     /// Whether to show the speed dial. Like the pause button, it fades after 2 seconds at rest. It stays away before the start.
     var moving = false
     @ObservationIgnored private var lastMoved = Date.distantPast
+    private func gotCoin() {
+        popUntil = Date().addingTimeInterval(0.12); if !coinPop { withAnimation(Motion.of(.smooth(duration: 0.14))) { coinPop = true } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) { [weak self] in guard let self, self.coinPop, Date() >= self.popUntil else { return }; withAnimation(Motion.of(.smooth(duration: 0.35))) { self.coinPop = false } }
+    }
     func apply(_ h: HUDState) {
         if h.speed >= 2 { lastMoved = Date() } else if h.time == 0 { lastMoved = .distantPast }
         let roll = Date().timeIntervalSince(lastMoved) < 2; if moving != roll { withAnimation(Motion.of(.easeOut(duration: roll ? 0.2 : 0.4))) { moving = roll } }
         func set<T: Equatable>(_ k: ReferenceWritableKeyPath<HUDModel, T>, _ v: T) { if self[keyPath: k] != v { self[keyPath: k] = v } }
-        set(\.live, h.live); set(\.field, h.field); set(\.lap, h.lap); set(\.laps, h.laps); set(\.time, h.time); set(\.speed, Int(h.speed)); set(\.tank, h.tank); set(\.coins, h.coins); set(\.timeLeft, h.timeLeft); set(\.shield, h.shield); set(\.magnet, h.magnet); set(\.wrongWay, h.wrongWay); dots = h.dots
-        if place != h.place || order != h.order || boosting != h.boosting || drift != h.driftLevel || drafting != h.drafting { withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.35))) { set(\.place, h.place); set(\.order, h.order); set(\.boosting, h.boosting); set(\.drift, h.driftLevel); set(\.drafting, h.drafting) } }
+        if h.coins > coins && h.live { gotCoin() }; set(\.live, h.live); set(\.field, h.field); set(\.lap, h.lap); set(\.laps, h.laps); set(\.time, h.time); set(\.speed, Int(h.speed)); set(\.tank, h.tank); set(\.coins, h.coins); set(\.timeLeft, h.timeLeft); set(\.shield, h.shield); set(\.magnet, h.magnet); set(\.wrongWay, h.wrongWay); if charge != h.charge { let now = Date(); chargeFrom = h.charge <= charge || charge == 0 ? h.charge : chargeShown(at: now); /* a new drift starts afresh rather than sweeping back */ charge = h.charge; chargeAt = now }; dots = h.dots
+        if place != h.place || order != h.order || boosting != h.boosting || drafting != h.drafting { withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.35))) { set(\.place, h.place); set(\.order, h.order); set(\.boosting, h.boosting); set(\.drafting, h.drafting) } }
     }
 }
 

@@ -33,7 +33,7 @@ struct PlaceBadge: View { @Environment(AppModel.self) var app
 struct TimePanel: View { let kind: EventKind; @Environment(AppModel.self) var app
     var body: some View { let h = app.hud, low = (h.timeLeft ?? 99) < 10
         GlassEffectContainer(spacing: 10) { HStack(spacing: 10) {
-            if kind == .rush { HStack(spacing: 7) { CoinIcon(size: 24); Text("\(h.coins)").contentTransition(.numericText(value: Double(h.coins))) ; if kind == .rush, let g = EventSpec.rushGoals[app.worldIndex].first(where: { $0 > h.coins }) { Text("/ \(g)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule).animation(.spring(duration: 0.25), value: h.coins) } // coins are counted only where they're the point
+            if kind != .free { HStack(spacing: 7) { CoinIcon(size: 24).scaleEffect(h.coinPop && !Motion.calm ? 1.22 : 1) /* not with Reduce Motion */; Text("\(h.coins)") ; if kind == .rush, let g = EventSpec.rushGoals[app.worldIndex].first(where: { $0 > h.coins }) { Text("/ \(g)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule) } // every coin you pick up is banked at the finish, so it's counted; a free race banks nothing. The number changes at once: coins can come a frame apart, too fast for any roll to finish // every coin you pick up is banked at the finish, so it's counted; a free race banks nothing
             if kind != .rush { HStack(spacing: 7) { Image(systemName: "flag.checkered").font(.system(size: 15, weight: .bold)); HStack(spacing: 5) { Text("\(h.lap)").contentTransition(.numericText()); Text("/ \(h.laps)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule) }
             Text(timeText(h.timeLeft ?? h.time)).frame(width: 96).padding(.horizontal, 14).frame(height: 46).glassEffect(low ? .regular.tint(Color(hex: 0xE8304E).opacity(0.8)) : .regular, in: .capsule).scaleEffect(low ? 1.08 : 1)
         }.font(.round(20).monospacedDigit()).foregroundStyle(.white) } } }
@@ -57,10 +57,20 @@ struct Gauge: View { @Environment(AppModel.self) var app
             if h.moving { ZStack {
                 Circle().trim(from: 0, to: 0.75).stroke(.white.opacity(0.16), style: .init(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(135))
                 Circle().trim(from: 0, to: 0.75*CGFloat(max(0.001, h.tank))).stroke(AngularGradient(colors: [app.tint2, app.tint], center: .center, startAngle: .degrees(0), endAngle: .degrees(270)), style: .init(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(135)).shadow(color: app.tint.opacity(h.boosting || full ? 1 : 0), radius: 9)
+                if h.charge > 0 { TimelineView(.animation(paused: h.charge >= 1 && h.chargeFrom >= 1)) { tl in // the drift charging: a thin arc, white to blue to pink, marked where the burst gets bigger
+                    let x = h.chargeShown(at: tl.date) // worked out every frame, at the screen's own rate
+                    ZStack {
+                        Circle().trim(from: 0, to: 0.75).stroke(.white.opacity(0.14), style: .init(lineWidth: 5, lineCap: .round))
+                        Circle().trim(from: 0, to: 0.75*CGFloat(x)).stroke(Gauge.charged(x), style: .init(lineWidth: 5, lineCap: .round))
+                        ForEach([Drift.blue/Drift.pink, 1], id: \.self) { m in Circle().trim(from: 0.75*CGFloat(m) - 0.004, to: 0.75*CGFloat(m) + 0.004).stroke(.white.opacity(x >= m ? 0.95 : 0.5), style: .init(lineWidth: 11)) }
+                    }.rotationEffect(.degrees(135))
+                }.padding(19).transition(.opacity) }
                 Text("\(h.speed)").font(.round(24, .heavy).monospacedDigit()).opacity(0.8).contentTransition(.identity) // small: the ring is what matters
                 HStack(spacing: 6) { Image(systemName: "flame.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(h.boosting ? app.tint2 : .white) }.offset(y: 54).opacity(h.tank > 0.12 ? 1 : 0.35).scaleEffect(full ? 1.08 : 1)
-            }.foregroundStyle(.white).frame(width: 132, height: 132).padding(18).glassEffect(h.drift > 1 ? .regular.tint((h.drift > 2 ? Color(hex: 0xFF5FB8) : Color(hex: 0x3FC0FF)).opacity(0.5)) : .regular, in: .circle).scaleEffect(h.boosting ? 1.05 : 1).arrive(.opacity.combined(with: .scale(scale: 0.9))) }
+            }.foregroundStyle(.white).frame(width: 132, height: 132).padding(18).glassEffect(.regular, in: .circle).animation(.smooth(duration: 0.3), value: h.tank) /* a spring keeps its momentum when a new value interrupts it: coins swell the ring, filling and draining glide */.animation(.easeOut(duration: 0.2), value: h.charge > 0).scaleEffect(h.boosting ? 1.05 : 1).arrive(.opacity.combined(with: .scale(scale: 0.9))) }
         } }
+    /// The drift's colour as it charges: white, then the blue of the first burst, then the pink of the big one, blended rather than switched.
+    static func charged(_ x: Float) -> Color { let blue = Color(hex: 0x3FC0FF), pink = Color(hex: 0xFF5FB8), m = Drift.blue/Drift.pink; return x < m ? Color.white.mix(with: blue, by: Double(x/m)) : blue.mix(with: pink, by: Double((x - m)/(1 - m))) }
     private func power(_ s: String, _ v: Float, _ c: Color) -> some View { ZStack { Circle().trim(from: 0, to: CGFloat(v)).stroke(c, style: .init(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)).padding(5); Image(systemName: s).font(.system(size: 19, weight: .bold)).foregroundStyle(.white) }.frame(width: 58, height: 58).glassEffect(.regular, in: .circle).arrive(.scale.combined(with: .opacity)) } }
 
 struct ResultsView: View { let o: Outcome; @Environment(AppModel.self) var app
