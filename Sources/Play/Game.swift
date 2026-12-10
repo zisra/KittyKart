@@ -516,7 +516,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         camPos.y = max(camPos.y, floor + 1.4); aim(camPos, camLook)
         c.fieldOfView += (fov - c.fieldOfView)*CGFloat(e); c.colorFringeStrength = 0
         // In the garage only, a gentle blur behind the kart keeps the eye on it. The home screen, reveals and the fly-by stay sharp
-        c.wantsDepthOfField = shot == .garage || shot == .trail; c.focusDistance = CGFloat(simd_distance(camPos, k.pos + V3(0,1.4,0))); c.fStop = 0.12; c.focalBlurSampleCount = 16
+        c.wantsDepthOfField = shot == .garage || shot == .trail; c.focusDistance = CGFloat(simd_distance(camPos, k.pos + V3(0,1.4,0))); c.fStop = 0.035; c.focalBlurSampleCount = 24
     }
     private func chaseCamera(_ dt: Float) {
         let k = player, c = rig.lens, done = phase == .finished; if done { sinceFinish += dt }; c.wantsDepthOfField = false; lastShot = .flyby; sweeping = false // races stay sharp; back in the menus, no sweep
