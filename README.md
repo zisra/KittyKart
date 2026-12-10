@@ -42,6 +42,8 @@ Apple explains this in [Open a Mac app from an unknown developer](https://suppor
 | :----------------: | :------------------------: | :---: | :---: |
 | Arrow keys or WASD |           Shift            | Space |  Esc  |
 
+Drifts pay in bends: hold one through a corner, steering into it, and let go for a burst. Come up faster behind a rival and steer your nose into a back corner to fishtail them. They can do it to you too: steer the other way to catch it.
+
 ## Build it yourself
 
 With Xcode 26 or later, run `./build.sh`.

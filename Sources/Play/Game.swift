@@ -11,6 +11,18 @@ enum Drift {
     static let scrub: Float = 0.06                         // top speed lost turning hard without drifting: enough to make drifting worth it, not enough to feel sluggish
     static let turn: Float = 0.95                          // how sharply a drift turns with the arrows centred; steering in adds, out takes away
 }
+/// The PIT: your front into the back corner of a kart ahead, going faster and pointing the same way, swings its tail out.
+/// A fishtail, not a wreck: enough to get past, never enough to knock anyone out of a race. One place for all of it.
+enum Pit {
+    static let faster: Float = 1.5                          // how much faster the hitter has to be going: catching up is enough, no boost needed
+    static let aligned: Float = 0.64                        // how parallel the two have to be: within about 50°
+    static let corner: ClosedRange<Float> = 0.2...1.3       // where on the back it lands, from straight behind (radians): anywhere from about half a metre off the middle out past the corner. Square on, or a side-swipe, is just a bump
+    static let time: Float = 0.6                            // how long the fishtail lasts, less for a driver who steers against it
+    static let kept: Float = 0.85, cost: Float = 0.9        // speed the one hit keeps at once (the slide takes a little more), and what the hitter keeps
+    static let calm: Float = 4                              // a kart just fishtailed can't be again for this long, so nobody is pinned
+    static let into: Float = 0.25, angled: Float = 0.08     // steering into them this hard, or already pointed in this far (radians): brushing past is just a bump
+    static let rivals: Float = 45                           // rivals can do it to you, but not more often than this, and never to each other
+}
 enum Pilot: CaseIterable { case beginner, casual, average, skilled }
 enum Phase { case menu, countdown, racing, finished }
 enum MenuShot: Equatable { case hero, garage, trail, flyby, reveal }
@@ -36,6 +48,7 @@ final class Kart {
     var driftDir: Float = 0, driftTime: Float = 0, slide: Float = 0, draft: Float = 0
     var chargeRate: Float = 0   // how fast the drift is charging right now: faster steering into the bend, none off the road
     var hop = false   // in the air from the little hop into a drift: not a jump, so landing it earns nothing
+    var fish: Float = 0, fishDir: Float = 0, pitCalm: Float = 0   // a fishtail from a PIT: time left, which way the nose swings (+ is left), and how long until another can land
     var finish: Float?, lane: Float = 0, laneTimer: Float = 0, skill: Float = 1, slot: Float = 0, nextBoost: Float = 6, cheer: Float = 0, sulk: Float = 0, gaze: Float = 0, wet: Float = 0, dry: Float = 0
     var wave: Float = 0, pout: Float = 0, lastS: Float = 0   // waving at someone just passed, pouting at being passed
     var knock = V3.zero, touched: Float = 0, squash: Float = 0, squashSpeed: Float = 0, fade: Float = 1, leaving = false   // bumps, springy landings, and fading out when right at the camera
@@ -129,13 +142,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     }
     private func reset(_ k: Kart, s: Float, lat: Float) {
         k.s = s; k.lateral = lat; k.pos = world.track.position(s, lateral: lat); k.heading = world.track.heading(s); k.speed = 0; k.steer = 0; k.vy = 0; k.grounded = true; k.air = 0; k.trick = 0; k.tricked = false
-        k.boost = 0; k.stun = 0; k.shield = 0; k.magnet = 0; k.tank = 0.3; k.afterBurn = 0; k.driftDir = 0; k.driftTime = 0; k.hop = false; k.slide = 0; k.draft = 0; k.finish = nil; k.lane = lat; k.laneTimer = 0; k.cheer = 0; k.sulk = 0; k.gaze = 0; k.wave = 0; k.pout = 0; k.lastS = s; k.wet = 0; k.knock = .zero; k.squash = 0; k.squashSpeed = 0; k.dry = 0; k.burning = false; k.nextBoost = .random(in: 5...12)
+        k.boost = 0; k.stun = 0; k.shield = 0; k.magnet = 0; k.tank = 0.3; k.afterBurn = 0; k.driftDir = 0; k.driftTime = 0; k.hop = false; k.fish = 0; k.fishDir = 0; k.pitCalm = 0; k.slide = 0; k.draft = 0; k.finish = nil; k.lane = lat; k.laneTimer = 0; k.cheer = 0; k.sulk = 0; k.gaze = 0; k.wave = 0; k.pout = 0; k.lastS = s; k.wet = 0; k.knock = .zero; k.squash = 0; k.squashSpeed = 0; k.dry = 0; k.burning = false; k.nextBoost = .random(in: 5...12)
         k.model.sparks.birthRate = 0; k.model.trail.birthRate = 0; k.model.dust.birthRate = 0; k.model.wake.birthRate = 0; k.model.splash.birthRate = 0; pose(k, 1)
     }
     func start(_ e: EventSpec, on w: World, ghost g: [Float], teach: Bool = false) {
         coach = teach ? Coach() : nil; joy = 0
         if w !== world { enter(w) }
-        spec = e; clearRace(); tally = Tally(); karts = [player]
+        spec = e; clearRace(); tally = Tally(); pits = []; rivalPit = 0; karts = [player]
         let pace = e.free?.rivals ?? .normal
         if e.kind == .race || (e.kind == .free && pace != .off) {
             var paints = Paint.all.map(\.id).filter { $0 != paintID }.shuffled()
@@ -175,13 +188,15 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if spec.kind != .trial { for (i, p) in t.gifts.enumerated() { let n = Game.giftNode([world.theme.accent, world.theme.accent2, 0x8C7BF0, 0x5FD0A8][i % 4], 0xFFF3C8); actors.addChildNode(n); gifts.append(Pickup(n, t.position(p.s, lateral: p.lat, up: 1.6))) } }
     }
 
+    private(set) var pits: [(by: Int, on: Int)] = []   // every PIT this race, by racer
+    private var rivalPit: Float = 0   // until a rival may PIT the player again
     var standings: [Kart] { karts.sorted { a, b in switch (a.finish, b.finish) { case let (x?, y?): x < y; case (_?, nil): true; case (nil, _?): false; default: a.s > b.s } } }
 
     // MARK: Loop
 
     func renderer(_ r: SCNSceneRenderer, updateAtTime t: TimeInterval) {
         frames += 1; let dt = last == 0 ? 1/60 : min(t - last, 0.1); last = t; SCNTransaction.animationDuration = 0
-        let n = max(1, Int((dt*61).rounded(.up))); for _ in 0..<n { update(Float(dt)/Float(n)) }
+        KartModel.frame = Float(dt); let n = max(1, Int((dt*61).rounded(.up))); for _ in 0..<n { update(Float(dt)/Float(n)) }
     }
     func update(_ dt: Float) {
         lock.lock(); let keys = held, axes = stick, jobs = queue; queue = []; lock.unlock(); jobs.forEach { $0(self) }
@@ -210,7 +225,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if spec.kind == .rush && phase == .racing && raceTime >= EventSpec.rushSeconds - 16 { sound?.hurry() }
         if spec.kind == .rush && phase == .racing && raceTime >= EventSpec.rushSeconds { player.finish = raceTime; finish() }
         if fullTank { player.tank = 1 }
-        bump(); rollYarn(dt); record(dt)
+        bump(dt); rollYarn(dt); record(dt)
         if let c = coach { let was = c.card; if phase == .finished || !c.update(player, tally, dt) { endLesson() } else if c.card != was { if c.card.number != was.number { sound?.play(.star) }; emit(.lesson(c.card)) } }
         // After the flag, pickups shrink out of the way of the finish camera.
         func clear(_ p: V3) -> Float { phase == .finished ? clamp((simd_distance(p, rig.camera.simdPosition) - 11)/5, 0.01, 1) : 1 }
@@ -329,15 +344,18 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         var top: Float = 38; if offroad { top *= 0.52 }
         if k.grounded && k.driftDir == 0 { top *= 1 - Drift.scrub*smooth(0.45, 1, abs(k.steer))*smooth(22, 36, k.speed) } // turning hard without drifting scrubs a little speed; a drift keeps it
         if k.boost > 0 { top += 14 }; if k.draft > 0.35 { top += 3.5 }
+        if k.fish > 0 { // the tail swings out and the kart is knocked off its line; steering against the swing catches it sooner
+            let catching = clamp(-c.steer*k.fishDir, 0, 1); k.heading += k.fishDir*0.9*(k.fish/Pit.time)*dt; k.speed -= k.speed*0.3*dt; k.fish = max(0, k.fish - dt*(1 + 1.5*catching)) }
+        k.pitCalm = max(0, k.pitCalm - dt)
         if k.stun > 0 { k.speed -= k.speed*2.4*dt; k.driftDir = 0; k.driftTime = 0 }
         else if c.gas > 0 || k.boost > 0 { let goal = top*(k.boost > 0 ? max(c.gas, 1) : c.gas); if k.speed < goal { k.speed = min(goal, k.speed + (k.boost > 0 ? 55 : 19*(1.15 - 0.6*k.speed/goal))*dt) } else { k.speed = max(goal, k.speed - (offroad ? 36 : 17)*dt) } }
         else if c.gas < 0 { k.speed = max(-10, k.speed + 46*c.gas*dt) } else { k.speed -= clamp(k.speed, -13*dt, 13*dt) }
 
         k.steer += (c.steer - k.steer)*ease(c.stick ? 18 : abs(c.steer) < abs(k.steer) || c.steer*k.steer < 0 ? 16 : 9, dt) // smooth into a turn, quick to straighten up
         if k.grounded {
-            if k.driftDir == 0 && c.drift && abs(c.steer) > 0.3 && k.speed > 15 && k.stun <= 0 { k.driftDir = c.steer > 0 ? 1 : -1; k.driftTime = 0; if mine { k.vy = 3.4; k.grounded = false; k.pos.y += 0.05; k.air = 0; k.tricked = true; k.hop = true } } // a little hop, not a jump: no trick spin, and nothing for landing it, even where the road falls away beneath it
+            if k.driftDir == 0 && c.drift && abs(c.steer) > 0.3 && k.speed > 15 && k.stun <= 0 && k.fish <= 0 { k.driftDir = c.steer > 0 ? 1 : -1; k.driftTime = 0; if mine { k.vy = 3.4; k.grounded = false; k.pos.y += 0.05; k.air = 0; k.tricked = true; k.hop = true } } // a little hop, not a jump: no trick spin, and nothing for landing it, even where the road falls away beneath it
             if k.driftDir != 0 {
-                let was = k.driftLevel, into = clamp(k.steer*k.driftDir, -1, 1); k.chargeRate = (into >= 0 ? 1 + 0.6*into : 1 + 0.5*into)*(abs(k.lateral) > t.half + 0.9 ? 0 : 1); k.driftTime += dt*k.chargeRate /* steering into the bend charges faster, out of it slower; off the road, not at all */; if !k.burning && k.afterBurn <= 0 { k.tank = min(1, k.tank + dt*(Drift.fill + Drift.fillStep*Float(was))*smooth(0, 0.35, k.driftTime)) } /* fills as the drift builds, but not while boosting, so the two can't run on each other */; if mine { tally.drift += dt; if k.driftLevel > was { sound?.play(.charge); onRumble(0.4, 0.9, 0.04) } }
+                let was = k.driftLevel, into = clamp(k.steer*k.driftDir, -1, 1); k.chargeRate = (into >= 0 ? 1 + 0.6*into : max(0, 1 + 2*into))*(abs(k.lateral) > t.half + 0.9 ? 0 : 1); k.driftTime += dt*k.chargeRate /* steering into the bend charges faster; steering out widens it but charges slower, and not at all past halfway, so a drift held straight down a straight earns nothing; off the road, nothing either */; if !k.burning && k.afterBurn <= 0 { k.tank = min(1, k.tank + dt*(Drift.fill + Drift.fillStep*Float(was))*smooth(0, 0.35, k.driftTime)) } /* fills as the drift builds, but not while boosting, so the two can't run on each other */; if mine { tally.drift += dt; if k.driftLevel > was { sound?.play(.charge); onRumble(0.4, 0.9, 0.04) } }
                 if !c.drift || k.speed < 12 { if k.speed >= 12 && k.driftTime > Drift.blue { k.boost = max(k.boost, k.driftTime > Drift.pink ? Drift.big : Drift.small); if mine { sound?.play(.boost) } }; k.driftDir = 0; k.driftTime = 0 }
             }
         } else if c.drift && !k.tricked && k.air > 0.16 { k.tricked = true; k.trick = 0.5; if mine { sound?.play(.trick) } }
@@ -378,14 +396,28 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if abs(k.lateral) > w { let l = clamp(k.lateral, -w, w), t = world.track.tangent(k.s); k.pos += Track.right(t)*(l - k.lateral); k.lateral = l; k.speed -= k.speed*1.3*dt
             let d = wrapAngle(atan2(t.x, t.z) - k.heading); if abs(d) < 1.5 { k.heading += d*ease(3.5, dt) }; if k === player && dt > 0 && k.speed > 9 && phase == .racing { scrape = 1; shake = max(shake, 0.1) } }
     }
-    private func bump() {
+    private func bump(_ dt: Float) {
+        rivalPit = max(0, rivalPit - dt)
         for i in karts.indices { for j in karts.indices where j > i {
             let a = karts[i], b = karts[j]; var d = b.pos - a.pos; guard abs(d.y) < 2.5 else { continue }; d.y = 0; let len = simd_length(d); guard len < 2.9 else { continue }
             d = len > 0.01 ? d/len : V3(1,0,0); a.pos -= d*(2.9 - len)/2; b.pos += d*(2.9 - len)/2; contain(a, 0); contain(b, 0)
             // Both karts get a shove in proportion to how hard they met, which wears off in a moment. After the line, karts only nudge apart
             let closing = simd_dot(a.forward*a.speed - b.forward*b.speed, d); guard a.touched <= 0 || b.touched <= 0, phase != .countdown, !(phase == .finished && (a.finish != nil || b.finish != nil)) else { continue }; let j = clamp(1.6 + closing*0.4, 1.6, 6.5); a.touched = 0.35; b.touched = 0.35; a.knock -= d*j; b.knock += d*j; a.squashSpeed -= j*0.16; b.squashSpeed -= j*0.16
+            if phase == .racing && a.grounded && b.grounded { if !pit(a, on: b) { _ = pit(b, on: a) } }
             if a === player || b === player { shake = max(shake, 0.1 + j*0.035); sound?.play(.bump); onRumble(0.25 + j*0.09, 0.45, 0.1); let o = a === player ? b : a; if j > 3.6 { sound?.voice(o.racer, happy: false, volume: 0.5, pan: clamp(o.lateral - player.lateral, -1, 1)*0.5) } }
         } }
+    }
+    /// A PIT, if `h` has just put its front into the back corner of `v` the way `Pit` says. Returns whether it landed.
+    private func pit(_ h: Kart, on v: Kart) -> Bool {
+        let rel = h.pos - v.pos, back = -simd_dot(rel, v.forward), side = simd_dot(rel, V3(cos(v.heading), 0, -sin(v.heading))) // v's left
+        guard h === player || (v === player && rivalPit <= 0), back > 0, Pit.corner.contains(atan2(abs(side), back)), simd_dot(h.forward, v.forward) > Pit.aligned, h.speed - v.speed > Pit.faster,
+              h.steer*(side > 0 ? -1 : 1) > Pit.into || wrapAngle(h.heading - v.heading)*(side > 0 ? -1 : 1) > Pit.angled, v.fish <= 0, v.pitCalm <= 0, v.stun <= 0, v.shield <= 0, v.finish == nil, h.finish == nil else { return false }
+        if h !== player { rivalPit = Pit.rivals }
+        v.fish = Pit.time; v.fishDir = side > 0 ? 1 : -1; v.pitCalm = Pit.calm; v.speed *= Pit.kept; h.speed *= Pit.cost; v.driftDir = 0; v.driftTime = 0 // the nose swings towards the side it was hit on, and any drift is lost
+        pits.append((h.racer.id, v.racer.id))
+        if h === player { popup("Fishtailed \(v.racer.name)", "burst.fill"); sound?.play(.trick); sound?.voice(v.racer, happy: false, volume: 0.6, pan: clamp(v.lateral - player.lateral, -1, 1)*0.5) }
+        if v === player { popup("Fishtail! Steer the other way", "arrow.uturn.backward"); onRumble(0.8, 0.5, 0.3); shake = max(shake, 0.5); sound?.voice(v.racer, happy: false, volume: 0.7) }
+        return true
     }
     private func collect(_ k: Kart, _ dt: Float) {
         let mine = k === player
@@ -432,10 +464,10 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let ds = cos(rel)*1.6, dl = -sin(rel)*1.6, fs = sin(rel)*1.2, fl = cos(rel)*1.2
         let wantPitch = k.grounded ? -atan2(t.support(k.s+ds, k.lateral+dl) - t.support(k.s-ds, k.lateral-dl), 3.2) : clamp(-k.vy*0.03, -0.35, 0.3), wantRoll = k.grounded ? clamp(-atan2(t.support(k.s+fs, k.lateral+fl) - t.support(k.s-fs, k.lateral-fl), 2.4), -0.3, 0.3) : 0
         k.pitch += (wantPitch - k.pitch)*ease(14, dt); k.roll += (wantRoll - k.roll)*ease(7, dt)
-        let spin = k.stun > 0 ? (1.15 - k.stun)/1.15*4 * .pi : 0, flip = k.trick > 0 ? (0.5 - k.trick)/0.5*2 * .pi : 0
+        let spin = k.stun > 0 ? (1.15 - k.stun)/1.15*4 * .pi : 0, flip = k.trick > 0 ? (0.5 - k.trick)/0.5*2 * .pi : 0, tail = k.fish > 0 ? k.fishDir*0.55*sin((1 - k.fish/Pit.time) * .pi) : 0
         m.root.simdPosition = k.pos + V3(0, k.stun > 0 ? sin(k.stun/1.15 * .pi)*0.9 : 0, 0); _ = f
-        m.root.simdOrientation = simd_quatf(angle: k.heading, axis: V3(0,1,0))*simd_quatf(angle: k.pitch, axis: V3(1,0,0))*simd_quatf(angle: -k.roll, axis: V3(0,0,1))*simd_quatf(angle: k.slide + spin + flip, axis: V3(0,1,0))
-        m.body.simdEulerAngles.z = k.steer*0.07*min(1, abs(k.speed)/20) + k.driftDir*0.07
+        m.root.simdOrientation = simd_quatf(angle: k.heading, axis: V3(0,1,0))*simd_quatf(angle: k.pitch, axis: V3(1,0,0))*simd_quatf(angle: -k.roll, axis: V3(0,0,1))*simd_quatf(angle: k.slide + spin + flip + tail, axis: V3(0,1,0))
+        m.body.simdEulerAngles.z = k.steer*0.07*min(1, abs(k.speed)/20) + k.driftDir*0.07 + m.sway
         // Springs: everything squashes a little when it lands or gets shoved
         k.squashSpeed += (-k.squash*320 - k.squashSpeed*17)*min(dt, 0.02); k.squash = clamp(k.squash + k.squashSpeed*min(dt, 0.02), -0.2, 0.14); m.body.simdScale = V3(1 - k.squash*0.45, 1 + k.squash, 1 - k.squash*0.45)
         // A rival right in front of the camera disappears until it moves on, so it never hides the road
