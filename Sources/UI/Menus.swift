@@ -136,7 +136,7 @@ struct GarageView: View { @Environment(AppModel.self) var app; @Namespace privat
     }
     private func tile<V: View>(_ id: Int, owned: Bool, @ViewBuilder _ v: () -> V) -> some View { let on = app.picks[app.tab.rawValue] == id; return Button { app.pick(id) } label: { v().overlay(alignment: .bottomTrailing) { if !owned { Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold)).padding(6).background(Color(hex: 0x1C1638).opacity(0.85), in: .circle) } }.opacity(owned || on ? 1 : 0.72).scaleEffect(on ? 1.08 : 1).frame(maxWidth: .infinity).contentShape(.rect) }.buttonStyle(.plain).modifier(HoverLight()) }
     private var action: some View {
-        let rich = app.save.coins >= app.price
+        let rich = app.sandbox || app.save.coins >= app.price // Sandbox unlocks for free
         return Button { app.confirmPick() } label: { HStack(spacing: 9) { if app.owned { Image(systemName: "checkmark"); Text("Equipped") } else if rich { Text("Unlock"); CoinIcon(size: 20); Text("\(app.price)").monospacedDigit() } else { Text("Need"); CoinIcon(size: 20); Text("\(app.price - app.save.coins) more").monospacedDigit() } }.font(.round(18)).foregroundStyle(app.owned ? .white : Color(hex: 0x2A1E44)).frame(maxWidth: .infinity).frame(height: 52).background(app.owned ? AnyShapeStyle(.white.opacity(0.14)) : AnyShapeStyle(.white.opacity(rich ? 1 : 0.5)), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight(dark: true)).disabled(app.owned).modifier(Shake(n: CGFloat(app.short)))
     } }
 

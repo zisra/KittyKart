@@ -21,6 +21,7 @@ final class Life {
     var residents: [Resident] = [], risers: [(node: SCNNode, home: V3, lift: Float, phase: Float)] = [], meteors: [(node: SCNNode, from: V3, dir: V3, phase: Float)] = [], beam: SCNNode?
     var whale: (node: SCNNode, tail: SCNNode, s: Float, from: V3, across: V3, splash: [SCNParticleSystem], sprays: [SCNNode], ripple: SCNNode)?; var leap: Float = -1
     var splashed: V3?   // where the whale just landed, for the game to play a splash; it clears it
+    var ripple: Float = -1   // seconds since the ripple where it landed began spreading, or -1
     static let ring = drawImage(128, 128) { c in c.setStrokeColor(CGColor(gray: 1, alpha: 1)); c.setLineWidth(14); c.strokeEllipse(in: CGRect(x: 10, y: 10, width: 108, height: 108)); c.setLineWidth(7); c.setStrokeColor(CGColor(gray: 1, alpha: 0.55)); c.strokeEllipse(in: CGRect(x: 32, y: 32, width: 64, height: 64)) }
     var mood: Float = 0.5, show: Float = 0
 }
@@ -228,9 +229,9 @@ extension World {
             // Splash where the arc actually meets the water: y = -8 + 33(1 - (2u - 1)²) crosses the water at u = (1 ∓ √(1 - (water + 8)/33))/2
             let r = max(0, 1 - ((theme.water ?? 0) + 8)/33).squareRoot(), up = (1 - r)/2, down = (1 + r)/2, before = (l.leap - dt)/3
             for (k, p) in w.splash.enumerated() { let c = k == 0 ? up : down, burst = flying && u > c - 0.015 && u < c + 0.05; p.birthRate = burst ? (k == 0 ? 800 : 1200) : flying && k == 0 && u >= c + 0.05 && u < c + 0.12 ? 220 : 0 }
-            if flying && before < down && u >= down && !st.calm { l.splashed = w.sprays[1].simdPosition
-                w.ripple.removeAllActions(); w.ripple.isHidden = false; w.ripple.simdScale = V3(0.6,0.6,0.6); w.ripple.opacity = 0.6
-                let spread = SCNAction.group([.scale(to: 2.4, duration: 2), .fadeOut(duration: 2)]); spread.timingMode = .easeOut; w.ripple.runAction(.sequence([spread, .hide()])) }
+            if flying && before < down && u >= down && !st.calm { l.splashed = w.sprays[1].simdPosition; l.ripple = 0 }
+            // The ripple spreads and fades over 2 s, easing out, on the world's own clock, so it waits when the game is paused
+            if l.ripple >= 0 { l.ripple += dt; let k = min(1, l.ripple/2), e = 1 - (1 - k)*(1 - k); w.ripple.isHidden = k >= 1; w.ripple.simdScale = V3(repeating: 0.6 + 1.8*e); w.ripple.opacity = CGFloat(0.6*(1 - e)); if k >= 1 { l.ripple = -1 } }
         }
     }
     private func nearestToCamera(_ c: V3) -> Float { nearest(c) }

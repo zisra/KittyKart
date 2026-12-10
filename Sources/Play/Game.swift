@@ -181,7 +181,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
 
     func renderer(_ r: SCNSceneRenderer, updateAtTime t: TimeInterval) {
         frames += 1; let dt = last == 0 ? 1/60 : min(t - last, 0.1); last = t; SCNTransaction.animationDuration = 0
-        let n = max(1, Int((dt*61).rounded(.up))); for _ in 0..<n { update(Float(dt)/Float(n)) }
+        KartModel.frame = Float(dt); let n = max(1, Int((dt*61).rounded(.up))); for _ in 0..<n { update(Float(dt)/Float(n)) }
     }
     func update(_ dt: Float) {
         lock.lock(); let keys = held, axes = stick, jobs = queue; queue = []; lock.unlock(); jobs.forEach { $0(self) }
@@ -435,7 +435,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let spin = k.stun > 0 ? (1.15 - k.stun)/1.15*4 * .pi : 0, flip = k.trick > 0 ? (0.5 - k.trick)/0.5*2 * .pi : 0
         m.root.simdPosition = k.pos + V3(0, k.stun > 0 ? sin(k.stun/1.15 * .pi)*0.9 : 0, 0); _ = f
         m.root.simdOrientation = simd_quatf(angle: k.heading, axis: V3(0,1,0))*simd_quatf(angle: k.pitch, axis: V3(1,0,0))*simd_quatf(angle: -k.roll, axis: V3(0,0,1))*simd_quatf(angle: k.slide + spin + flip, axis: V3(0,1,0))
-        m.body.simdEulerAngles.z = k.steer*0.07*min(1, abs(k.speed)/20) + k.driftDir*0.07
+        m.body.simdEulerAngles.z = k.steer*0.07*min(1, abs(k.speed)/20) + k.driftDir*0.07 + m.sway
         // Springs: everything squashes a little when it lands or gets shoved
         k.squashSpeed += (-k.squash*320 - k.squashSpeed*17)*min(dt, 0.02); k.squash = clamp(k.squash + k.squashSpeed*min(dt, 0.02), -0.2, 0.14); m.body.simdScale = V3(1 - k.squash*0.45, 1 + k.squash, 1 - k.squash*0.45)
         // A rival right in front of the camera disappears until it moves on, so it never hides the road

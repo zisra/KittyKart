@@ -74,7 +74,9 @@ extension KartModel {
                 case .low: put(sp, hoop(W*0.82, W*0.18), rubber, .zero, scale: V3(1,2.6,1), rot: turn); put(sp, rod(W*0.8, 0.36), dark, .zero, rot: turn); for a in 0..<7 { let t = Float(a)/7*2 * .pi; put(sp, block(0.42,W*0.7,0.09,0.03), chrome, V3(0,cos(t)*w*0.42,sin(t)*w*0.42), rot: V3(t,0,0)) }; put(sp, rod(W*0.17, 0.46), accent, .zero, rot: turn)
                 case .road: put(sp, hoop(W*0.7, W*0.3), rubber, .zero, scale: V3(1,1.45,1), rot: turn); put(sp, rod(W*0.62, 0.36), accent, .zero, rot: turn); put(sp, rod(W*0.2, 0.46), chrome, .zero, rot: turn); for a in 0..<5 { let t = Float(a)*1.2566; put(sp, rod(0.065, 0.4, 14), dark, V3(0,cos(t)*w*0.4,sin(t)*w*0.4), rot: turn) }
                 }
-                spinners.append((sp, w)); if z > 0 { steerers.append(st) } } }
+                // How far round the wheel's pattern repeats: knobs, spokes or bolts. The wheel never turns more than part of it in one frame (see animate)
+                let pitch: Float = 2 * .pi/[Tire.road: 5, .slick: 5, .knobbly: 14, .sweet: 1, .low: 7][kind]!
+                spinners.append((sp, w, pitch)); if z > 0 { steerers.append(st) } } }
         }
         put(driver, hoop(0.34, 0.065), dark, V3(0,1.42,0.78), rot: V3(0.5,0,0)); put(driver, rod(0.05, 0.7), chrome, V3(0,1.2,1.02), rot: V3(1.0,0,0)) // steering wheel
 
@@ -147,8 +149,8 @@ extension KartModel {
                 put(n, block(0.04,0.07,0.9,0.02), accent, V3(0,0.03,0.44)) }
             lights(0.34, 1.0, 1.9, 0.1); for x: Float in [-1,1] { put(body, orb(0.1), tail, V3(x*0.62,0.86,-2.06)); exhaust(x*0.5, 0.5, -2.15, 0.12, tilt: 0.1) }
             var fill: Float = 0
-            quirk = { [body] t, v, boost, dt in fill += ((boost ? 1 : min(1, abs(v)/36)) - fill)*ease(4, dt); canvas.simdScale = V3(1 + fill*5, 1, 1); canvas.simdEulerAngles.y = 0.08 + fill*0.18 + sin(t*7)*0.03*fill
-                body.simdEulerAngles.z = sin(t*2.2)*0.012*min(1, abs(v)/20) } // and a gentle roll, like a boat on a swell
+            quirk = { [unowned self] t, v, boost, dt in fill += ((boost ? 1 : min(1, abs(v)/36)) - fill)*ease(4, dt); canvas.simdScale = V3(1 + fill*5, 1, 1); canvas.simdEulerAngles.y = 0.08 + fill*0.18 + sin(t*7)*0.03*fill
+                sway = sin(t*2.2)*0.012*min(1, abs(v)/20) } // and a gentle roll, like a boat on a swell, which the game adds to the lean into a turn
             wheels([(1.18,1.28,0.48),(1.24,-1.3,0.54)], .road)
         default: // Standard: low nose, clean lines, small lights
             hull(paint, [(-2.02,0.66,0.42,0.9,3.4),(-1.4,0.8,0.32,0.92,3.4),(-0.4,0.84,0.3,0.82,3.4),(0.6,0.76,0.3,0.84,3.2),(1.4,0.58,0.32,0.78,2.8),(2.1,0.4,0.36,0.64,2.6),(2.5,0.28,0.4,0.55,2.4)])

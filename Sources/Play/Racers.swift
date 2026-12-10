@@ -77,13 +77,16 @@ final class KartModel {
     let root = SCNNode(), body = SCNNode(), driver = SCNNode(), head = SCNNode(), bubble: SCNNode, halo: SCNNode
     private let tail = SCNNode(), eyes = SCNNode(), arms = [SCNNode(), SCNNode()]
     private var scarf: [SCNNode] = []
-    var spinners: [(node: SCNNode, radius: Float)] = [], steerers: [SCNNode] = [], flames: [SCNNode] = []
+    var spinners: [(node: SCNNode, radius: Float, pitch: Float)] = [], steerers: [SCNNode] = [], flames: [SCNNode] = []
     var bodyPaint: [SCNMaterial] = [], accentPaint: [SCNMaterial] = [], glowPaint: [SCNMaterial] = [], under: SCNMaterial?
     /// The kart's own moving part: time, speed, boosting, seconds since last time.
     var quirk: (Float, Float, Bool, Float) -> Void = { _, _, _, _ in }
     let sparks = SCNParticleSystem(), trail = SCNParticleSystem(), dust = SCNParticleSystem(), wake = SCNParticleSystem(), splash = SCNParticleSystem()
     private let smiling = SCNNode(), frowning = SCNNode(), open = SCNNode(), glad = SCNNode()
-    private var spin: Float = 0
+    private var turned: [Float] = []
+    var sway: Float = 0   // a kart's own roll, such as a boat's, added to the lean into a turn
+    /// How long a drawn frame lasts. The game sets it every frame; physics may take several steps within one.
+    static var frame: Float = 1/60
     /// Springy parts: floppy ears, a bow, the charm. Each swings about the way it was built, pushed by speeding up, turning and bumps.
     private struct Wobble { let node: SCNNode, rest: simd_quatf, gain: Float; var a = V2.zero, v = V2.zero }
     private var wobbles: [Wobble] = [], lastSpeed: Float = 0, lastLift: Float = 0
@@ -331,7 +334,10 @@ final class KartModel {
 
     func animate(speed: Float, steer: Float, time: Float, dt: Float, boosting: Bool, cheer: Float, sulk: Float = 0, gaze: Float = 0, shock: Bool = false, wave: Float = 0, pout: Float = 0) {
         let joy = (cheer > 0.45 || wave > 0.35) && sulk < 0.3, sad = sulk > 0.4 || pout > 0.35; glad.isHidden = !joy; eyes.isHidden = joy; open.isHidden = !(joy || shock); frowning.isHidden = !sad || shock; smiling.isHidden = joy || shock || sad
-        spin += speed*dt; for s in spinners { s.node.simdEulerAngles.x = (spin/s.radius).truncatingRemainder(dividingBy: 2 * .pi) }; for s in steerers { s.simdEulerAngles.y = steer*0.42 }
+        // A wheel turning nearly a whole knob or spoke between frames looks frozen, or as if it rolls backwards. So in one drawn frame it turns
+        // at most 40% of the way to the next one: always plainly forwards, and still a blur of tread at speed. The game says how long a frame is.
+        if turned.count != spinners.count { turned = spinners.map { _ in 0 } }
+        for (i, s) in spinners.enumerated() { let most = 0.4*s.pitch*dt/max(KartModel.frame, dt); turned[i] = (turned[i] + clamp(speed*dt/s.radius, -most, most)).truncatingRemainder(dividingBy: 2 * .pi); s.node.simdEulerAngles.x = turned[i] }; for s in steerers { s.simdEulerAngles.y = steer*0.42 }
         head.simdEulerAngles = V3(sin(time*3)*0.03 - (boosting ? 0.1 : 0) - cheer*0.12 + sulk*0.34, steer*0.25 + gaze*(1 - sulk) + sulk*sin(time*1.1)*0.16 + pout*sin(time*11)*0.2, sin(time*2.3)*0.04 - steer*0.1 + cheer*sin(time*8)*0.12)
         tail.simdEulerAngles.z = sin(time*4)*0.22
         let blink = (time*0.31).truncatingRemainder(dividingBy: 1); eyes.simdScale.y = 1; for e in eyes.childNodes { e.simdScale.y = blink > 0.965 || (blink > 0.9 && blink < 0.925) ? 0.12 : shock ? 1.25 : 1 - sulk*0.45 }
