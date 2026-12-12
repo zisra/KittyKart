@@ -19,7 +19,7 @@ enum Toon {
         let l = look; for (k, v) in [("kha", l.hard.x), ("khb", l.hard.y), ("kkeep", l.keep), ("kfelt", l.felt), ("krim", l.rim), ("kgloss", l.gloss), ("kstyle", l.style.rawValue)] { m.setValue(NSNumber(value: v), forKey: k) }
         // Sugar glass is see-through: racers and kart shells show their own far side and what's behind them. Tyres and scenery stay solid.
         let f = (m.value(forKey: "kfin") as? NSNumber)?.floatValue ?? 1, see = l.style == .glass && f <= Surface.hard.rawValue
-        m.transparent.contents = see ? NSColor(white: 0, alpha: 0.72) : nil; m.transparencyMode = see ? .dualLayer : .default // `transparency` alone is ignored by these materials; the transparent slot is not
+        m.transparent.contents = see ? NSColor(white: 0, alpha: 0.72) : nil; m.transparencyMode = see ? .singleLayer : .default // `transparency` alone is ignored by these materials; the transparent slot is not
     }
     private static func dressInk(_ m: SCNMaterial) {
         let l = look; for (k, v) in [("kow", l.width), ("kof", l.fadeFrom), ("kot", l.fadeTo), ("kinkp", l.inkPower), ("kinkw", l.inkMix), ("kinkj", l.jitter), ("kstyle", l.style.rawValue)] { m.setValue(NSNumber(value: v), forKey: k) }
@@ -70,7 +70,7 @@ enum Toon {
     else if(kstyle<3.5){ // Retro 64: small blocky textures, read without smoothing
       float kt=kk_h3(floor(kP*(ksce>.5?1.1:6.5))); _output.color.rgb*=.95+.1*kt*(1.-kmet); }
     else if(kstyle>4.5){ // Sugar Glass: deeper colour through thick middles, light passing right through thin edges and from behind, clouds suspended inside, frost on top
-      float ka=khar+kplu*.9+ksce*.8+kmet*.25; float3 kVo=normalize(kToP*kV); float kin=kk_n3((kP-kVo*.5)*2.4)*.6+kk_n3((kP-kVo*1.1)*5.)*.4, kfr=kk_n3(kP*34.);
+      float ka=khar+kplu*.9+ksce*.8+kmet*.25; float3 kVo=normalize(kToP*kV); float kin=ksce>.5?.5:kk_n3((kP-kVo*.7)*3.), kfr=kk_h3(floor(kP*40.)); // scenery is mostly far away: no clouds inside, which saves most of the cost
       float kwh=min(kd.r,min(kd.g,kd.b)); float3 ksat=saturate(mix(float3(dot(kd,float3(.2126,.7152,.0722))),kd,1.6)), kdeep=ksat*ksat*ksat*ksat*mix(float3(1.),float3(.42,.6,.86),kwh); // clear sugar looks faintly blue where it's thick
       float3 kbody=mix(mix(ksat,float3(1.),.3),kdeep,saturate(pow(kNV,1.4)*(.35+.9*kin))); float kwr=saturate((kl+.6)/1.6), ktr=pow(saturate(dot(-kV,kL)),3.)*(1.-kNV*.6), kfs=pow(1.-kNV,3.);
       float3 kbq=(kP-kVo*.35)*9.; float kbb=step(.965,kk_h3(floor(kbq)))*smoothstep(.36,.12,length(fract(kbq)-.5))*smoothstep(.2,.8,kNV); // round bubbles, deep inside
@@ -160,7 +160,8 @@ struct Look: Equatable {
     var width: Float, fadeFrom: Float, fadeTo: Float, inkPower: Float, inkScale: V3, inkBase: V3, inkMix: Float
     /// The picture as a whole: saturation and contrast on top of each world's, glow, vignette, a tint, and paper grain.
     var saturation: Float, contrast: Float, bloom: Float, vignette: Float, tint: V3, paper: Float
-    /// The look's own surface in the shaders, and any drawing over the finished picture (see `Post`).
+    /// The look's own surface in the shaders, and any drawing over the finished picture (see `Post`). Looks with a screen pass keep `bloom` at 0:
+    /// SceneKit's glow and a technique together cost about 1.7 ms a frame, far more than either alone.
     var style: Style = .plain
     /// How much outlines wander, from 0 (steady) to 1 (a brush line that thins out and breaks).
     var jitter: Float = 0
@@ -195,7 +196,7 @@ struct Look: Equatable {
         // Painted on rough paper: washes that pool at edges and shadows, brush lines that wander and break
         Look(id: 5, name: "Watercolor", hard: SIMD2(-0.2, 0.7), keep: 0.5, felt: 0, rim: 0.15, gloss: 0,
              width: 0.0024, fadeFrom: 30, fadeTo: 72, inkPower: 1.5, inkScale: V3(0.55,0.48,0.6), inkBase: V3(0.1,0.12,0.22), inkMix: 0.3,
-             saturation: 0.96, contrast: 0, bloom: 0.5, vignette: 0.16, tint: V3(1.02,1,0.96), paper: 0, style: .wash, jitter: 1),
+             saturation: 0.96, contrast: 0, bloom: 0, vignette: 0.16, tint: V3(1.02,1,0.96), paper: 0, style: .wash, jitter: 1),
         // A late-90s console: a small picture blown up with square pixels, few colours with a fine dither, stepped light, swimming corners and thick fog
         Look(id: 6, name: "Retro 64", hard: SIMD2(0.1, 0.35), keep: 0.1, felt: 0, rim: 0, gloss: 0,
              width: 0, fadeFrom: 38, fadeTo: 80, inkPower: 1, inkScale: V3(0.42,0.36,0.44), inkBase: V3(0.09,0.05,0.12), inkMix: 0.3,
@@ -203,7 +204,7 @@ struct Look: Equatable {
         // A two-drum print: three inks in halftone dots, slightly out of register, overprinting into dark shadows on warm paper
         Look(id: 7, name: "Risograph", hard: SIMD2(0.05, 0.35), keep: 0.25, felt: 0, rim: 0.2, gloss: 0,
              width: 0.0016, fadeFrom: 30, fadeTo: 70, inkPower: 1, inkScale: V3(0.2,0.2,0.3), inkBase: V3(0.02,0.03,0.1), inkMix: 0.4,
-             saturation: 1.1, contrast: 0.08, bloom: 0.3, vignette: 0, tint: V3(1,1,1), paper: 0, style: .riso),
+             saturation: 1.1, contrast: 0.08, bloom: 0, vignette: 0, tint: V3(1,1,1), paper: 0, style: .riso),
         // Sculpted candy: frosted coloured glass, glowing from inside, deeper in the middle and bright at the edges
         Look(id: 8, name: "Sugar Glass", hard: SIMD2(-0.3, 0.9), keep: 0.7, felt: 0, rim: 0.5, gloss: 0,
              width: 0, fadeFrom: 38, fadeTo: 80, inkPower: 1, inkScale: V3(0.42,0.36,0.44), inkBase: V3(0.09,0.05,0.12), inkMix: 0.3,

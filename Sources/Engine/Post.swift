@@ -21,8 +21,10 @@ enum Post {
         guard let f = l.style.post, let library else { return nil }; if let t = made[l.style] { return t }
         let inputs: [String: String] = ["colorSampler": "COLOR", "depthSampler": "DEPTH", "kfog": "kfog_k", "kcam": "kcam_k", "washSampler": "kk_washed"]
         var passes: [String: Any] = ["kk_post": ["draw": "DRAW_QUAD", "metalVertexShader": "kk_quad", "metalFragmentShader": f, "inputs": inputs, "outputs": ["color": "COLOR"]]], sequence = ["kk_post"]
-        if l.style == .wash { passes["kk_soak"] = ["draw": "DRAW_QUAD", "metalVertexShader": "kk_quad", "metalFragmentShader": "kk_soak", "inputs": ["colorSampler": "COLOR"], "outputs": ["color": "kk_washed"]]; sequence.insert("kk_soak", at: 0) } // the washes are worked out at half size, which suits them and costs a quarter
-        guard let t = SCNTechnique(dictionary: ["passes": passes, "sequence": sequence, "targets": ["kk_washed": ["type": "color", "format": "rgba16f", "scaleFactor": 0.5]],
+        if l.style == .wash { // the washes are worked out from a half-size copy, which suits them and reads a quarter as much
+            passes["kk_half"] = ["draw": "DRAW_QUAD", "metalVertexShader": "kk_quad", "metalFragmentShader": "kk_half", "inputs": ["colorSampler": "COLOR"], "outputs": ["color": "kk_small"]]
+            passes["kk_soak"] = ["draw": "DRAW_QUAD", "metalVertexShader": "kk_quad", "metalFragmentShader": "kk_soak", "inputs": ["colorSampler": "kk_small"], "outputs": ["color": "kk_washed"]]; sequence.insert(contentsOf: ["kk_half", "kk_soak"], at: 0) }
+        guard let t = SCNTechnique(dictionary: ["passes": passes, "sequence": sequence, "targets": ["kk_small": ["type": "color", "format": "rgba16f", "scaleFactor": 0.5], "kk_washed": ["type": "color", "format": "rgba16f", "scaleFactor": 0.5]],
                                                 "symbols": ["kfog_k": ["type": "vec4"], "kcam_k": ["type": "vec4"]]]) else { return nil }
         t.library = library; made[l.style] = t; return t
     }
@@ -61,22 +63,22 @@ enum Post {
     // pigment, so highlights are the paper itself. Pigment pools where one wash meets another, lies thicker in some places than
     // others, and settles into the paper's tooth.
     static float3 kg(float3 c){ return sqrt(max(c,0.)); }
+    fragment half4 kk_half(KO in [[stage_in]], texture2d<float, access::sample> colorSampler [[texture(0)]]) { constexpr sampler s(filter::linear,address::clamp_to_edge); return half4(half3(kg(colorSampler.sample(s,in.uv).rgb)),1.); }
     fragment half4 kk_soak(KO in [[stage_in]], texture2d<float, access::sample> colorSampler [[texture(0)]]) {
       constexpr sampler s(filter::linear,address::clamp_to_edge);
       float2 sz=float2(colorSampler.get_width(),colorSampler.get_height()), px=in.uv*sz; float u=sz.y/1100.; float2 q=px/u;
       float2 w=float2(kn(q/48.),kn(q/48.+19.))-.5; w+=(float2(kn(q/11.+5.),kn(q/11.+41.))-.5)*.45; float2 uv=in.uv+w*3.6*u/sz;
-      float3 c=kg(colorSampler.sample(s,uv).rgb), acc=c, lo=c, hi=c; float wt=1.;
-      for(int i=0;i<10;i++){ float a=float(i)*2.39996, r=(i<5?3.6:10.)*u; float3 x=kg(colorSampler.sample(s,uv+float2(cos(a),sin(a))*r/sz).rgb), dx=x-c; float k=1./(1.+dot(dx,dx)*60.); k*=k; acc+=x*k; wt+=k; if(i<5){ lo=min(lo,x); hi=max(hi,x); } }
-      return half4(half3(acc/wt),half(saturate(length(hi-lo)*1.7-.1)));
+      float3 c=colorSampler.sample(s,uv).rgb, acc=c, lo=c, hi=c; float wt=1.;
+      for(int i=0;i<8;i++){ float a=float(i)*2.39996, r=(i<4?3.6:10.)*u; float3 x=colorSampler.sample(s,uv+float2(cos(a),sin(a))*r/sz).rgb, dx=x-c; float k=1./(1.+dot(dx,dx)*60.); k*=k; acc+=x*k; wt+=k; if(i<4){ lo=min(lo,x); hi=max(hi,x); } }
+      float3 a=acc/wt; float e=saturate(length(hi-lo)*1.7-.1);
+      const float3 paper=float3(.985,.962,.915); float3 d=saturate(1.-a/paper); d=saturate((d-.035)/.965); // the faintest colour is left as bare paper
+      d*=(.8+.38*(kn(q/170.)*.6+kn(q/62.+7.)*.4))*(1.+.6*e); return half4(half3(paper*(1.-saturate(d))),1.);
     }
     fragment half4 kk_wash(KO in [[stage_in]], texture2d<float, access::sample> colorSampler [[texture(0)]], texture2d<float, access::sample> washSampler [[texture(1)]]) {
       constexpr sampler s(filter::linear,address::clamp_to_edge);
       float2 sz=float2(colorSampler.get_width(),colorSampler.get_height()), px=in.uv*sz; float u=sz.y/1100.; float2 q=px/u;
-      float4 w=washSampler.sample(s,in.uv); float3 a=w.rgb; float e=w.a, al=colorSampler.sample(s,in.uv).a;
-      const float3 paper=float3(.985,.962,.915); float3 d=saturate(1.-a/paper); d=saturate((d-.035)/.965); // the faintest colour is left as bare paper
-      float turb=kn(q/170.)*.6+kn(q/62.+7.)*.4, tooth=kn(q/2.3)*.7+kh(floor(q*.6))*.3, dm=max(d.r,max(d.g,d.b));
-      d*=(.8+.38*turb)*(1.+.6*e)*(.9+.24*tooth*smoothstep(.04,.45,dm));
-      float3 col=paper*(1.-saturate(d)); col*=1.-.05*(kn(float2(q.x/18.,q.y/2.6)+9.)-.5)-.03*(tooth-.5);
+      float3 col=washSampler.sample(s,in.uv).rgb; float al=colorSampler.sample(s,in.uv).a, dm=1.-min(col.r,min(col.g,col.b)), tooth=kn(q/2.3)*.7+kn(q/5.5+3.)*.3;
+      col*=1.-(tooth-.5)*(.06+.22*smoothstep(.04,.45,dm))-.05*(kn(float2(q.x/18.,q.y/2.6)+9.)-.5); // pigment settles into the paper's tooth
       col*=col; return half4(half3(col*al),al);
     }
 
@@ -102,7 +104,7 @@ enum Post {
       float2 sz=float2(colorSampler.get_width(),colorSampler.get_height()), px=in.uv*sz; float u=sz.y/1100.; float2 q=px/u, o=u/sz;
       const float3 paper=float3(.93,.86,.72), tb=float3(.04,.42,.74), tp=float3(1.,.09,.4), ty=float3(1.,.83,.03);
       float4 c0=colorSampler.sample(s,in.uv);
-      float3 cb=pow(saturate(colorSampler.sample(s,in.uv+float2(1.7,-.9)*o).rgb/paper),float3(.45)), cp=pow(saturate(colorSampler.sample(s,in.uv+float2(-1.3,1.2)*o).rgb/paper),float3(.45)), cy=pow(saturate(c0.rgb/paper),float3(.45));
+      float3 cb=sqrt(saturate(colorSampler.sample(s,in.uv+float2(1.7,-.9)*o).rgb/paper)), cp=sqrt(saturate(colorSampler.sample(s,in.uv+float2(-1.3,1.2)*o).rgb/paper)), cy=sqrt(saturate(c0.rgb/paper));
       float ab=saturate((1.-cb.r)*1.55-.04), ap=saturate((1.-cp.g)*1.6-(1.-cp.r)*.55-.03), ay=saturate((1.-cy.b)*1.5-(1.-cy.r)*.35-.03); ab=sqrt(ab)*ab; ap=mix(ap,sqrt(ap),.4); ay=mix(ay,sqrt(ay),.4);
       float2 gq=floor(q*.8); ab*=.86+.28*kh(gq+3.); ap*=.86+.28*kh(gq+31.); ay*=.86+.28*kh(gq+57.);
       float S=6.6; float vb=kdot(q,ab,.26,S), vp=kdot(q,ap,1.31,S), vy=kdot(q,ay,.79,S);
