@@ -18,7 +18,7 @@ enum DevTools {
         s.lightingEnvironment.contents = Shaders(t: Theme.meadow, length: 1).environment(); s.lightingEnvironment.intensity = 1.5
         c.camera = SCNCamera(); c.camera!.fieldOfView = fov; c.camera!.zNear = 0.1; c.simdPosition = eye; c.simdLook(at: look, up: V3(0,1,0), localFront: V3(0,0,-1)); s.rootNode.addChildNode(c)
         let d = SCNNode(); d.light = SCNLight(); d.light!.type = .directional; d.light!.intensity = 900; Toon.setSun(color: .white, intensity: 900); d.simdEulerAngles = V3(-0.7,0.5,0); s.rootNode.addChildNode(d)
-        r.scene = s; r.pointOfView = c; SCNTransaction.flush(); return r.snapshot(atTime: 0, with: size > 0 ? CGSize(width: size, height: size) : CGSize(width: width, height: height), antialiasingMode: .multisampling4X)
+        r.scene = s; r.pointOfView = c; Post.attach(r); SCNTransaction.flush(); return r.snapshot(atTime: 0, with: size > 0 ? CGSize(width: size, height: size) : CGSize(width: width, height: height), antialiasingMode: .multisampling4X)
     }
     /// Every racer's faces, in a row: calm, celebrating, sulking, surprised. `--cast folder`
     static func cast(_ dir: String) {
@@ -98,23 +98,32 @@ enum DevTools {
         Toon.setLook(Look.all[0])
     }
 
-    /// The same scenes in every look, side by side, to keep the looks distinct: `--looks folder`. Racers are left out; karts, coins and scenery are in.
-    static func looks(_ dir: String) {
+    /// The same scenes in every look, side by side, to keep the looks distinct: `--looks folder [world]`. A racer, karts, coins and scenery in every world,
+    /// then one sheet a world with every look on it.
+    static func looks(_ dir: String, only: Int? = nil) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil); Post.attach(r); let W = 960, H = 600
         func paper(_ i: NSImage, _ l: Look) -> NSImage { guard l.paper > 0 else { return i }; let o = NSImage(size: i.size); o.lockFocus(); i.draw(at: .zero, from: .zero, operation: .copy, fraction: 1); NSColor(srgbRed: 0.96, green: 0.9, blue: 0.8, alpha: 0.1).setFill(); NSRect(origin: .zero, size: i.size).fill(using: .sourceOver)
             let g = Paper.grainImage; var y: CGFloat = 0; while y < i.size.height { var x: CGFloat = 0; while x < i.size.width { g.draw(at: NSPoint(x: x, y: y), from: .zero, operation: .sourceOver, fraction: CGFloat(l.paper)); x += g.size.width }; y += g.size.height }; o.unlockFocus(); return o }
+        let worlds = Theme.all.filter { only == nil || only == $0.id }; var shots: [Int: [NSImage]] = [:]
         for l in Look.all { Toon.setLook(l)
-            for (t, f) in [(0, Float(0.27)), (2, 0.52), (3, 0.03)] {
-                let w = World(Theme.all[t]), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[2], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera
-                g.park(); g.update(1/60); g.player.model.driver.isHidden = true; let c = g.rig.camera; c.camera!.fieldOfView = 58
-                let k = g.player; let s = w.track.length*f; k.s = s; k.pos = w.track.position(s, lateral: 1); k.heading = w.track.heading(s); g.update(1/60); g.player.model.driver.isHidden = true
+            for t in worlds {
+                let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[2], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; Post.refresh()
+                let f: Float = [0.27, 0.62, 0.52, 0.03, 0.4][t.id]
+                g.park(); g.update(1/60); let c = g.rig.camera; c.camera!.fieldOfView = 58
+                let k = g.player; let s = w.track.length*f; k.s = s; k.pos = w.track.position(s, lateral: 1); k.heading = w.track.heading(s); g.update(1/60)
                 c.simdPosition = w.track.position(s - 9, lateral: -2.5, up: 3.6); c.simdLook(at: w.track.position(s + 14, lateral: 1, up: 1.2), up: V3(0,1,0), localFront: V3(0,0,-1)); w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush()
-                write(paper(r.snapshot(atTime: 1, with: CGSize(width: 960, height: 600), antialiasingMode: .multisampling4X), l), "\(dir)/\(l.id)-world\(t).jpg")
+                let i = paper(r.snapshot(atTime: 1, with: CGSize(width: W, height: H), antialiasingMode: .multisampling4X), l); write(i, "\(dir)/\(l.id)-world\(t.id).jpg"); shots[t.id, default: []].append(i)
             }
-            let m = KartModel(Racer.all[0], paint: Paint.all[2], chassis: Chassis.all[0]); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true
-            write(paper(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,0.75,0), fov: 30, size: 600, back: NSColor(srgbRed: 0.55, green: 0.62, blue: 0.75, alpha: 1)), l), "\(dir)/\(l.id)-kart.jpg")
+            let m = KartModel(Racer.all[0], paint: Paint.all[2], chassis: Chassis.all[0]); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }
+            write(paper(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,1.2,0), fov: 34, size: 600, back: NSColor(srgbRed: 0.55, green: 0.62, blue: 0.75, alpha: 1)), l), "\(dir)/\(l.id)-kart.jpg")
         }
+        for (t, list) in shots { let cols = 3, sw = W/2, sh = H/2, rows = (list.count + cols - 1)/cols // every look of one world, named, on one sheet
+            let sheet = NSImage(size: NSSize(width: sw*cols, height: sh*rows)); sheet.lockFocus(); NSColor.black.setFill(); NSRect(origin: .zero, size: sheet.size).fill()
+            for (k, i) in list.enumerated() { let x = (k % cols)*sw, y = (rows - 1 - k/cols)*sh; i.draw(in: NSRect(x: x, y: y, width: sw, height: sh))
+                let a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 15, weight: .bold), .foregroundColor: NSColor.white, .backgroundColor: NSColor(white: 0, alpha: 0.55)]
+                NSAttributedString(string: " \(Look.all[k].name) ", attributes: a).draw(at: NSPoint(x: x + 8, y: y + 8)) }
+            sheet.unlockFocus(); write(sheet, "\(dir)/sheet-world\(t).jpg") }
         Toon.setLook(Look.all[0])
     }
 
@@ -398,6 +407,21 @@ enum DevTools {
             try? fm.removeItem(at: old.deletingLastPathComponent()); try? fm.removeItem(at: new.deletingLastPathComponent()) }
         let s = tourSave(); s.write(); let disk = try! Data(contentsOf: Save.url), m = AppModel(save: s, sound: nil, persist: true); m.curtain = false
         check(s.nextEvent(in: 0) == 1 && s.nextEvent(in: 1) == 1 && s.nextEvent(in: 2) == 1, "the worlds screen points at stars still to earn")
+        do { // the looks: nine of them, a save that chose Clay Toy opens in Pearlescent, and each one switches live, reaching every material and the screen
+            check(Look.all.map(\.name) == ["Soft Plush", "Cel Anime", "Storybook", "Pearlescent", "Candy Pop", "Watercolor", "Retro 64", "Risograph", "Sugar Glass"] && Look.all.enumerated().allSatisfy { $0.offset == $0.element.id }, "nine looks, each where its number says")
+            var old = Save(); old.look = 3; let back = try? JSONDecoder().decode(Save.self, from: JSONEncoder().encode(old))
+            check(back.map { Look.saved($0.look).name } == "Pearlescent" && Look.saved(nil).name == "Soft Plush" && Look.saved(42).name == "Sugar Glass", "a save that chose Clay Toy opens in Pearlescent; no look is Soft Plush; a look from a newer game is the last")
+            let probe = Toon.register(SCNMaterial(), .hard), screen = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil); Post.attach(screen); let first = m.look.id; var bad: [String] = []
+            for _ in Look.all { m.setLook(m.look.id + 1); let l = m.look
+                if Toon.look != l || m.save.look != l.id || (probe.value(forKey: "kstyle") as? NSNumber)?.floatValue != l.style.rawValue || (screen.technique != nil) != (l.style.post != nil && Post.ready) { bad.append(l.name) } }
+            m.save.look = s.look; try? disk.write(to: Save.url) // as it was, so the checks on the save file below still hold
+            check(bad.isEmpty && m.look.id == first, "every look switches live, wraps round, and reaches the materials and the screen\(bad.isEmpty ? "" : " (not: \(bad.joined(separator: ", ")))")")
+            check(Post.ready, "the looks' screen shaders compile")
+            var blank: [String] = [] // every look's shaders compile: a lit ball shows, not nothing
+            for l in Look.all { Toon.setLook(l); let ball = SCNNode(geometry: orb(1)); ball.geometry!.materials = [material(0xFF7DBA, .paint(0))]
+                let i = studio(ball, eye: V3(0, 0, 4), look: .zero, fov: 40, size: 48), b = NSBitmapImageRep(data: i.tiffRepresentation!)!, c = b.colorAt(x: 24, y: 24)
+                if (c?.alphaComponent ?? 0) < 0.5 || (c?.redComponent ?? 0) < 0.2 { blank.append(l.name) } }
+            Toon.setLook(m.look); check(blank.isEmpty, "every look's shaders compile and draw\(blank.isEmpty ? "" : " (blank: \(blank.joined(separator: ", ")))")") }
 
         do { // a brand new player: the lesson runs, follows what they do, and can be skipped
             let n = AppModel(save: Save(), sound: nil, persist: false); n.curtain = false; n.startEvent(); for _ in 0..<100 where n.screen != .race { wait(0.1) }; check(n.lesson?.step == .drive && !n.hints, "the first race teaches"); let g = n.game
@@ -478,25 +502,29 @@ enum DevTools {
         func texture(_ f: MTLPixelFormat, _ samples: Int) -> MTLTexture { let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: W, height: H, mipmapped: false); d.usage = [.renderTarget, .shaderRead]; d.storageMode = .private; if samples > 1 { d.textureType = .type2DMultisample; d.sampleCount = samples }; return gpu.makeTexture(descriptor: d)! }
         let pass = MTLRenderPassDescriptor(); pass.colorAttachments[0].texture = texture(.bgra8Unorm_srgb, 4); pass.colorAttachments[0].resolveTexture = texture(.bgra8Unorm_srgb, 1); pass.colorAttachments[0].loadAction = .clear; pass.colorAttachments[0].storeAction = .multisampleResolve
         pass.depthAttachment.texture = texture(.depth32Float, 4); pass.depthAttachment.loadAction = .clear; pass.depthAttachment.clearDepth = 1; pass.depthAttachment.storeAction = .dontCare
+        // `look=N` draws in that look; `timeonly` skips the pictures and only times
+        let arg = CommandLine.arguments, quick = arg.contains("timeonly"); if let n = arg.first(where: { $0.hasPrefix("look=") }).flatMap({ Int($0.dropFirst(5)) }) { Toon.setLook(Look.saved(n)) }
         for t in made.map({ [$0] }) ?? Theme.all where made != nil || only == nil || only == t.id {
-            let t0 = Date(), w = World(t), built = Date().timeIntervalSince(t0), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; var now = 1.0
+            let t0 = Date(), w = World(t), built = Date().timeIntervalSince(t0), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; Post.attach(r); var now = 1.0
             g.park(); g.update(dt); g.player.model.root.isHidden = true; let c = g.rig.camera; c.camera!.fieldOfView = 62
-            for (n, f, side, up, ahead, lift) in [("a", 0.03, -2, 4.2, 34, 4), ("b", 0.27, 2, 4.2, 34, 4), ("c", 0.52, -2, 4.2, 34, 4), ("d", 0.78, 2, 4.2, 34, 4), ("e", 0.9, 0, 16, 60, 24), ("f", 0.4, 0, 24, 70, 20)] as [(String, Float, Float, Float, Float, Float)] {
+            for (n, f, side, up, ahead, lift) in (quick ? [] : [("a", 0.03, -2, 4.2, 34, 4), ("b", 0.27, 2, 4.2, 34, 4), ("c", 0.52, -2, 4.2, 34, 4), ("d", 0.78, 2, 4.2, 34, 4), ("e", 0.9, 0, 16, 60, 24), ("f", 0.4, 0, 24, 70, 20)]) as [(String, Float, Float, Float, Float, Float)] {
                 let s = w.track.length*f; c.simdPosition = w.track.position(s, lateral: side, up: up); c.simdLook(at: w.track.position(s + ahead, up: lift), up: V3(0,1,0), localFront: V3(0,0,-1)); w.update(time: 20, camera: c.simdPosition); SCNTransaction.flush()
                 write(r.snapshot(atTime: now, with: CGSize(width: 1280, height: 800), antialiasingMode: .multisampling4X), "\(dir)/\(t.id)-\(n).jpg") }
             func shoot(_ name: String, _ p: V3, _ look: V3, _ st: Stage, at time: Float = 20) { c.simdPosition = p; c.simdLook(at: look, up: V3(0,1,0), localFront: V3(0,0,-1)); w.update(time: time, camera: p, stage: st); SCNTransaction.flush(); write(r.snapshot(atTime: now, with: CGSize(width: 1280, height: 800), antialiasingMode: .multisampling4X), "\(dir)/\(t.id)-\(name).jpg") }
+            if !quick {
             let at: Float = [0.905, 0.535, 0.478, 0.452, 0.245][t.id]*w.track.length, gap: Float = [62, 74, 14, 34, 70][t.id]; var st = Stage(); st.racing = true; st.progress = 0.5; st.lead = 1e5; st.fresh = true // the showpiece, then closer, then from the air
             if t.id == 1 { st.s = at - 90; st.player = w.track.position(at - 90); st.dt = 0.01; w.update(time: 20, camera: st.player, stage: st); st.dt = 1.3; w.update(time: 21, camera: st.player, stage: st); st.dt = 0 }
             for (n, d, up) in [("s1", gap, 5), ("s2", gap*0.35, 5.5), ("s3", 90, 42)] as [(String, Float, Float)] { shoot(n, w.track.position(at - d, up: up), w.track.position(at + (n == "s3" ? 20 : 6), up: n == "s3" ? 4 : 8 + up*0.5), st) }
             st.dt = 0.5; st.fresh = false; for (k, q) in w.life.residents.enumerated().filter({ [0, 4, 7, 12].contains($0.offset) }) { st.player = w.track.position(w.nearest(q.home)); for _ in 0..<6 { w.update(time: 20, camera: st.player, stage: st) }; let d = simd_normalize(st.player - q.home); shoot("l\(k)", q.home + d*9 + V3(0,3.4,0), q.home + V3(0,1.2,0), st) }
             for (n, p, f) in [("t0", 0, 0), ("t1", 1, 1)] as [(String, Float, Float)] { st.progress = p; st.finalLap = f; st.dt = 1; st.lead = p*1e5 + 60; st.player = w.track.position(40); for _ in 0..<14 { w.update(time: 20, camera: st.player, stage: st) }; if t.dusk != nil { g.rig.evening(t, p) }; st.dt = 0; shoot(n, w.track.position(10, lateral: -2, up: 6), w.track.position(70, up: 10), st) }
+            }
             g.player.model.root.isHidden = false
             g.autopilot = true; g.start(EventSpec(world: t.id, kind: .race), on: w, ghost: []); for _ in 0..<Int(7/dt) { g.update(dt); now += Double(dt) }
             let timed = !CommandLine.arguments.contains("pictures") // add the word "pictures" to skip the timing, which keeps the GPU busy
             var ms: [Double] = [], cpu: [Double] = [], parts = 0; g.karts[0].model.root.enumerateHierarchy { n, _ in parts += n.geometry == nil ? 0 : 1 }
             for k in 0..<(timed ? 900 : 0) { if k % 150 == 0 { for q in g.karts { q.boost = 2 } }; let t1 = CACurrentMediaTime(); g.update(dt); now += Double(dt); SCNTransaction.flush(); guard k % 5 == 0, let b = queue.makeCommandBuffer() else { continue }
                 r.render(atTime: now, viewport: CGRect(x: 0, y: 0, width: W, height: H), commandBuffer: b, passDescriptor: pass); if k > 60 { cpu.append((CACurrentMediaTime() - t1)*1000) }; b.commit(); b.waitUntilCompleted(); if k > 60 { ms.append((b.gpuEndTime - b.gpuStartTime)*1000) } }
-            var left: [(String, Float)] = [("r1", 0.2), ("r2", 0.45), ("r3", 0.7), ("r4", 0.95)]; g.start(EventSpec(world: t.id, kind: .race), on: w, ghost: []) // the player's own view, at the same points on the lap
+            var left: [(String, Float)] = quick ? [] : [("r1", 0.2), ("r2", 0.45), ("r3", 0.7), ("r4", 0.95)]; g.start(EventSpec(world: t.id, kind: .race), on: w, ghost: []) // the player's own view, at the same points on the lap
             for _ in 0..<Int(90/dt) { g.update(dt); now += Double(dt); SCNTransaction.flush(); r.update(atTime: now); guard let n = left.first else { break }; let at = (g.player.s/w.track.length).truncatingRemainder(dividingBy: 1)
                 if g.phase == .racing, at >= n.1, at < n.1 + 0.04 { left.removeFirst(); write(r.snapshot(atTime: now, with: CGSize(width: 1280, height: 800), antialiasingMode: .multisampling4X), "\(dir)/\(t.id)-\(n.0).jpg") } }
             guard timed else { continue }; ms.sort(); cpu.sort(); print("\(t.name): GPU \(String(format: "%.1f ms typical, %.1f ms slowest 5%%; CPU %.1f ms typical, %.1f ms slowest 5%%; %d parts a kart, built in %.1f s", ms[ms.count/2], ms[ms.count*95/100], cpu[cpu.count/2], cpu[cpu.count*95/100], parts, built))")
