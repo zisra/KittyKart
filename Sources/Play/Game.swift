@@ -166,7 +166,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
 
     static func coinNode() -> SCNNode {
         let n = SCNNode(), gold = material(0xFFC93E, .chrome); gold.roughness.contents = NSNumber(value: 0.25); gold.emission.contents = rgb(0xFF9A1E); gold.emission.intensity = 0.4
-        let pale = material(0xFFE9A0, .chrome); pale.emission.contents = rgb(0xFFC04A); pale.emission.intensity = 0.6; edgeLight(gold, 0.35); edgeLight(pale, 0.35)
+        let pale = material(0xFFE9A0, .chrome); pale.emission.contents = rgb(0xFFC04A); pale.emission.intensity = 0.6; edgeLight(gold, 0.35, .metal); edgeLight(pale, 0.35, .metal)
         put(n, rod(0.72, 0.13, 32), gold, .zero, rot: V3(.pi/2,0,0)); put(n, hoop(0.7, 0.09), pale, .zero, rot: V3(.pi/2,0,0))
         put(n, rod(0.4, 0.2, 32), gold, .zero, rot: V3(.pi/2,0,0)); for z: Float in [-0.09, 0.09] { put(n, hoop(0.42, 0.04), pale, V3(0,0,z), rot: V3(.pi/2,0,0)) }
         let one = n.flattenedClone(); Toon.outline(one); return one // one shape, outlined after it is flattened: flattening would turn the outline back into SceneKit's default-sized cylinder

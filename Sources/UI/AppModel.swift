@@ -144,7 +144,7 @@ struct Popup: Identifiable, Equatable {
     var racing = EventSpec(world: 0, kind: .race)
 
     init(save s: Save, sound: Sound?, persist: Bool) {
-        save = s; worldIndex = s.world; self.sound = sound; self.persist = persist; tintRacer = s.racer; Toon.setLook(Look.all[min(max(s.look ?? 0, 0), Look.all.count - 1)])
+        save = s; worldIndex = s.world; self.sound = sound; self.persist = persist; tintRacer = s.racer; Toon.setLook(Look.saved(s.look))
         let w = World(Theme.all[s.world]); worlds = [s.world: w]
         game = Game(world: w, racer: Racer.all[s.racer], paint: Paint.all[s.paint], trail: Trail.all[s.trail], sound: sound)
         picks = [s.racer, s.kart ?? 0, s.paint, s.trail]
@@ -289,7 +289,7 @@ struct Popup: Identifiable, Equatable {
     }
     /// Moving a slider while muted turns the sound back on, as the volume keys do on a Mac.
     func volumesChanged() { guard heard != (save.music, save.effects) else { return }; heard = (save.music, save.effects); if muted { setMuted(false) }; sound?.volumes(music: save.music, effects: save.effects); store() }
-    var look: Look { Look.all[min(max(save.look ?? 0, 0), Look.all.count - 1)] }
+    var look: Look { Look.saved(save.look) }
     /// Every material, the camera and the pictures change together, at once.
     func setLook(_ id: Int) { let n = Look.all.count, l = Look.all[(id % n + n) % n]; guard l != look else { return }; save.look = l.id; store(); Toon.setLook(l); Art.clear(); game.run { $0.rig.dress($0.world.theme) }; sound?.play(.click) }
     func frameRateChanged() { view?.preferredFramesPerSecond = save.smooth ? 120 : 60; store() }

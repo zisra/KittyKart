@@ -79,7 +79,7 @@ struct Save: Codable {
     var missions: [Mission] = [], missionTier = 0, world = 0   // older saves also hold `upgrades`, which is no longer read
     var music = 0.7, effects = 0.9, smooth = true
     var muted: Bool? // optional, like any setting added later: a missing required one would make older saves unreadable
-    var look: Int?   // which Look; nil is the first, Soft Plush
+    var look: Int?   // which Look; nil is the first, Soft Plush. 3 was Clay Toy and is now Pearlescent
     var drawn: [DrawnTrack]?   // tracks the player drew, for Free race; nil in saves from before drawing
 
     var kart: Int?, karts: Set<Int>?, taught: Bool?   // `taught`: the first race's lesson is over

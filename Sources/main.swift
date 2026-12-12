@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model = AppModel(save: save, sound: tour == nil ? Sound(music: save.music, effects: save.effects, muted: save.muted ?? false) : nil, persist: tour == nil)
         let frame = NSRect(x: 0, y: 0, width: 1360, height: 850), box = NSView(frame: frame)
         let v = SCNView(frame: frame, options: nil); v.scene = model.game.scene; v.pointOfView = model.game.rig.camera; v.delegate = model.game; v.autoresizingMask = [.width, .height]
-        v.antialiasingMode = .multisampling4X; v.preferredFramesPerSecond = model.save.smooth ? 120 : 60; v.rendersContinuously = true; v.isPlaying = true; v.backgroundColor = .black; model.view = v; box.addSubview(v)
+        v.antialiasingMode = .multisampling4X; v.preferredFramesPerSecond = model.save.smooth ? 120 : 60; v.rendersContinuously = true; v.isPlaying = true; v.backgroundColor = .black; model.view = v; Post.attach(v); box.addSubview(v)
         let h = NSHostingView(rootView: RootView().environment(model)); h.frame = frame; h.autoresizingMask = [.width, .height]; h.sizingOptions = []; box.addSubview(h)
         window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Kitty Kart"; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true; window.contentView = box; window.contentMinSize = NSSize(width: 1100, height: 760); window.collectionBehavior = .fullScreenPrimary
@@ -69,7 +69,7 @@ if args.count > 2, args[1] == "--icon" { DevTools.icon(args[2]); exit(0) }
 if args.count > 2, args[1] == "--moments" { DevTools.moments(args[2]); exit(0) }
 if args.count > 2, args[1] == "--cast" { DevTools.cast(args[2]); exit(0) }
 if args.count > 1, args[1] == "--tracks" { DevTools.tracks(0); exit(0) }
-if args.count > 2, args[1] == "--looks" { DevTools.looks(args[2]); exit(0) }
+if args.count > 2, args[1] == "--looks" { DevTools.looks(args[2], only: args.count > 3 ? Int(args[3]) : nil); exit(0) }
 if args.count > 2, args[1] == "--readme" { MainActor.assumeIsolated { DevTools.readme(args[2], pick: args.count > 3 ? Int(args[3]) : nil) }; exit(0) }
 if args.count > 2, args[1] == "--scenes" { DevTools.scenes(args[2], only: args.count > 3 ? Int(args[3]) : nil, made: args.count > 4 ? try? Fit.theme(DevTools.shape(args[4]), world: Int(args[3]) ?? 0).get() : nil); exit(0) } // `--scenes dir world bean`: a drawn track there
 if args.count > 1, args[1] == "--trials" { DevTools.trials(args.count > 2 ? Int(args[2]) ?? 3 : 3); exit(0) }

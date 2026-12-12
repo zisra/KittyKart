@@ -47,12 +47,14 @@ struct Shaders {
     #pragma arguments
     float gtime;
     float4 kcheer;
+    float kstyle;
     #pragma body
     float kw=_geometry.texcoords[0].x; float3 kp=_geometry.position.xyz;
     if(kw>=10.){ float kn=kcheer.w>0.?max(kcheer.z,smoothstep(44.,14.,length(kp.xz-kcheer.xy))):.25; _geometry.position.y+=abs(sin(gtime*5.+(kw-10.)*6.3))*(.16+.86*kn); } // the crowd
     else if(kw<=-5.){ float z=kw<=-15.?.2:1.; float a=fract(-kw-5.+gtime*(z<1.?.3:.13)), r=sin(3.1416*min(a*1.02,1.))*(.3+a*.8); _geometry.position.xyz+=(_geometry.normal*r+float3(a*a*2.6+sin(gtime*.8+a*5.)*.3*a,a*6.2,a*.8))*z; } // chimney smoke
     else if(kw>0.){ float g=.6+.4*sin(gtime*.5+kp.x*.02); _geometry.position.x+=kw*g*(sin(gtime*1.7+kp.x*.13+kp.z*.1)*.22+sin(gtime*4.3+kp.x*.9+kp.y)*.06); _geometry.position.z+=kw*g*(cos(gtime*1.4+kp.z*.15)*.16+sin(gtime*3.7+kp.z*.8)*.05); }
     else if(kw<0.){ _geometry.position.y+=-kw*sin(gtime*.9+floor(kp.x*.04)*1.3+floor(kp.z*.04)*2.1); }
+    \(Toon.snap)
     """
 
     // MARK: Focus
@@ -72,14 +74,14 @@ struct Shaders {
         let m = base(.physicallyBased, rough: 0.82); m.isDoubleSided = doubleSided
         m.shaderModifiers = [.geometry: wind,
             .surface: t.lampsWait ? "#pragma arguments\nfloat klit;\n#pragma body\nfloat kgw=_surface.diffuseTexcoord.y; if(kgw>=99.){ float kbig=step(4999.,kgw), ks=kgw-(kbig>0.?5000.:100.); kgw=(ks>\(length - 80)?1.:smoothstep(0.,12.,klit-ks))*(kbig>0.?1.15:4.9)+.1; } _surface.emission.rgb+=_surface.diffuse.rgb*kgw;" : "#pragma body\n_surface.emission.rgb+=_surface.diffuse.rgb*_surface.diffuseTexcoord.y;",
-            .fragment: "#pragma arguments\n\(Toon.arguments)\n\(calmArguments)\n#pragma declaration\n\(noiseCode)\n\(Toon.feltCode)\n\(calmDeclaration)\n#pragma body\n\(cam)\n\(Toon.shade)\n_output.color.rgb*=kk_felt(kwp,length(_surface.position),kfelt);\nfloat kre=pow(1.-saturate(dot(_surface.normal,_surface.view)),3.); _output.color.rgb+=_surface.diffuse.rgb*kre*kk_sky(float3(0,.25,0))*.45*krim; \(calm) _output.color.rgb=kk_fog(_output.color.rgb,kwp,kcam);"]
+            .fragment: "#pragma arguments\n\(Toon.arguments)\n\(calmArguments)\n#pragma declaration\n\(noiseCode)\n\(Toon.feltCode)\n\(calmDeclaration)\n#pragma body\n\(cam)\n\(Toon.shading("kwp", "scn_frame.inverseViewTransform"))\n_output.color.rgb*=kk_felt(kwp,length(_surface.position),kfelt);\nfloat kre=pow(1.-saturate(dot(_surface.normal,_surface.view)),3.); _output.color.rgb+=_surface.diffuse.rgb*kre*kk_sky(float3(0,.25,0))*.45*krim; \(calm) _output.color.rgb=kk_fog(_output.color.rgb,kwp,kcam);"]
         m.setValue(NSValue(scnVector4: SCNVector4(0, 0, 0, 0)), forKey: "kcheer"); if t.lampsWait { m.setValue(NSNumber(value: Float(1e6)), forKey: "klit") }
-        return clockwork(Toon.register(m))
+        return clockwork(Toon.register(m, .scenery))
     }
     /// Outlines for the scenery, in the same style as the karts': they sway with the wind, and fade into the haze.
     func outline() -> SCNMaterial {
         let m = base(.constant); m.cullMode = .front
-        m.shaderModifiers = [.geometry: wind.replacingOccurrences(of: "#pragma arguments\n", with: "#pragma arguments\n\(Toon.inkArguments)\n") + "\n" + Toon.extrude,
+        m.shaderModifiers = [.geometry: wind.replacingOccurrences(of: "float kstyle;\n", with: "").replacingOccurrences(of: "#pragma arguments\n", with: "#pragma arguments\n\(Toon.inkArguments)\n") + "\n" + Toon.extrude,
             .fragment: "#pragma arguments\n\(Toon.inkArguments)\n#pragma declaration\n\(noiseCode)\n#pragma body\n\(cam)\nfloat3 col=\(Toon.inkCode.replacingOccurrences(of: "KC", with: "_surface.diffuse.rgb")); _output.color.rgb=kk_fog(col,kwp,kcam);"]
         m.setValue(NSValue(scnVector4: SCNVector4(0, 0, 0, 0)), forKey: "kcheer")
         return clockwork(Toon.registerInk(m))

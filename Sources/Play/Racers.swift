@@ -42,17 +42,17 @@ func material(_ h: Int, _ f: Finish) -> SCNMaterial {
     func rough(_ v: Double) { m.roughness.contents = NSNumber(value: v) }
     switch f {
     case .fur: rough(0.92)  // a velvety edge, so the cast looks like plush toys
-        m.shaderModifiers = Toon.felt("float kr=pow(1.-saturate(dot(_surface.normal,_surface.view)),2.4); _output.color.rgb+=(_surface.diffuse.rgb*.8+.2)*float3(1.,.96,.9)*kr*.42*krim;"); _ = Toon.register(m)
+        m.shaderModifiers = Toon.felt("float kr=pow(1.-saturate(dot(_surface.normal,_surface.view)),2.4); _output.color.rgb+=(_surface.diffuse.rgb*.8+.2)*float3(1.,.96,.9)*kr*.42*krim;"); _ = Toon.register(m, .plush)
     case .paint(let metal): rough(metal > 0 ? 0.28 : 0.36); m.metalness.contents = NSNumber(value: Double(metal)); m.clearCoat.contents = NSNumber(value: 1); m.clearCoatRoughness.contents = NSNumber(value: 0.05); edgeLight(m, 0.3)
     case .plain: rough(0.55); edgeLight(m, 0.22)
-    case .rubber: rough(0.8); m.shaderModifiers = [.fragment: Toon.fragment()]; _ = Toon.register(m)
+    case .rubber: rough(0.8); m.shaderModifiers = Toon.modifiers(); _ = Toon.register(m, .rubber)
     case .chrome: rough(0.12); m.metalness.contents = NSNumber(value: 1)
     case .glow(let k): m.emission.contents = rgb(h); m.emission.intensity = k
     }
     return m
 }
 /// A soft edge of warm light, so karts, coins and gifts stand out from any background.
-func edgeLight(_ m: SCNMaterial, _ k: Float) { m.shaderModifiers = [.fragment: Toon.fragment("float kr=pow(1.-saturate(dot(_surface.normal,_surface.view)),2.6); _output.color.rgb+=(_surface.diffuse.rgb*.6+.4)*float3(1.,.95,.86)*kr*\(k)*krim;")]; _ = Toon.register(m) }
+func edgeLight(_ m: SCNMaterial, _ k: Float, _ s: Toon.Surface = .hard) { m.shaderModifiers = Toon.modifiers("float kr=pow(1.-saturate(dot(_surface.normal,_surface.view)),2.6); _output.color.rgb+=(_surface.diffuse.rgb*.6+.4)*float3(1.,.95,.86)*kr*\(k)*krim;"); _ = Toon.register(m, s) }
 private func makeMaterial(_ h: Int, _ f: Finish) -> SCNMaterial { material(h, f) }
 @discardableResult
 func put(_ parent: SCNNode, _ g: SCNGeometry, _ m: SCNMaterial, _ p: V3, scale: V3 = V3(1,1,1), rot: V3 = .zero) -> SCNNode {
