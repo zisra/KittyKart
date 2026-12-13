@@ -42,7 +42,7 @@ struct ControlsView: View { @Environment(AppModel.self) var app; @State private 
     private var touch: some View { let c = app.compact
         return FitScreen { VStack(alignment: .leading, spacing: c ? 10 : 18) {
             HStack(spacing: 0) { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }
-                VStack(alignment: .leading, spacing: 1) { Text("Controls").font(.round(28, .black)); Text(subtitle).font(.round(13, .medium)).opacity(0.75).lineLimit(1) }.padding(.leading, 14); Spacer(minLength: 16)
+                Text("Controls").font(.round(28, .black)).padding(.leading, 14); Spacer(minLength: 16)
                 if tabs.count > 1 { Picker("Show", selection: Binding(get: { shown }, set: { picked = $0 })) { ForEach(tabs, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(width: CGFloat(tabs.count)*112) } }
             switch shown {
             case .touch: TouchGuide()
@@ -50,7 +50,6 @@ struct ControlsView: View { @Environment(AppModel.self) var app; @State private 
             case .controller: PadGuide()
             }
         }.foregroundStyle(.white).padding(c ? 16 : 26).frame(width: c ? 820 : 900).panel(34) } }
-    private var subtitle: String { switch shown { case .touch: return tabs.count > 1 ? "Your thumbs on the screen" : "Touch the screen, or connect a controller or a keyboard"; case .keyboard: return "Press any key to try it. Esc goes back"; case .controller: return app.padName ?? "Controller" } }
     private var driving: some View { group("Driving", "steeringwheel") {
         HStack(alignment: .bottom, spacing: 22) { cluster(.up, .left, .down, .right); Text("or").font(.round(13, .medium)).opacity(0.6).padding(.bottom, 9); cluster(.w, .a, .s, .d) }
         Text("Steer, accelerate and brake").font(.round(14, .semibold)).padding(.bottom, 4)
@@ -58,7 +57,7 @@ struct ControlsView: View { @Environment(AppModel.self) var app; @State private 
     private var menus: some View { group("Menus", "list.bullet") { HStack(spacing: 10) { HStack(spacing: 4) { ForEach([KeySpec.left, .up, .down, .right], id: \.self) { BigKey(k: $0) } }; Text("Move").font(.round(14, .semibold)) }; ForEach(Shortcut.menus) { row($0) } } }
     private var keyboard: some View { ZStack {
         VStack(alignment: .leading, spacing: 20) {
-            HStack { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }; VStack(alignment: .leading, spacing: 1) { Text(app.padName == nil ? "Keyboard controls" : "Controls").font(.round(28, .black)); Text("Press any key to try it. Esc goes back.").font(.round(13, .medium)).opacity(0.75) }.padding(.leading, 8); Spacer() }
+            HStack(spacing: 0) { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }; Text(app.padName == nil ? "Keyboard controls" : "Controls").font(.round(28, .black)).padding(.leading, 14); Spacer() }
             HStack(alignment: .top, spacing: 16) {
                 driving.frame(width: 380)
                 VStack(spacing: 16) { menus }.frame(width: 290)
