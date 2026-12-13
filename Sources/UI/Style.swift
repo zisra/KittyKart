@@ -1,11 +1,15 @@
 import SwiftUI
 
 extension Color { init(hex: Int) { self.init(nsColor: rgb(hex)) } }
-extension Font { static func round(_ s: CGFloat, _ w: Font.Weight = .bold) -> Font { .system(size: s, weight: w, design: .rounded) } }
+extension Font { static func round(_ s: CGFloat, _ w: Font.Weight = .bold) -> Font { .system(size: Device.phone ? max(s, 14) : s, weight: w, design: .rounded) } } // a phone's interface is scaled down, so its smallest text is a little bigger
+/// A control's height: as designed on the Mac, and at least a finger's width on a touch screen (a phone's interface is drawn larger, then scaled down).
+func tap(_ h: CGFloat) -> CGFloat { Device.touch ? max(h, Device.phone ? 56 : 44) : h }
 
 enum Art {
     private static var cache: [String: NSImage] = [:]
     static func clear() { cache = [:] }
+    /// Whether the pictures made at build time are in the app.
+    static var hasPictures: Bool { ["racer-0", "kart-0", "coin"].allSatisfy { Bundle.main.url(forResource: $0, withExtension: "png") != nil } && Bundle.main.url(forResource: "world-0", withExtension: "jpg") != nil }
     /// Found pictures are kept; a miss is not, so art that turns up later (say, the app rebuilt under a running game) still loads.
     /// A picture drawn in each look is named `name~look`; the first look's has the plain name.
     static func image(_ name: String) -> Image {

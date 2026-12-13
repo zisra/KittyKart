@@ -67,6 +67,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private(set) var raceTime: Float = 0, tally = Tally(), frames = 0, lapTimes: [Float] = []
     private var focus: Float = 0, applause: Float = 0, marks: Marks
     var fullTank = false, calm = false   // a Sandbox tool, and Reduce Motion
+    /// Touch controls drive the kart forward by themselves once the race is on; the brake still slows it and reverses.
+    var autoGas = false
     var shot = MenuShot.hero, autopilot = false, pilot = Pilot.skilled
     var onHUD: (HUDState) -> Void = { _ in }, onEvent: (GameEvent) -> Void = { _ in }
     var onRumble: (_ strength: Float, _ sharpness: Float, _ seconds: Double) -> Void = { _, _, _ in }
@@ -216,7 +218,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             var c = Controls()
             if phase != .countdown {
                 if k === player && phase == .racing && !autopilot {
-                    c.gas = clamp((keys.contains(.up) ? 1 : 0) - (keys.contains(.down) ? 1 : 0) + axes.y, -1, 1); c.steer = clamp((keys.contains(.left) ? 1 : 0) - (keys.contains(.right) ? 1 : 0) + axes.x, -1, 1); c.stick = axes.x != 0; c.drift = keys.contains(.drift); c.boost = keys.contains(.boost)
+                    c.gas = clamp((keys.contains(.up) || (autoGas && !keys.contains(.down)) ? 1 : 0) - (keys.contains(.down) ? 1 : 0) + axes.y, -1, 1); c.steer = clamp((keys.contains(.left) ? 1 : 0) - (keys.contains(.right) ? 1 : 0) + axes.x, -1, 1); c.stick = axes.x != 0; c.drift = keys.contains(.drift); c.boost = keys.contains(.boost)
                 } else { c = think(k, dt) }
             }
             drive(k, c, dt); collect(k, dt)

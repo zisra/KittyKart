@@ -94,7 +94,24 @@ struct Popup: Identifiable, Equatable {
     var showRate = false
     var padName: String?
     /// True while a controller is what the player last used, so hints show its buttons.
-    var padActive = false
+    var padActive = false { didSet { if padActive != oldValue { syncTouch() } } }
+    /// iPhone and iPad: true once a keyboard is what the player last used. Touching the screen turns it off again.
+    var keyboardActive = !Device.touch { didSet { if keyboardActive != oldValue { syncTouch() } } }
+    /// The touch controls are showing and driving: on a touch screen, until a controller or a keyboard is picked up.
+    var touchActive: Bool { Device.touch && !padActive && !keyboardActive }
+    private func syncTouch() { let on = touchActive; game.run { $0.autoGas = on } }
+    /// Where the thumbs are, for drawing the touch controls.
+    let touch = TouchState()
+    /// iPhone and iPad: the screen's safe edges, in the interface's own points (it is scaled to fit small screens).
+    var edges = EdgeInsets()
+    /// A phone held sideways: the menus pack tighter.
+    var compact = false
+    /// How much the interface is scaled to fit the screen. 1 on the Mac.
+    var uiScale: CGFloat = 1
+    /// Every race readout, for the iPhone's haptics.
+    @ObservationIgnored var onHUDState: (HUDState) -> Void = { _ in }
+    /// The player crossed the finish line, for the iPhone's haptics.
+    @ObservationIgnored var onFinish: () -> Void = {}
     var padSymbols: [Hint.Act: String] = [:]
     /// True during the guided first race.
     var lesson: LessonCard?
@@ -148,9 +165,10 @@ struct Popup: Identifiable, Equatable {
         let w = World(Theme.all[s.world]); worlds = [s.world: w]
         game = Game(world: w, racer: Racer.all[s.racer], paint: Paint.all[s.paint], trail: Trail.all[s.trail], sound: sound)
         picks = [s.racer, s.kart ?? 0, s.paint, s.trail]
-        game.onHUD = { [weak self] in self?.hud.apply($0) }; game.onEvent = { [weak self] in self?.handle($0) }
+        game.onHUD = { [weak self] in self?.hud.apply($0); self?.onHUDState($0) }; game.onEvent = { [weak self] in self?.handle($0) }
         heard = (s.music, s.effects); equip(); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted, fade: false); sound?.music(w.theme, racing: false)
         if muted { after(1.8) { [weak self] in self?.showSoundNotice() } } // so a silent launch explains itself
+        syncTouch()
     }
     private func store() { if persist && !sandbox { save.write() } }
     private func after(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
@@ -330,7 +348,7 @@ struct Popup: Identifiable, Equatable {
         case .coin: break
         case .hit: hit = true; after(0.12) { withAnimation(Motion.of(.easeOut(duration: 0.6))) { self.hit = false } }
         case .finished(var o, let ghost):
-            save.apply(&o, ghost: ghost); recordLap(&o); store(); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = "Finish"; popups = [] }
+            onFinish(); save.apply(&o, ghost: ghost); recordLap(&o); store(); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = "Finish"; popups = [] }
             after(1.7) { [self] in guard screen == .race else { return }; withAnimation(Motion.of(.spring(duration: 0.7, bounce: 0.2))) { banner = nil; outcome = o; screen = .results }; newWorld = o.unlocked.flatMap { n in Theme.all.firstIndex { $0.name == n } }; after(1.4 + Double(o.stars)*0.35 + 1.2) { [weak self] in if self?.outcome?.unlocked == o.unlocked { _ = self?.showNewWorld() } } }
         case .paused: setPaused(true)
         case .lesson(let c): withAnimation(Motion.of(.easeOut(duration: 0.25))) { lesson = c }; if c == nil && save.taught != true { save.taught = true; store() }

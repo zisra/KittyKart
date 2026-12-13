@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import SceneKit
 import SwiftUI
@@ -77,3 +78,11 @@ if args.count > 1, args[1] == "--balance" { DevTools.balance(args.count > 2 ? In
 let delegate = AppDelegate(); if args.count > 2, ["--tour", "--keys", "--sizes"].contains(args[1]) { delegate.tour = args[2] }
 app.delegate = delegate; app.setActivationPolicy(.regular)
 app.run()
+#else
+import UIKit
+// iPhone and iPad: the app delegate and the game screen are in Sources/iOS.
+let args = CommandLine.arguments
+if args.count > 1, args[1] == "--selftest" { exit(PhoneTests.run()) }
+if args.count > 1, args[1] == "--bench" { PhoneBench.run(width: args.count > 3 ? Int(args[2]) ?? 2622 : 2622, height: args.count > 3 ? Int(args[3]) ?? 1206 : 1206); exit(0) } // `--bench width height`, in pixels; an iPhone 17's screen by default
+UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(PhoneAppDelegate.self))
+#endif

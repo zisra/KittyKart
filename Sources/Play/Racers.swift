@@ -137,8 +137,20 @@ final class KartModel {
     static let bowParticle = drawImage(96, 96) { c in
         c.translateBy(x: 48, y: 48); c.scaleBy(x: 82, y: 82); c.setFillColor(.white); c.addPath(Motif.bowIcon); c.fillPath()
     }
+    #if os(iOS)
+    /// SceneKit on iOS wants a bitmap for a particle, so the symbol is drawn into one, white, as on the Mac.
+    static func symbolParticle(_ name: String) -> UIImage {
+        let s = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 60, weight: .bold))!.withTintColor(.white, renderingMode: .alwaysOriginal)
+        let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false
+        return UIGraphicsImageRenderer(size: s.size, format: f).image { _ in s.draw(at: .zero) }
+    }
+    #endif
     func setTrail(_ t: Trail) {
+        #if os(macOS)
         let img: Any = t.symbol == "bow" ? KartModel.bowParticle : NSImage(systemSymbolName: t.symbol, accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 60, weight: .bold).applying(.init(paletteColors: [.white])))!
+        #else
+        let img: Any = t.symbol == "bow" ? KartModel.bowParticle : KartModel.symbolParticle(t.symbol)
+        #endif
         trail.particleImage = img; trail.particleColor = rgb(t.colors[0]); trail.particleColorVariation = SCNVector4(0.05, 0.25, 0, 0)
     }
     /// A parked kart leaves its trail in a heap, so in the garage it's blown back in a stream, the way it looks at speed.

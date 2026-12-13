@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 
 /// The menu bar. Plain Esc and M are shown here but handled by the game first, so they can never act twice.
@@ -51,3 +52,4 @@ enum WindowMemory {
         f.origin.x = min(max(f.minX, home.minX), max(home.minX, home.maxX - f.width)); f.origin.y = min(max(f.minY, home.minY), max(home.minY, home.maxY - f.height)); return f
     }
 }
+#endif

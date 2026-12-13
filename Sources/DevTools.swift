@@ -1,3 +1,4 @@
+#if os(macOS)
 import GameController
 import AVFoundation
 import AppKit
@@ -644,3 +645,4 @@ enum DevTools {
         }
     }
 }
+#endif

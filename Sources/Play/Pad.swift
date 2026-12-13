@@ -1,6 +1,8 @@
 import CoreHaptics
 import GameController
+#if os(macOS)
 import IOKit.pwr_mgt
+#endif
 
 /// Game controllers: analog steering and pedals, every menu, rumble, and the right button pictures. The game follows whichever was used last, controller or keyboard.
 final class Pad {
@@ -51,7 +53,9 @@ final class Pad {
         if !pressed.isEmpty || abs(steer) > 0.1 || abs(gas) > 0.1 {
             if c !== current { use(c, g) }; if !model.padActive { model.padActive = true }
             // macOS doesn't count a controller as someone using the Mac, so the screen would go to sleep mid-race
+            #if os(macOS)
             if Date().timeIntervalSince(lastAwake) > 20 { lastAwake = Date(); var id = IOPMAssertionID(0); IOPMAssertionDeclareUserActivity("Playing with a controller" as CFString, kIOPMUserActiveLocal, &id) }
+            #endif
         }
         model.game.axes(steer: steer, gas: gas)
         for b in let_go { if let k = Pad.driving(b), !held.contains(where: { Pad.driving($0) == k }) { model.game.release(k) } }

@@ -56,7 +56,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
     private var drawingRow: some View { let d = app.drawingChosen
         return row(.drawing, "Drawing", "scribble.variable", d?.name ?? "New drawing…", note: d.map { x in x.best(in: app.worldIndex).map { "Best lap here \(timeText($0))" } ?? "No laps here yet" } ?? "Press to draw one", extra: {
             if let d {
-                if renaming == d.id { TextField("Name", text: $naming).textFieldStyle(.plain).font(.round(15, .semibold)).padding(.horizontal, 10).frame(width: 170, height: 32).background(.white.opacity(0.18), in: .capsule).focused($typing).onSubmit { finishRename() }.onExitCommand { cancelRename() }
+                if renaming == d.id { TextField("Name", text: $naming).textFieldStyle(.plain).font(.round(15, .semibold)).padding(.horizontal, 10).frame(width: 170, height: 32).background(.white.opacity(0.18), in: .capsule).focused($typing).onSubmit { finishRename() }.exitCommand { cancelRename() }
                     .background(GeometryReader { g in Color.clear.onAppear { nameBox = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { nameBox = $1 } }) }
                 else { HStack(spacing: 6) {
                     IconButton(symbol: "pencil", label: "Rename \(d.name)") { naming = d.name; renaming = d.id; typing = true }
@@ -70,6 +70,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
     private func cancelRename() { renaming = nil; typing = false }
     /// A click anywhere outside the name box keeps the name, and the click still does what it was for.
     private func watchClicks(_ on: Bool) {
+        #if os(macOS)
         if let c = clicks { NSEvent.removeMonitor(c); clicks = nil }
         guard on else { return }
         clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in
@@ -77,6 +78,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
             if !nameBox.insetBy(dx: -4, dy: -4).contains(p) { DispatchQueue.main.async { if renaming != nil { finishRename() } } }
             return e
         }
+        #endif // on iPhone and iPad the keyboard's Done button and tapping another row end the typing
     }
     private func row(_ r: FreeRow, _ title: String, _ symbol: String, _ value: String, note: String? = nil, @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -94,7 +96,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
     }
 }
 
-/// Draw one closed loop with the mouse or trackpad. It's smoothed into a track and fitted to the world when you press Done.
+/// Draw one closed loop with the mouse, trackpad or a finger. It's smoothed into a track and fitted to the world when you press Done.
 struct DrawView: View { @Environment(AppModel.self) var app
     @State private var dragging = false
     private let side: CGFloat = 400
@@ -103,7 +105,7 @@ struct DrawView: View { @Environment(AppModel.self) var app
             Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { }
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) { Text("Draw a track").font(.round(30, .black)); Spacer(); IconButton(symbol: "xmark", label: "Cancel") { app.closeDrawing() } }
-                Text("Draw one loop with the mouse or trackpad, and finish near where you started. It's smoothed into a track, with hills, a jump and a boost pad added for you.").font(.round(14, .medium)).opacity(0.8).fixedSize(horizontal: false, vertical: true)
+                Text("Draw one loop \(Device.touch ? "with your finger" : "with the mouse or trackpad"), and finish near where you started. It's smoothed into a track, with hills, a jump and a boost pad added for you.").font(.round(14, .medium)).opacity(0.8).fixedSize(horizontal: false, vertical: true)
                 canvas
                 Label(app.drawProblem?.text ?? " ", systemImage: "exclamationmark.circle.fill").font(.round(15, .semibold)).foregroundStyle(Color(hex: 0xFFB3C1)).fixedSize(horizontal: false, vertical: true).opacity(app.drawProblem == nil ? 0 : 1) // keeps its place, so the panel never jumps
                 HStack(spacing: 10) {
@@ -135,7 +137,7 @@ struct DrawView: View { @Environment(AppModel.self) var app
         .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { v in let p = SIMD2(Float(v.location.x/side), Float(v.location.y/side)); app.stroke(p, new: !dragging); dragging = true }
             .onEnded { _ in dragging = false })
-        .accessibilityLabel("Drawing area. Drawing needs a mouse or trackpad.")
+        .accessibilityLabel(Device.touch ? "Drawing area. Drag a finger to draw." : "Drawing area. Drawing needs a mouse or trackpad.")
     }
 }
 

@@ -11,7 +11,7 @@ final class Sound {
 
     private let av = AVAudioEngine(), reverb = AVAudioUnitReverb(), lock = NSLock()
     private var voices: [Voice] = [], seed: UInt32 = 1, sr: Float = 48000
-    private var musicVol: Float = 0.7, fxVol: Float = 0.9, duck: Float = 1, muted = false, gain: Float = 1
+    private var musicVol: Float = 0.7, fxVol: Float = 0.9, duck: Float = 1, muted = false, gain: Float = 1, hush: Float = 1
     // the kart
     private var car = Drive(), hum: Float = 0, humVol: Float = 0, humFreq: Float = 60, gear = 0, nlp: Float = 0, humLow: Float = 0, tire: Float = 0, tireLow: Float = 0, tireBand: Float = 0, tirePitch: Float = 900, sing: Float = 0, singPhase: Float = 0, rumble: Float = 0, rumbleLow: Float = 0, wind: Float = 0, windLow: Float = 0, rub: Float = 0
     // the world around it
@@ -35,6 +35,11 @@ final class Sound {
     }
     /// The speakers open with the first song, once the world is built, so it starts on its first beat.
     private func open() { guard live, !started else { return }; started = true; do { try av.start() } catch { NSLog("Sound unavailable: \(error)") } }
+    /// iPhone and iPad: while another app is playing music, the game's own tune stays quiet and only its sounds play.
+    func hushMusic(_ on: Bool) { lock.lock(); hush = on ? 0 : 1; lock.unlock() }
+    /// iPhone and iPad: the speakers close while the app is away and open again when it's back, or after a call or a change of headphones.
+    func suspend() { guard started else { return }; av.pause() }
+    func resume() { guard live, started, !av.isRunning else { return }; do { try av.start() } catch { NSLog("Sound didn't restart: \(error)") } }
     func volumes(music: Double, effects: Double) { lock.lock(); musicVol = Float(music); fxVol = Float(effects); lock.unlock() }
     /// Silences everything without touching the volumes. The quick fade avoids a click.
     func mute(_ on: Bool, fade: Bool = true) { lock.lock(); muted = on; if !fade { gain = on ? 0 : 1 }; lock.unlock() }
@@ -114,7 +119,7 @@ final class Sound {
         voices.removeAll { $0.t >= $0.dur }
         x += kart(dt); around += surroundings(dt)*(placeVol*duck)
         gain += ((muted ? 0 : 1) - gain)*min(1, dt*45)
-        let out = (m*(musicVol*duck) + (x + around)*fxVol)*1.25; return SIMD2(tanh(out.x), tanh(out.y))*gain
+        let out = (m*(musicVol*duck*hush) + (x + around)*fxVol)*1.25; return SIMD2(tanh(out.x), tanh(out.y))*gain
     }
     /// Engine with gears, wind, tires and the road.
     private func kart(_ dt: Float) -> SIMD2<Float> {
