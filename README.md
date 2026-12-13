@@ -22,7 +22,7 @@ Five worlds, each with a race, a coin rush and a time trial. Every racer and kar
 
 **Free race** sets the laps and how fast the rivals are, with nothing to win or lose. Race the world's **Original track**, or **draw your own**: sketch one loop with the mouse, and the game checks it, adds a jump and a boost pad, and builds it in any world where it fits. Drawings are kept with their best laps, ready to race again.
 
-Choose how the game is drawn in Settings: Soft Plush, Cel Anime, Storybook, Pearlescent or Candy Pop. A save that chose Clay Toy opens in Pearlescent, which took its place.
+Choose how the game is drawn in Settings: Soft Plush, Cel Anime, Storybook, Clay Toy or Candy Pop.
 
 Play with the keyboard or a game controller.
 

@@ -407,10 +407,10 @@ enum DevTools {
             try? fm.removeItem(at: old.deletingLastPathComponent()); try? fm.removeItem(at: new.deletingLastPathComponent()) }
         let s = tourSave(); s.write(); let disk = try! Data(contentsOf: Save.url), m = AppModel(save: s, sound: nil, persist: true); m.curtain = false
         check(s.nextEvent(in: 0) == 1 && s.nextEvent(in: 1) == 1 && s.nextEvent(in: 2) == 1, "the worlds screen points at stars still to earn")
-        do { // the looks: five offered, a save that chose Clay Toy opens in Pearlescent, and each one switches live, reaching every material and the screen
-            check(Look.all.map(\.name) == ["Soft Plush", "Cel Anime", "Storybook", "Pearlescent", "Candy Pop"] && Look.every.enumerated().allSatisfy { $0.offset == $0.element.id }, "five looks offered, and every look where its number says")
+        do { // the looks: five offered, a save keeps its look, and each one switches live, reaching every material and the screen
+            check(Look.all.map(\.name) == ["Soft Plush", "Cel Anime", "Storybook", "Clay Toy", "Candy Pop"] && Look.every.enumerated().allSatisfy { $0.offset == $0.element.id }, "five looks offered, and every look where its number says")
             var old = Save(); old.look = 3; let back = try? JSONDecoder().decode(Save.self, from: JSONEncoder().encode(old))
-            check(back.map { Look.saved($0.look).name } == "Pearlescent" && Look.saved(nil).name == "Soft Plush" && Look.saved(42).name == "Soft Plush" && Look.saved(8).name == "Soft Plush", "a save that chose Clay Toy opens in Pearlescent; no look, a look not offered or one from a newer game is Soft Plush")
+            check(back.map { Look.saved($0.look).name } == "Clay Toy" && Look.saved(nil).name == "Soft Plush" && Look.saved(42).name == "Soft Plush" && Look.saved(8).name == "Soft Plush", "a save that chose Clay Toy opens in Clay Toy; no look, a look not offered or one from a newer game is Soft Plush")
             let probe = Toon.register(SCNMaterial(), .hard), screen = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil); Post.attach(screen); let first = m.look.id; var bad: [String] = []
             for _ in Look.all { m.setLook(m.look.id + 1); let l = m.look
                 if Toon.look != l || m.save.look != l.id || (probe.value(forKey: "kstyle") as? NSNumber)?.floatValue != l.style.rawValue || (screen.technique != nil) != (l.style.post != nil && Post.ready) { bad.append(l.name) } }

@@ -169,8 +169,7 @@ struct Look: Equatable {
         /// The pass drawn over the finished picture, if any.
         var post: String? { switch self { case .wash: "kk_wash"; case .retro: "kk_retro"; case .riso: "kk_riso"; default: nil } }
     }
-    /// The look a save asks for. Clay Toy's place went to Pearlescent, so a save that chose Clay Toy opens in Pearlescent.
-    /// A look that isn't offered, or one from a newer game, opens in Soft Plush.
+    /// The look a save asks for. A look that isn't offered, or one from a newer game, opens in Soft Plush.
     static func saved(_ id: Int?) -> Look { all.first { $0.id == id } ?? all[0] }
     /// Every look the game can draw, offered or not. The dev tools render and test all of them.
     static let every = all + extra
@@ -189,10 +188,10 @@ struct Look: Equatable {
         Look(id: 2, name: "Storybook", hard: SIMD2(-0.25, 0.65), keep: 0.6, felt: 0, rim: 0.3, gloss: 0,
              width: 0.0017, fadeFrom: 30, fadeTo: 70, inkPower: 1, inkScale: V3(0.34,0.24,0.17), inkBase: V3(0.2,0.1,0.05), inkMix: 0.65,
              saturation: 0.86, contrast: -0.03, bloom: 0.6, vignette: 0.45, tint: V3(1.04,1.0,0.92), paper: 0.6),
-        // Clay Toy's smooth round shading and no lines, glazed like porcelain: a milky sheen that drifts through pastel tints as things turn
-        Look(id: 3, name: "Pearlescent", hard: SIMD2(-0.1, 0.8), keep: 0.9, felt: 0, rim: 0.3, gloss: 0.45,
+        // No lines at all; smooth shading and round glossy highlights
+        Look(id: 3, name: "Clay Toy", hard: SIMD2(-0.1, 0.8), keep: 0.9, felt: 0, rim: 0.4, gloss: 1,
              width: 0, fadeFrom: 38, fadeTo: 80, inkPower: 1, inkScale: V3(0.42,0.36,0.44), inkBase: V3(0.09,0.05,0.12), inkMix: 0.3,
-             saturation: 1.0, contrast: 0.05, bloom: 1.15, vignette: 0.1, tint: V3(1.02,1,1.03), paper: 0, style: .pearl),
+             saturation: 1.12, contrast: 0.1, bloom: 1.1, vignette: 0.12, tint: V3(1.01,1,1.01), paper: 0),
         // Strong colour, a glowing rim and bold lines in a deeper shade of each colour
         Look(id: 4, name: "Candy Pop", hard: SIMD2(0.05, 0.22), keep: 0.2, felt: 0, rim: 3.4, gloss: 0,
              width: 0.0038, fadeFrom: 45, fadeTo: 95, inkPower: 1.9, inkScale: V3(0.7,0.55,0.75), inkBase: V3(0.12,0,0.14), inkMix: 0.1,
@@ -217,5 +216,9 @@ struct Look: Equatable {
         Look(id: 8, name: "Sugar Glass", hard: SIMD2(-0.3, 0.9), keep: 0.7, felt: 0, rim: 0.5, gloss: 0,
              width: 0, fadeFrom: 38, fadeTo: 80, inkPower: 1, inkScale: V3(0.42,0.36,0.44), inkBase: V3(0.09,0.05,0.12), inkMix: 0.3,
              saturation: 1.12, contrast: 0.08, bloom: 1.0, vignette: 0.14, tint: V3(1,1,1.03), paper: 0, style: .glass),
+        // Clay Toy's smooth round shading and no lines, glazed like porcelain: a milky sheen that drifts through pastel tints as things turn
+        Look(id: 9, name: "Pearlescent", hard: SIMD2(-0.1, 0.8), keep: 0.9, felt: 0, rim: 0.3, gloss: 0.45,
+             width: 0, fadeFrom: 38, fadeTo: 80, inkPower: 1, inkScale: V3(0.42,0.36,0.44), inkBase: V3(0.09,0.05,0.12), inkMix: 0.3,
+             saturation: 1.0, contrast: 0.05, bloom: 1.15, vignette: 0.1, tint: V3(1.02,1,1.03), paper: 0, style: .pearl),
     ]
 }
