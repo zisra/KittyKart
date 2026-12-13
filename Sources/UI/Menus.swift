@@ -43,24 +43,25 @@ struct Curtain: View { let closed: Bool; @Environment(AppModel.self) var app
 struct HomeView: View { @Environment(AppModel.self) var app
     var body: some View { if app.compact { phone } else { wide } }
     /// A phone, held in both hands: the big Race button and the missions under the right thumb, everything else under the left.
-    private var phone: some View {
-        ZStack {
+    private var phone: some View { let v = 14 + app.topInset + app.edges.top // one gap at the top and the bottom of the screen; the home indicator's strip in the middle is clear of both columns
+        return ZStack {
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.55), location: 0), .init(color: .clear, location: 0.45)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: Color(hex: 0x140F2C).opacity(0.45), location: 1)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: 0) {
-                Logo(tint: app.tint, tint2: app.tint2, width: Logo.spanning(236)).padding(.leading, -Logo.margin(Logo.spanning(236))) // exactly over the buttons: the same left edge and the same width
-                Spacer(minLength: 8)
+            VStack(alignment: .leading, spacing: 0) { Spacer(minLength: 0) // the logo and the buttons, as one block, in the middle of the screen's height
+                Logo(tint: app.tint, tint2: app.tint2, width: Logo.spanning(236)).padding(.leading, -Logo.margin(Logo.spanning(236))).padding(.top, -Logo.margin(Logo.spanning(236))) // exactly over the buttons: the same left edge and the same width; the art's empty top margin is trimmed too, so the gaps above and below are even
+                Spacer().frame(height: 18)
                 GlassEffectContainer(spacing: 10) { VStack(alignment: .leading, spacing: 10) {
                     MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.focusShown && app.homeIndex == 1, tint: app.tint, width: 236, point: { app.point(home: 1) }) { app.homeAction(1) }
                     MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.focusShown && app.homeIndex == 2, tint: app.tint, width: 236, point: { app.point(home: 2) }) { app.homeAction(2) }
                     MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.focusShown && app.homeIndex == 3, tint: app.tint, width: 236, point: { app.point(home: 3) }) { app.homeAction(3) }
                 } }
-            }.padding(.horizontal, 26).padding(.top, 10).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .leading).safe(app)
+                Spacer(minLength: 0)
+            }.padding(.horizontal, 26).padding(.vertical, v).frame(maxWidth: .infinity, alignment: .leading).safe(app, top: false, bottom: false)
             VStack(alignment: .trailing, spacing: 8) {
                 Wallet(); Spacer(minLength: 6)
                 GlassEffectContainer(spacing: 8) { VStack(alignment: .trailing, spacing: 8) { ForEach(app.save.missions) { MissionCard(m: $0) } } }
                 RaceButton(selected: app.focusShown && app.homeIndex == 0).padding(.top, 6)
-            }.padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .trailing).safe(app)
+            }.padding(.horizontal, 18).padding(.vertical, v).frame(maxWidth: .infinity, alignment: .trailing).safe(app, top: false, bottom: false) // the wallet as far from the top as Race is from the bottom
         }
     }
     private var wide: some View { let c = app.compact
