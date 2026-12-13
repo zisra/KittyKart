@@ -46,6 +46,8 @@ import GameController
         }
     }
 
+    /// `--tour --tank`: the boost tank's ring, empty to full and while boosting in a drift.
+    static func tank(_ c: PlayController) { Task { @MainActor in await wait(3.5); await TankTour.run(c.model, wait: wait, snap: snap); say("TOUR DONE") } }
     /// `--tour --audit`: every screen's margins measured, with a screenshot of each (see `Measure.audit`).
     static func audit(_ c: PlayController) {
         Task { @MainActor in await wait(3.5); _ = await Measure.audit(c.model, wait: wait, snap: snap, say: say); say("TOUR DONE") }

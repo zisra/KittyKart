@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // While a menu is open, or another window is in front, key releases go elsewhere. Afterwards, ask the keyboard itself.
         NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in self?.recheckKeys() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { withAnimation(.easeOut(duration: 0.8)) { self.model.curtain = false } }
-        if let tour { switch CommandLine.arguments[1] { case "--keys": DevTools.keys(self, tour); case "--sizes": DevTools.sizes(self, tour); case "--audit": DevTools.audit(self, tour); default: DevTools.tour(self, tour) } }
+        if let tour { switch CommandLine.arguments[1] { case "--keys": DevTools.keys(self, tour); case "--sizes": DevTools.sizes(self, tour); case "--audit": DevTools.audit(self, tour); case "--tank": DevTools.tank(self, tour); default: DevTools.tour(self, tour) } }
     }
     static let keys: [UInt16: Key] = [126: .up, 13: .up, 125: .down, 1: .down, 123: .left, 0: .left, 124: .right, 2: .right, 49: .boost, 36: .confirm, 76: .confirm, 53: .back, 15: .restart, 46: .mute]
     /// The keys a race can pick up again after a pause. Shift counts as a key here.
@@ -77,7 +77,7 @@ if args.count > 1, args[1] == "--drift" { DevTools.drift(args.count > 2 ? Int(ar
 if args.count > 1, args[1] == "--trials" { DevTools.trials(args.count > 2 ? Int(args[2]) ?? 3 : 3); exit(0) }
 if args.count > 1, args[1] == "--balance" { DevTools.balance(args.count > 2 ? Int(args[2]) ?? 5 : 5); exit(0) }
 Measure.on = args.count > 1 && args[1] == "--audit" // before any view is made
-let delegate = AppDelegate(); if args.count > 2, ["--tour", "--keys", "--sizes", "--audit"].contains(args[1]) { delegate.tour = args[2] }
+let delegate = AppDelegate(); if args.count > 2, ["--tour", "--keys", "--sizes", "--audit", "--tank"].contains(args[1]) { delegate.tour = args[2] }
 app.delegate = delegate; app.setActivationPolicy(.regular)
 app.run()
 #else

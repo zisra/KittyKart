@@ -37,6 +37,7 @@ struct HUDState {
     struct Dot: Identifiable { let id: Int, x: Float, z: Float, isPlayer: Bool }
     var place = 0, field = 1, lap = 1, laps = 3, time: Float = 0, speed: Float = 0, tank: Float = 0, boosting = false, coins = 0, timeLeft: Float?
     var live = false   // the race is on: after GO, before the finish
+    var tankPaused = false   // a drift is on but Boost is held, so the drift isn't filling the tank
     var shield: Float = 0, magnet: Float = 0, driftLevel = 0, charge: Float = 0, drafting = false, wrongWay = false, dots: [Dot] = [], order: [Int] = []
 }
 enum GameEvent { case count(Int), go, popup(String, String), lap(Int, final: Bool), coin(Int), hit, finished(Outcome, ghost: [Float]), paused, lesson(LessonCard?) }
@@ -271,7 +272,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private func popup(_ t: String, _ symbol: String) { emit(.popup(t, symbol)) }
     private func sendHUD() {
         var h = HUDState(); let order = standings
-        h.live = phase == .racing; h.place = order.firstIndex { $0 === player }!; h.field = karts.count; h.lap = lap; h.laps = spec.laps; h.time = player.finish ?? raceTime; h.speed = abs(player.speed)*3.1; h.tank = player.tank; h.boosting = player.boost > 0; h.coins = tally.coins
+        h.live = phase == .racing; h.place = order.firstIndex { $0 === player }!; h.field = karts.count; h.lap = lap; h.laps = spec.laps; h.time = player.finish ?? raceTime; h.speed = abs(player.speed)*3.1; h.tank = player.tank; h.boosting = player.boost > 0; h.tankPaused = player.driftDir != 0 && (player.burning || player.waiting || player.afterBurn > 0); h.coins = tally.coins
         if spec.kind == .rush { h.timeLeft = max(0, EventSpec.rushSeconds - raceTime) }
         h.shield = player.shield/8; h.magnet = player.magnet/8; h.driftLevel = player.driftLevel; h.charge = player.driftDir == 0 ? 0 : min(1, player.driftTime/Drift.pink); h.drafting = player.draft > 0.35
         h.wrongWay = phase == .racing && player.speed > 3 && simd_dot(player.forward, world.track.tangent(player.s)) < -0.35

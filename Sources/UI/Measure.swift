@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 /// Where the key panels and top-bar controls sit on screen, for the tours' alignment checks.
@@ -68,6 +69,23 @@ enum Measure {
         sameEverywhere()
         say(bad == 0 ? "ALIGNED" : "\(bad) MISALIGNED")
         return bad
+    }
+}
+
+/// The boost tank's ring at each level a player meets it, and while Boost is held in a drift: a race, the kart driven by hand.
+enum TankTour {
+    @MainActor static func run(_ m: AppModel, wait: (Double) async -> Void, snap: (String) async -> Void) async {
+        m.go(.worlds); m.selectWorld(0); m.selectEvent(2); await wait(1.2); m.startEvent() // Time Trial: no rivals in the way
+        for _ in 0..<60 where !(m.screen == .race && m.game.phase == .racing) { await wait(0.25) }
+        m.game.press(.up); await wait(2.5)
+        for (x, name) in [(Float(0), "empty"), (0.06, "small"), (0.5, "half"), (1, "full")] { m.game.run { $0.player.tank = x }; await wait(0.7); await snap("tank-\(name)") }
+        m.game.run { $0.player.tank = 0.7 }; m.game.press(.left); m.game.press(.drift); await wait(0.9); m.game.press(.boost); await wait(0.35); await snap("tank-boost-in-drift")
+        m.game.release(.boost); await wait(0.6); await snap("tank-drift-filling")
+        m.game.releaseAll(); await wait(1.5)
+        func cpu() -> Double { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec)/1e6 }
+        for round in 0..<4 { for (x, name) in [(Float(0.5), "half, still"), (1, "full, breathing")] { // the app's whole CPU time, so the ring's share is the difference
+            m.game.run { $0.player.tank = x }; await wait(1); let c0 = cpu(); await wait(5); print(String(format: "RESULT tank cost, round %d, %@: %.1f%% of a core", round + 1, name, (cpu() - c0)/5*100)) } }
+        m.leaveRace(); await wait(1.5)
     }
 }
 

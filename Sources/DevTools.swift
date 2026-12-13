@@ -670,6 +670,11 @@ enum DevTools {
             let bad = await Measure.audit(m, wait: { try? await Task.sleep(for: .seconds($0)) }, snap: { await DevTools.snap(d, dir, $0) }, say: { print($0); fflush(stdout) })
             exit(bad == 0 ? 0 : 1) }
     }
+    /// `--tank dir`: the boost tank's ring at each level, and while boosting in a drift.
+    static func tank(_ d: AppDelegate, _ dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); let m = d.model!
+        Task { @MainActor in try? await Task.sleep(for: .seconds(3.5)); await TankTour.run(m, wait: { try? await Task.sleep(for: .seconds($0)) }, snap: { await DevTools.snap(d, dir, $0) }); exit(0) }
+    }
     static func tour(_ d: AppDelegate, _ dir: String) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); let m = d.model!
         func snap(_ n: String) async { await DevTools.snap(d, dir, n) }

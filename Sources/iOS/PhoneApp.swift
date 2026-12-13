@@ -87,7 +87,7 @@ final class PlayController: UIViewController {
         frameRate()
         follow()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in withAnimation(.easeOut(duration: 0.8)) { self?.model.curtain = false } }
-        if CommandLine.arguments.contains("--tour") { let a = CommandLine.arguments; a.contains("--pads") ? PhoneTour.pads(self) : a.contains("--options") ? PhoneTour.options(self) : a.contains("--hud") ? PhoneTour.hud(self) : a.contains("--audit") ? PhoneTour.audit(self) : PhoneTour.run(self) }
+        if CommandLine.arguments.contains("--tour") { let a = CommandLine.arguments; a.contains("--pads") ? PhoneTour.pads(self) : a.contains("--options") ? PhoneTour.options(self) : a.contains("--hud") ? PhoneTour.hud(self) : a.contains("--audit") ? PhoneTour.audit(self) : a.contains("--tank") ? PhoneTour.tank(self) : PhoneTour.run(self) }
     }
 
     private func hush() { model.sound?.hushMusic(AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint) }

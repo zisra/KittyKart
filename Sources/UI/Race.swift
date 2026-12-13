@@ -4,7 +4,7 @@ struct RaceView: View { @Environment(AppModel.self) var app
     var body: some View {
         let h = app.hud, kind = app.racing.kind, field = kind == .race || (kind == .free && h.field > 1), touch = app.touchActive, c = app.compact
         ZStack {
-            RadialGradient(colors: [.clear, app.tint.opacity(0.26)], center: .center, startRadius: 320, endRadius: 900).opacity(h.boosting ? 1 : 0).allowsHitTesting(false)
+            RadialGradient(colors: [.clear, TankRing.color.opacity(0.26)], center: .center, startRadius: 320, endRadius: 900).opacity(h.boosting ? 1 : 0).allowsHitTesting(false)
             // A charged drift glows at the screen's edges in its sparks' colour, blue and then pink, so the charge reads at a glance. Only while charged: nothing to draw otherwise
             ZStack { if h.driftLevel >= 2 { let pink = h.driftLevel == 3; RadialGradient(colors: [.clear, Color(hex: pink ? 0xFF5FB8 : 0x3FE0FF).opacity(pink ? 0.42 : 0.3)], center: .center, startRadius: 330, endRadius: 820).allowsHitTesting(false).accessibilityHidden(true).transition(.opacity).id(pink) } }.animation(Motion.of(.easeOut(duration: 0.25)), value: h.driftLevel)
             RadialGradient(colors: [.clear, Color(hex: 0xFF3A5E).opacity(0.75)], center: .center, startRadius: 200, endRadius: 800).opacity(app.hit ? 1 : 0).allowsHitTesting(false)
@@ -59,6 +59,17 @@ struct TimePanel: View { let kind: EventKind; var powers = false; @Environment(A
             Capsule().fill(.white.opacity(0.2)).frame(width: 34, height: 6).overlay(alignment: .leading) { Capsule().fill(c).frame(width: 34*CGFloat(min(1, max(0, left))), height: 6) } }
         .padding(.horizontal, 13).frame(height: barHeight).glassEffect(.regular, in: .capsule).transition(.scale(scale: 0.6).combined(with: .opacity)).accessibilityElement().accessibilityLabel(name)
     } }
+/// The boost tank as a ring, on the gauge and on the touch Boost button. One flame colour, whoever races: the drift's charge has
+/// white, blue and pink. It glows while boosting, breathes when full (boost now, even through a drift), and dims while Boost is held
+/// in a drift, which then isn't filling the tank.
+struct TankRing: View { let tank: Float, boosting: Bool, paused: Bool; var span: CGFloat = 1; let width: CGFloat; var turn: Double = -90
+    static let color = Color(hex: 0xFF9A2E)
+    var body: some View { let full = tank > 0.97, breathe = full && !boosting && !Motion.calm
+        TimelineView(.animation(paused: !breathe)) { tl in let b = breathe ? 0.5 + 0.5*sin(tl.date.timeIntervalSinceReferenceDate*3.4) : 1 // only runs while full: nothing to redraw otherwise
+            Circle().trim(from: 0, to: span*CGFloat(max(0.001, tank))).stroke(TankRing.color, style: .init(lineWidth: width, lineCap: .round)).rotationEffect(.degrees(turn))
+                .shadow(color: TankRing.color.opacity(boosting ? 1 : full ? 0.5 + 0.5*b : 0), radius: boosting ? 9 : 5 + 7*b)
+        }.opacity(paused ? 0.38 : 1).animation(.smooth(duration: 0.3), value: tank).animation(.easeOut(duration: 0.2), value: paused)
+    } }
 struct Standings: View { @Environment(AppModel.self) var app
     // Faces only: the bigger, ringed one is you. Every row is the same square, so the smaller faces sit centred under yours.
     var body: some View { VStack(spacing: 5) { ForEach(Array(app.hud.order.enumerated()), id: \.element) { i, id in let me = id == app.save.racer, k: CGFloat = app.compact ? 0.8 : 1; Portrait(id: id, size: (me ? 44 : 34)*k, ring: me ? .white : nil).frame(width: 44*k, height: 44*k).zIndex(me ? 1 : 0).accessibilityElement().accessibilityLabel("\(i + 1). \(Racer.all[id].name)\(me ? ", you" : "")") } } } }
@@ -78,7 +89,7 @@ struct Gauge: View { @Environment(AppModel.self) var app
             VStack(alignment: .trailing, spacing: 8) { if h.shield > 0 { power("shield.fill", h.shield, Color(hex: 0x8FE8FF)) }; if h.magnet > 0 { power("dot.radiowaves.left.and.right", h.magnet, Color(hex: 0xFFD25E)) } }.animation(.spring(duration: 0.4, bounce: 0.4), value: h.shield > 0).animation(.spring(duration: 0.4, bounce: 0.4), value: h.magnet > 0)
             if h.moving { ZStack {
                 Circle().trim(from: 0, to: 0.75).stroke(.white.opacity(0.16), style: .init(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(135))
-                Circle().trim(from: 0, to: 0.75*CGFloat(max(0.001, h.tank))).stroke(AngularGradient(colors: [app.tint2, app.tint], center: .center, startAngle: .degrees(0), endAngle: .degrees(270)), style: .init(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(135)).shadow(color: app.tint.opacity(h.boosting || full ? 1 : 0), radius: 9)
+                TankRing(tank: h.tank, boosting: h.boosting, paused: h.tankPaused, span: 0.75, width: 13, turn: 135)
                 if h.charge > 0 { TimelineView(.animation(paused: h.charge >= 1 && h.chargeFrom >= 1)) { tl in // the drift charging: a thin arc, white to blue to pink, marked where the burst gets bigger
                     let x = h.chargeShown(at: tl.date) // worked out every frame, at the screen's own rate
                     ZStack {
@@ -88,7 +99,7 @@ struct Gauge: View { @Environment(AppModel.self) var app
                     }.rotationEffect(.degrees(135))
                 }.padding(19).transition(.opacity) }
                 Text("\(h.speed)").font(.round(24, .heavy).monospacedDigit()).opacity(0.8).contentTransition(.identity) // small: the ring is what matters
-                HStack(spacing: 6) { Image(systemName: "flame.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(h.boosting ? app.tint2 : .white) }.offset(y: 54).opacity(h.tank > 0.12 ? 1 : 0.35).scaleEffect(full ? 1.08 : 1)
+                HStack(spacing: 6) { Image(systemName: "flame.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(h.boosting ? TankRing.color : .white) }.offset(y: 54).opacity(h.tank > 0.12 ? 1 : 0.35).scaleEffect(full ? 1.08 : 1)
             }.foregroundStyle(.white).frame(width: 132, height: 132).padding(18).glassEffect(.regular, in: .circle).animation(.smooth(duration: 0.3), value: h.tank) /* a spring keeps its momentum when a new value interrupts it: coins swell the ring, filling and draining glide */.animation(.easeOut(duration: 0.2), value: h.charge > 0).scaleEffect(h.boosting ? 1.05 : 1).arrive(.opacity.combined(with: .scale(scale: 0.9))) }
         } }
     /// The drift's colour as it charges: white, then the blue of the first burst, then the pink of the big one, blended rather than switched.

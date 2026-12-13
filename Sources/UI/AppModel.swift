@@ -33,6 +33,7 @@ struct Popup: Identifiable, Equatable {
     /// What the drift dial shows at a moment: one update behind the game, moving evenly between the last two charges it was sent.
     func chargeShown(at t: Date) -> Float { mix(chargeFrom, charge, Float(clamp(t.timeIntervalSince(chargeAt)*30, 0, 1))) }
     var drafting = false
+    var tankPaused = false   // boost held in a drift: the drift isn't filling the tank
     var driftLevel = 0   // 0 not drifting, 1 charging, 2 blue, 3 pink: the screen's edges glow once it's charged
     /// The coin icon swells while coins come in. A spring takes it there and back, keeping its momentum when the next coin
     /// interrupts it, so one coin is a soft pop and a quick run is one smooth swell, however fast they come.
@@ -53,7 +54,7 @@ struct Popup: Identifiable, Equatable {
         if h.speed >= 2 { lastMoved = Date() } else if h.time == 0 { lastMoved = .distantPast }
         let roll = Date().timeIntervalSince(lastMoved) < 2; if moving != roll { withAnimation(Motion.of(.easeOut(duration: roll ? 0.2 : 0.4))) { moving = roll } }
         func set<T: Equatable>(_ k: ReferenceWritableKeyPath<HUDModel, T>, _ v: T) { if self[keyPath: k] != v { self[keyPath: k] = v } }
-        if h.coins > coins && h.live { gotCoin() }; set(\.live, h.live); set(\.field, h.field); set(\.lap, h.lap); set(\.laps, h.laps); set(\.time, h.time); set(\.speed, Int(h.speed)); set(\.tank, h.tank); set(\.driftLevel, h.driftLevel); set(\.coins, h.coins); set(\.timeLeft, h.timeLeft); set(\.shield, h.shield); set(\.magnet, h.magnet); set(\.wrongWay, h.wrongWay); if charge != h.charge { let now = Date(); chargeFrom = h.charge <= charge || charge == 0 ? h.charge : chargeShown(at: now); /* a new drift starts afresh rather than sweeping back */ charge = h.charge; chargeAt = now }; dots = h.dots
+        if h.coins > coins && h.live { gotCoin() }; set(\.live, h.live); set(\.field, h.field); set(\.lap, h.lap); set(\.laps, h.laps); set(\.time, h.time); set(\.speed, Int(h.speed)); set(\.tank, h.tank); set(\.driftLevel, h.driftLevel); set(\.tankPaused, h.tankPaused); set(\.coins, h.coins); set(\.timeLeft, h.timeLeft); set(\.shield, h.shield); set(\.magnet, h.magnet); set(\.wrongWay, h.wrongWay); if charge != h.charge { let now = Date(); chargeFrom = h.charge <= charge || charge == 0 ? h.charge : chargeShown(at: now); /* a new drift starts afresh rather than sweeping back */ charge = h.charge; chargeAt = now }; dots = h.dots
         if place != h.place || order != h.order || boosting != h.boosting || drafting != h.drafting { withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.35))) { set(\.place, h.place); set(\.order, h.order); set(\.boosting, h.boosting); set(\.drafting, h.drafting) } }
     }
 }

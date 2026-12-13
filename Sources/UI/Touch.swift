@@ -137,8 +137,7 @@ struct TouchControlsView: View { @Environment(AppModel.self) var app
             if l.tilt { wheel(t, l, s) } else { stick(t, s) }
             button(.brake, l.brake, s, symbol: "chevron.down", label: "Brake") { EmptyView() }
             button(.boost, l.boost, s, symbol: "flame.fill", label: "Boost") {
-                Circle().trim(from: 0, to: CGFloat(max(0.001, h.tank))).stroke(AngularGradient(colors: [app.tint2, app.tint], center: .center), style: .init(lineWidth: 6/s, lineCap: .round)).rotationEffect(.degrees(-90)).padding(3/s)
-                    .shadow(color: app.tint.opacity(h.boosting || h.tank > 0.97 ? 1 : 0), radius: 8).animation(.smooth(duration: 0.3), value: h.tank) }
+                TankRing(tank: h.tank, boosting: h.boosting, paused: h.tankPaused, width: 6/s).padding(3/s) }
             button(.drift, l.drift, s, symbol: "sparkles", label: "Drift") {
                 if h.charge > 0 { TimelineView(.animation(paused: h.charge >= 1 && h.chargeFrom >= 1)) { tl in let x = h.chargeShown(at: tl.date)
                     Circle().trim(from: 0, to: CGFloat(x)).stroke(Gauge.charged(x), style: .init(lineWidth: 6/s, lineCap: .round)).rotationEffect(.degrees(-90)).padding(3/s) } } }
