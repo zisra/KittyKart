@@ -46,6 +46,10 @@ import GameController
         }
     }
 
+    /// `--tour --audit`: every screen's margins measured, with a screenshot of each (see `Measure.audit`).
+    static func audit(_ c: PlayController) {
+        Task { @MainActor in await wait(3.5); _ = await Measure.audit(c.model, wait: wait, snap: snap, say: say); say("TOUR DONE") }
+    }
     /// `--tour --hud`: the race screen in every case it can be in, each with as much on it at once as it can have:
     /// every kind of event, both power-ups running, Coin Rush's red last seconds, left-handed with the biggest buttons, tilt, a lesson, and a free race alone and with rivals.
     static func hud(_ c: PlayController) {

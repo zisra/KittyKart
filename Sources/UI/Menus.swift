@@ -4,6 +4,7 @@ struct RootView: View {
     @Environment(AppModel.self) var app
     var body: some View {
         ZStack {
+            if Measure.on { Color.clear.ignoresSafeArea().measured("screen").allowsHitTesting(false) } // the whole window, title bar and home indicator included
             if app.look.paper > 0 { Paper().opacity(Double(app.look.paper)).allowsHitTesting(false).accessibilityHidden(true).ignoresSafeArea() } // Storybook's page, over the world and under the menus
             switch app.screen {
             case .home: HomeView().arrive(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
@@ -23,7 +24,7 @@ struct RootView: View {
             Curtain(closed: app.curtain)
             VStack(spacing: 10) { if app.sandbox { SandboxBadge().arrive(.move(edge: .top).combined(with: .opacity)) }; if app.soundNotice { SoundNotice().arrive(.move(edge: .top).combined(with: .opacity)) }; Spacer() }.padding(.top, 24 + app.topInset + app.edges.top).allowsHitTesting(false)
         }
-        .environment(\.calm, app.calm).environment(\.colorScheme, .dark).frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea()
+        .environment(\.calm, app.calm).environment(\.colorScheme, .dark).frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea().measureRoot()
     }
 }
 
@@ -48,19 +49,19 @@ struct HomeView: View { @Environment(AppModel.self) var app
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.55), location: 0), .init(color: .clear, location: 0.45)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: Color(hex: 0x140F2C).opacity(0.45), location: 1)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 0) { Spacer(minLength: 0) // the logo and the buttons, as one block, in the middle of the screen's height
-                Logo(tint: app.tint, tint2: app.tint2, width: Logo.spanning(236)).padding(.leading, -Logo.margin(Logo.spanning(236))).padding(.top, -Logo.margin(Logo.spanning(236))) // exactly over the buttons: the same left edge and the same width; the art's empty top margin is trimmed too, so the gaps above and below are even
+                Logo(tint: app.tint, tint2: app.tint2, width: Logo.spanning(236)).padding(.leading, -Logo.margin(Logo.spanning(236))).padding(.top, -Logo.margin(Logo.spanning(236))).measured("home-logo") // exactly over the buttons: the same left edge and the same width; the art's empty top margin is trimmed too, so the gaps above and below are even
                 Spacer().frame(height: 18)
                 GlassEffectContainer(spacing: 10) { VStack(alignment: .leading, spacing: 10) {
                     MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.focusShown && app.homeIndex == 1, tint: app.tint, width: 236, point: { app.point(home: 1) }) { app.homeAction(1) }
                     MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.focusShown && app.homeIndex == 2, tint: app.tint, width: 236, point: { app.point(home: 2) }) { app.homeAction(2) }
                     MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.focusShown && app.homeIndex == 3, tint: app.tint, width: 236, point: { app.point(home: 3) }) { app.homeAction(3) }
-                } }
+                } }.measured("home-buttons")
                 Spacer(minLength: 0)
             }.padding(.horizontal, 26).padding(.vertical, v).frame(maxWidth: .infinity, alignment: .leading).safe(app, top: false, bottom: false)
             VStack(alignment: .trailing, spacing: 8) {
                 Wallet(); Spacer(minLength: 6)
                 GlassEffectContainer(spacing: 8) { VStack(alignment: .trailing, spacing: 8) { ForEach(app.save.missions) { MissionCard(m: $0) } } }
-                RaceButton(selected: app.focusShown && app.homeIndex == 0).padding(.top, 6)
+                RaceButton(selected: app.focusShown && app.homeIndex == 0).measured("race-button").padding(.top, 6)
             }.padding(.horizontal, 18).padding(.vertical, v).frame(maxWidth: .infinity, alignment: .trailing).safe(app, top: false, bottom: false) // the wallet as far from the top as Race is from the bottom
         }
     }
@@ -69,14 +70,14 @@ struct HomeView: View { @Environment(AppModel.self) var app
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.62), location: 0), .init(color: .clear, location: 0.55)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 0) {
                 Spacer()
-                Logo(tint: app.tint, tint2: app.tint2, width: c ? Logo.spanning(270) : 400).padding(.leading, -Logo.margin(c ? Logo.spanning(270) : 400)) // small: as wide as the buttons; big: a bigger title, on their left edge
+                Logo(tint: app.tint, tint2: app.tint2, width: c ? Logo.spanning(270) : 400).padding(.leading, -Logo.margin(c ? Logo.spanning(270) : 400)).measured("home-logo") // small: as wide as the buttons; big: a bigger title, on their left edge
                 Spacer().frame(height: c ? 14 : 22)
                 GlassEffectContainer(spacing: 12) { VStack(alignment: .leading, spacing: c ? 10 : 12) {
                     MenuButton(title: "Race", symbol: "flag.checkered", selected: app.focusShown && app.homeIndex == 0, tint: app.tint, point: { app.point(home: 0) }) { app.homeAction(0) }
                     MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.focusShown && app.homeIndex == 1, tint: app.tint, point: { app.point(home: 1) }) { app.homeAction(1) }
                     MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.focusShown && app.homeIndex == 2, tint: app.tint, point: { app.point(home: 2) }) { app.homeAction(2) }
                     MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.focusShown && app.homeIndex == 3, tint: app.tint, point: { app.point(home: 3) }) { app.homeAction(3) }
-                } }
+                } }.measured("home-buttons")
                 Spacer()
                 if !c { VStack(alignment: .leading, spacing: 12) { Text("Missions").font(.round(15, .semibold)).foregroundStyle(.white.opacity(0.8)).legible()
                     GlassEffectContainer(spacing: 12) { HStack(spacing: 12) { ForEach(app.save.missions) { MissionCard(m: $0) } } } } }
@@ -111,7 +112,7 @@ struct WorldsView: View { @Environment(AppModel.self) var app; @Namespace privat
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.5), location: 0), .init(color: .clear, location: 0.3), .init(color: .clear, location: 0.55), .init(color: Color(hex: 0x140F2C).opacity(0.6), location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             if app.compact { compact(t, open) } else {
             VStack(spacing: 0) {
-                HStack { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }; Spacer(); Wallet() }.padding(.top, 14).safe(app, bottom: false)
+                HStack { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.measured("back"); Spacer(); Wallet() }.padding(.top, 14).safe(app, bottom: false)
                 Spacer(minLength: 12)
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -133,7 +134,7 @@ struct WorldsView: View { @Environment(AppModel.self) var app; @Namespace privat
     private func compact(_ t: Theme, _ open: Bool) -> some View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 10) {
-                IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }
+                IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.measured("back")
                 Spacer(minLength: 6)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(t.name).font(.round(46, .black)).tracking(-1).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
@@ -174,7 +175,7 @@ struct GarageView: View { @Environment(AppModel.self) var app; @Namespace privat
     private var title: String { let i = app.picks[app.tab.rawValue]; switch app.tab { case .racers: return Racer.all[i].name; case .karts: return Chassis.all[i].name; case .paint: return Paint.all[i].name; case .trails: return Trail.all[i].name } }
     var body: some View { let c = app.compact
         ZStack {
-            VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }; Spacer(); Wallet() }.padding(.top, c ? 0 : 14); Spacer() }.padding(c ? 16 : 24).padding(.horizontal, c ? 2 : 14).safe(app)
+            VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.measured("back"); Spacer(); Wallet() }.padding(.top, c ? 0 : 14); Spacer() }.padding(c ? 16 : 24).padding(.horizontal, c ? 2 : 14).safe(app)
             // The panel stands on the right, centred in the height under the top bar; the kart turns on the left, clear of it and sharp
             HStack { Spacer()
                 VStack(alignment: .leading, spacing: c ? 10 : 16) {
@@ -182,8 +183,8 @@ struct GarageView: View { @Environment(AppModel.self) var app; @Namespace privat
                     Text(title).font(.round(c ? 24 : 30, .black)).contentTransition(.opacity).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4)
                     content.frame(height: c ? 150 : 196) // the tallest grid, the karts, so the panel keeps one size across tabs; shorter grids sit in the middle, with even space above and below
                     action
-                }.foregroundStyle(.white).padding(c ? 14 : 20).frame(width: c ? 392 : 420).panel(c ? 30 : 34)
-            }.frame(maxHeight: .infinity).padding(.trailing, c ? 18 : 38).padding(.top, (c ? 16 : 38) + barHeight + (c ? 8 : 12)).padding(.bottom, c ? 12 : 30).safe(app)
+                }.foregroundStyle(.white).padding(c ? 14 : 20).frame(width: c ? 392 : 420).panel(c ? 30 : 34).measured("garage-panel")
+            }.frame(maxHeight: .infinity).padding(.trailing, c ? 18 : 38).padding(.top, (c ? 16 : 38) + barHeight).safe(app, bottom: false) // centred between the top bar and the bottom edge: the same gap under the bar as under the panel
         }.opacity(app.unlock == nil ? 1 : 0).allowsHitTesting(app.unlock == nil)
     }
     /// Four even segments, each an icon over its name, the chosen one lit: big enough for a thumb, and nothing squeezed.
@@ -216,7 +217,7 @@ struct PauseView: View { @Environment(AppModel.self) var app
         VStack(spacing: app.compact ? 16 : 24) { Text("Paused").font(.round(app.compact ? 46 : 56, .black)).foregroundStyle(.white).legible()
             GlassEffectContainer(spacing: 12) { VStack(spacing: 12) { ForEach(Array([("Resume","play.fill"),("Restart","arrow.counterclockwise"),("Settings","slider.horizontal.3"),("Leave race","door.left.hand.open")].enumerated()), id: \.offset) { i, b in MenuButton(title: b.0, symbol: b.1, selected: app.focusShown && app.pauseIndex == i, tint: app.tint, width: 290, point: { app.point(pause: i) }) { app.pauseAction(i) } } } }
             if app.touchActive && app.touchPrefs.tilt { Button { app.recentre() } label: { Label("Recentre steering and resume", systemImage: "steeringwheel").font(.round(15)).padding(.horizontal, 20).frame(height: tap(46)).contentShape(.capsule) }.buttonStyle(.plain).foregroundStyle(.white).glassEffect(.regular.interactive(), in: .capsule) }
-            ControlsHint(showMute: true) } }.ignoresSafeArea() } }
+            ControlsHint(showMute: true) }.measured("pause-menu") }.ignoresSafeArea() } }
 struct ControlsHint: View { var showMute = false; @Environment(AppModel.self) var app
     var body: some View { HStack(spacing: 22) { if app.touchActive { item([.steer], app.touchPrefs.tilt ? "Turn to steer" : app.touchPrefs.leftHanded ? "Steer with your right thumb" : "Steer with your left thumb"); item([.drift], "Hold to drift, tap in the air for a trick"); item([.boost], "Boost"); item([.brake], "Brake") } else {
         if app.padActive { item([.steer], "Steer"); item([.drive], "Accelerate"); item([.brake], "Brake") } else { item([.steer, .drive, .brake], "Drive") }; item([.drift], "Drift, or trick in the air"); item([.boost], "Boost"); if showMute && !app.padActive { item([.mute], app.muted ? "Unmute" : "Mute") } } }.font(.round(14, .semibold)).foregroundStyle(.white).padding(.horizontal, 22).frame(height: 50).glassEffect(.regular, in: .capsule) }

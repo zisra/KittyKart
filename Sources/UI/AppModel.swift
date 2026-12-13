@@ -229,7 +229,7 @@ struct Popup: Identifiable, Equatable {
         launching = false; withAnimation(Motion.of(.easeIn(duration: 0.4))) { curtain = true }
         after(0.45) { [self] in world(for: e) { [self] w in
             let teach = e.id == "0-0" && (teachNext || (save.taught != true && save.stars.isEmpty && save.bestTime.isEmpty && !sandbox)); teachNext = false
-            popups = []; count = nil; banner = nil; outcome = nil; paused = false; lesson = teach ? LessonCard(step: .drive) : nil; newWorld = nil; unlock = nil; game.releaseAll(); hints = save.totalStars < 6 && !teach
+            popups = []; count = nil; banner = nil; outcome = nil; paused = false; finishing = false; lesson = teach ? LessonCard(step: .drive) : nil; newWorld = nil; unlock = nil; game.releaseAll(); hints = save.totalStars < 6 && !teach
             racing = e; map = w.theme.drawn ? w.track.outline : w.theme.outline; game.run { $0.start(e, on: w, ghost: ghost, teach: teach) }; screen = .race; for k in stillHeld() { game.press(k) }
             after(0.35) { [self] in withAnimation(Motion.of(.easeOut(duration: 0.6))) { curtain = false } }
         } }
@@ -277,7 +277,9 @@ struct Popup: Identifiable, Equatable {
             self.onPauseButton = false; withAnimation(Motion.of(.easeOut(duration: 0.4))) { self.pauseButton = false }
         }
     }
-    func setPaused(_ p: Bool) { guard screen == .race, outcome == nil, !curtain else { return }; pointing = false; sound?.duck(p); pauseIndex = 0; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { paused = p; settings = false; controls = false }; cancelRestart(); game.releaseAll(); if !p { for k in stillHeld() { game.press(k) } }; game.run { $0.setPaused(p) } }
+    /// Between crossing the line and the results there's nothing to pause: Esc, losing focus or a controller leaving then would leave a pause menu over the results.
+    private var finishing = false
+    func setPaused(_ p: Bool) { guard screen == .race, outcome == nil, !curtain, !(p && finishing) else { return }; pointing = false; sound?.duck(p); pauseIndex = 0; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { paused = p; settings = false; controls = false }; cancelRestart(); game.releaseAll(); if !p { for k in stillHeld() { game.press(k) } }; game.run { $0.setPaused(p) } }
     func setSettings(_ on: Bool) { pointing = false; if on { settingsIndex = 0 }; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { settings = on; controls = false } }
     func setControls(_ on: Bool) { pointing = false; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { controls = on; askingReset = false } }
     /// From the menu bar, at any time: a race pauses first.
@@ -362,8 +364,8 @@ struct Popup: Identifiable, Equatable {
         case .coin: break
         case .hit: hit = true; after(0.12) { withAnimation(Motion.of(.easeOut(duration: 0.6))) { self.hit = false } }
         case .finished(var o, let ghost):
-            onFinish(); save.apply(&o, ghost: ghost); recordLap(&o); store(); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = "Finish"; popups = [] }
-            after(1.7) { [self] in guard screen == .race else { return }; withAnimation(Motion.of(.spring(duration: 0.7, bounce: 0.2))) { banner = nil; outcome = o; screen = .results }; newWorld = o.unlocked.flatMap { n in Theme.all.firstIndex { $0.name == n } }; after(1.4 + Double(o.stars)*0.35 + 1.2) { [weak self] in if self?.outcome?.unlocked == o.unlocked { _ = self?.showNewWorld() } } }
+            finishing = true; onFinish(); save.apply(&o, ghost: ghost); recordLap(&o); store(); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = "Finish"; popups = [] }
+            after(1.7) { [self] in guard screen == .race else { return }; if paused { sound?.duck(false); game.run { $0.setPaused(false) } }; finishing = false; withAnimation(Motion.of(.spring(duration: 0.7, bounce: 0.2))) { banner = nil; outcome = o; screen = .results; paused = false; settings = false; controls = false }; newWorld = o.unlocked.flatMap { n in Theme.all.firstIndex { $0.name == n } }; after(1.4 + Double(o.stars)*0.35 + 1.2) { [weak self] in if self?.outcome?.unlocked == o.unlocked { _ = self?.showNewWorld() } } }
         case .paused: setPaused(true)
         case .lesson(let c): withAnimation(Motion.of(.easeOut(duration: 0.25))) { lesson = c }; if c == nil && save.taught != true { save.taught = true; store() }
         }

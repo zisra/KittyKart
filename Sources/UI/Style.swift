@@ -60,7 +60,7 @@ struct Wallet: View { @Environment(AppModel.self) var app
     var body: some View { GlassEffectContainer(spacing: 10) { HStack(spacing: 10) {
         HStack(spacing: 7) { Image(systemName: "star.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Color(hex: 0xFFD25E)); HStack(spacing: 4) { Text("\(app.save.totalStars)").contentTransition(.numericText()); Text("/ 45").opacity(0.6) } }.padding(.horizontal, 13).frame(height: barHeight).glassEffect(.regular, in: .capsule)
         HStack(spacing: 6) { CoinIcon(size: 18); if app.sandbox { Image(systemName: "infinity") } else { Text("\(app.save.coins)").contentTransition(.numericText(value: Double(app.save.coins))) } }.padding(.horizontal, 13).frame(height: barHeight).glassEffect(.regular, in: .capsule).modifier(Shake(n: CGFloat(app.short)))
-    }.font(.round(15).monospacedDigit()).foregroundStyle(.white) } } }
+    }.font(.round(15).monospacedDigit()).foregroundStyle(.white) }.measured("wallet") } }
 
 /// How far a rounded black title's line reaches above its capitals. A panel that opens with a title takes this off its top,
 /// so the space above the title's letters matches the panel's other edges instead of looking deeper.
@@ -83,6 +83,6 @@ extension View {
 
 /// A panel shown at its natural size, centred on the screen, scaled down only if the screen inside its safe area is too small for it.
 struct FitScreen<Content: View>: View { @ViewBuilder let content: Content; @Environment(AppModel.self) var app; @State private var natural = CGSize(width: 1, height: 1)
-    var body: some View { GeometryReader { g in let e = app.edges, room = CGSize(width: g.size.width - e.leading - e.trailing - 16, height: g.size.height - e.top - e.bottom - 16), k = min(1, room.width/natural.width, room.height/natural.height)
-        content.fixedSize().onGeometryChange(for: CGSize.self) { $0.size } action: { natural = $0 }.scaleEffect(k).frame(width: g.size.width, height: g.size.height).offset(x: (e.leading - e.trailing)/2, y: (e.top - e.bottom)/2)
+    var body: some View { GeometryReader { g in let e = app.edges, room = CGSize(width: g.size.width - e.leading - e.trailing - 16, height: g.size.height - 2*max(e.top, e.bottom) - 16), k = min(1, room.width/natural.width, room.height/natural.height) // centred top to bottom on the whole screen, clear of the larger inset at both ends
+        content.fixedSize().measured("controls-panel").onGeometryChange(for: CGSize.self) { $0.size } action: { natural = $0 }.scaleEffect(k).frame(width: g.size.width, height: g.size.height).offset(x: (e.leading - e.trailing)/2)
     }.ignoresSafeArea() } }

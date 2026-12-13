@@ -31,7 +31,7 @@ struct UnlockView: View { let u: Unlock; @Environment(AppModel.self) var app; @E
                     Button { app.dismissUnlock() } label: { HStack(spacing: 8) { Text("Later"); Hint(.back) }.font(.round(17)).foregroundStyle(.white).padding(.leading, 22).padding(.trailing, 14).frame(height: tap(52)).background(.white.opacity(0.16), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight())
                     Button { app.visit(u.id) } label: { HStack(spacing: 8) { Text("Go there"); Image(systemName: "arrow.right") }.font(.round(17)).foregroundStyle(Color(hex: 0x2A1E44)).padding(.horizontal, 28).frame(height: tap(52)).background(.white, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight(dark: true))
                 }.opacity(open ? 1 : 0).padding(.top, 4)
-            }
+            }.measured("unlock-card")
         }.contentShape(.rect).ignoresSafeArea().onAppear { withAnimation(Motion.of(.spring(duration: 0.9, bounce: 0.2))) { open = true } } }
 }
 

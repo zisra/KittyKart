@@ -475,7 +475,7 @@ enum DevTools {
         m.setSandbox(false); check(m.sandbox, "Sandbox can't be turned off mid-race")
         m.setPaused(true); wait(0.1); let order = m.game.standings.map(\.racer.id) /* once paused: a frame still running could swap two karts side by side */; m.sandboxRun { $0.skipToLastLap() }; for _ in 0..<4 { m.game.update(1/60) }; wait(0.1); check(order == m.game.standings.map(\.racer.id) && Int(m.game.player.s/m.game.world.track.length) == 2, "skipping to the last lap keeps everyone's place\(order == m.game.standings.map(\.racer.id) ? "" : " (\(order) became \(m.game.standings.map { "\($0.racer.id):\(Int($0.s))" }), player lap \(Int(m.game.player.s/m.game.world.track.length)))")")
         check(!m.paused && m.hud.lap == m.hud.laps, "skipping from the pause screen resumes on the final lap (\(m.hud.lap) of \(m.hud.laps))")
-        m.sandboxRun { $0.finishNow(place: 2) }; m.game.update(1/60); wait(2.2); check(m.outcome?.place == 2 && m.outcome?.stars == 1 && m.outcome?.rows.map(\.racer).firstIndex(of: 5) == 2, "Sandbox can finish in any place"); check(!m.toolsLive, "and the tools grey out once it's over")
+        m.sandboxRun { $0.finishNow(place: 2) }; m.game.update(1/60); wait(0.3); _ = m.key(.back, down: true); _ = m.key(.back, down: false); m.setPaused(true); check(!m.paused, "Esc after the finish line doesn't pause"); wait(1.9); check(m.screen == .results && !m.paused && !m.settings, "and the results open with no pause menu over them"); check(m.outcome?.place == 2 && m.outcome?.stars == 1 && m.outcome?.rows.map(\.racer).firstIndex(of: 5) == 2, "Sandbox can finish in any place"); check(!m.toolsLive, "and the tools grey out once it's over")
         check((try? Data(contentsOf: Save.url)) == disk, "the save file is untouched while Sandbox is on, so a force quit loses nothing")
         m.leaveRace(); wait(1); m.setSandbox(false); check((try? Data(contentsOf: Save.url)) == disk && m.save.racer == s.racer && m.save.stars == s.stars && m.save.coins == s.coins && m.save.missions == s.missions && m.save.bestTime == s.bestTime && m.save.everythingOpen == nil, "leaving Sandbox brings real progress back exactly"); check(m.save.worldOpen(m.worldIndex), "and returns to a world that is open")
         m.setSandbox(true); m.save.music = 0.3; m.volumesChanged(); m.setMuted(true); check((try? Data(contentsOf: Save.url)) == disk, "settings changed in Sandbox aren't saved, so quitting drops them"); m.setSandbox(false); m.volumesChanged(); check(m.save.music == s.music && !m.muted && Save.load().music == s.music, "turning Sandbox off puts them back")
@@ -647,6 +647,13 @@ enum DevTools {
             try? log.write(toFile: dir + "/pause.txt", atomically: true, encoding: .utf8)
             exit(0)
         }
+    }
+    /// `--audit dir`: every screen's margins measured, with a screenshot of each (see `Measure.audit`). Quits with 1 if any is off.
+    static func audit(_ d: AppDelegate, _ dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); let m = d.model!
+        Task { @MainActor in try? await Task.sleep(for: .seconds(3.5))
+            let bad = await Measure.audit(m, wait: { try? await Task.sleep(for: .seconds($0)) }, snap: { await DevTools.snap(d, dir, $0) }, say: { print($0); fflush(stdout) })
+            exit(bad == 0 ? 0 : 1) }
     }
     static func tour(_ d: AppDelegate, _ dir: String) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); let m = d.model!

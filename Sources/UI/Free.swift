@@ -17,7 +17,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.5), location: 0), .init(color: .clear, location: 0.3), .init(color: .clear, location: 0.45), .init(color: Color(hex: 0x140F2C).opacity(0.6), location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             // The chosen world and track run behind; the choosing happens in one panel along the bottom, a page at a time
             VStack(spacing: 0) {
-                HStack(spacing: 14) { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }; Text("Free race").font(.round(c ? 30 : 40, .black)).tracking(-1).foregroundStyle(.white).legible(); Spacer() }.padding(.top, c ? 0 : 14)
+                HStack(spacing: 14) { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.measured("back"); Text("Free race").font(.round(c ? 30 : 40, .black)).tracking(-1).foregroundStyle(.white).legible(); Spacer() }.padding(.top, c ? 0 : 14)
                 Spacer(minLength: 8)
                 panel
             }.padding(.horizontal, c ? 18 : 38).padding(.top, c ? 16 : 24).padding(.bottom, c ? 12 : 30).safe(app)
@@ -40,7 +40,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
             HStack(spacing: 10) { steps; actions }
             Group { switch p { case .world: worlds; case .track: tracks; case .race: race } }.frame(height: ch).id(p).transition(.opacity.combined(with: .offset(x: 24)))
             if let n = worldNote { Label(n, systemImage: "exclamationmark.circle.fill").font(.round(14, .semibold)).foregroundStyle(Color(hex: 0xFFB3C1)).lineLimit(1).minimumScaleFactor(0.8).padding(.leading, 4) }
-        }.foregroundStyle(.white).padding(c ? 14 : 20).frame(maxWidth: c ? .infinity : 980).panel(34).frame(maxWidth: .infinity)
+        }.foregroundStyle(.white).padding(c ? 14 : 20).frame(maxWidth: c ? .infinity : 980).panel(34).measured("free-panel").frame(maxWidth: .infinity)
     }
     /// The three steps across the top: each says what's chosen in it, and takes you there.
     private var steps: some View { let p = app.freePage, t = app.theme, d = app.drawingChosen
@@ -143,7 +143,7 @@ struct DrawView: View { @Environment(AppModel.self) var app
                         HStack(spacing: 10) { small("Undo", "arrow.uturn.backward") { app.undoStroke() }.disabled(app.strokes.isEmpty); small("Clear", "trash") { app.clearStrokes() }.disabled(app.strokes.isEmpty) }
                         done.frame(maxWidth: .infinity)
                     }.frame(width: 330).frame(maxHeight: side)
-                }.foregroundStyle(.white).padding(20).panel(34)
+                }.foregroundStyle(.white).padding(20).panel(34).measured("draw-panel")
             } else {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) { Text("Draw a track").font(.round(30, .black)); Spacer(); IconButton(symbol: "xmark", label: "Cancel") { app.closeDrawing() } }
@@ -156,7 +156,7 @@ struct DrawView: View { @Environment(AppModel.self) var app
                     Spacer()
                     done
                 }
-            }.foregroundStyle(.white).padding(24).frame(width: side + 48).panel(34)
+            }.foregroundStyle(.white).padding(24).frame(width: side + 48).panel(34).measured("draw-panel")
             }
         }
     }
@@ -195,22 +195,21 @@ struct DrawView: View { @Environment(AppModel.self) var app
 
 /// After a free race: each lap's time, the best one marked, and the whole race.
 struct FreeResultsView: View { let o: Outcome; @Environment(AppModel.self) var app
-    var body: some View { let laps = o.laps, best = laps.indices.min { laps[$0] < laps[$1] }, drawn = o.spec.free?.draw == true ? app.drawings.first { $0.id == o.spec.free?.drawn } : nil
+    var body: some View { let laps = o.laps, best = laps.indices.min { laps[$0] < laps[$1] }, record = o.isBest && o.spec.free?.draw == true, drawn = o.spec.free?.draw == true ? app.drawings.first { $0.id == o.spec.free?.drawn } : nil
         ZStack {
-            VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.leaveRace() }; Spacer() }.padding(.top, app.compact ? 0 : 14).padding(.leading, app.compact ? 0 : 14); Spacer() }.padding(app.compact ? 16 : 24).safe(app)
+            VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.leaveRace() }.measured("back"); Spacer() }.padding(.top, app.compact ? 0 : 14).padding(.leading, app.compact ? 0 : 14); Spacer() }.padding(app.compact ? 16 : 24).safe(app)
             HStack { Spacer()
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) { Text("Lap times").font(.round(38, .black)).panelTitle(38); Text(drawn.map { "\($0.name) in \(Theme.all[o.spec.world].name)" } ?? Theme.all[o.spec.world].name).font(.round(15, .medium)).opacity(0.75) }
                     VStack(spacing: 6) { ForEach(laps.indices, id: \.self) { i in
-                        HStack { Text("Lap \(i + 1)"); if i == best && laps.count > 1 { Label("Best", systemImage: "sparkles").font(.round(13, .bold)).foregroundStyle(app.tint2) }; Spacer(); Text(timeText(laps[i])).monospacedDigit() }
-                            .font(.round(18, .semibold)).padding(.horizontal, 14).frame(height: 40).background(.white.opacity(i == best && laps.count > 1 ? 0.14 : 0.06), in: .rect(cornerRadius: 14)) } }
+                        HStack { Text("Lap \(i + 1)"); if i == best && (laps.count > 1 || record) { Label(record ? "New best" : "Best", systemImage: record ? "trophy.fill" : "sparkles").font(.round(13, .bold)).foregroundStyle(app.tint2) }; Spacer(); Text(timeText(laps[i])).monospacedDigit() }
+                            .font(.round(18, .semibold)).padding(.horizontal, 14).frame(height: 40).background(.white.opacity(i == best && (laps.count > 1 || record) ? 0.14 : 0.06), in: .rect(cornerRadius: 14)) } }
                     HStack { Text("Total").font(.round(18)); Spacer(); Text(timeText(o.time ?? laps.reduce(0, +))).font(.round(26, .black).monospacedDigit()) }.padding(.horizontal, 14)
-                    if drawn != nil && o.isBest { Label("Your best lap on this track here", systemImage: "trophy.fill").font(.round(14, .bold)).foregroundStyle(app.tint2).padding(.horizontal, 14) }
                     HStack(spacing: 12) {
                         Button { app.leaveRace() } label: { Text("Done").font(.round(17, .bold)).frame(maxWidth: .infinity).frame(height: tap(48)).background(.white.opacity(0.14), in: .capsule) }.buttonStyle(.plain)
                         Button { app.playNext() } label: { Label("Race again", systemImage: "arrow.clockwise").font(.round(17, .heavy)).frame(maxWidth: .infinity).frame(height: tap(48)).background(app.tint, in: .capsule) }.buttonStyle(.plain)
                     }
-                }.foregroundStyle(.white).padding(24).frame(width: 420).panel(34).padding(.trailing, app.compact ? 18 : 44).safe(app)
+                }.foregroundStyle(.white).padding(24).frame(width: 420).panel(34).measured("free-results-panel").padding(.trailing, app.compact ? 18 : 44).safeEven(app)
             }
         }
     }

@@ -65,7 +65,7 @@ struct ControlsView: View { @Environment(AppModel.self) var app; @State private 
                 group("App", "macwindow") { ForEach(Shortcut.app) { row($0, tight: true) } }.frame(width: 284)
             }
             if let p = app.padName { HStack(spacing: 22) { Label(p, systemImage: "gamecontroller.fill").font(.round(16)).foregroundStyle(.white.opacity(0.85)).lineLimit(1); ForEach(ControlsView.pad, id: \.1) { a, t in HStack(spacing: 7) { if let s = app.padSymbols[a] { Image(systemName: s).font(.system(size: 21, weight: .semibold)) }; Text(t).font(.round(14, .semibold)) }.fixedSize() }; Spacer(minLength: 0) }.padding(.horizontal, 18).frame(width: 986, height: 52).background(.white.opacity(0.07), in: .capsule) }
-        }.foregroundStyle(.white).padding(26).fixedSize().panel(34).scaleEffect(app.compact ? 0.84 : 1) }.ignoresSafeArea() }
+        }.foregroundStyle(.white).padding(26).fixedSize().panel(34).measured("controls-panel").scaleEffect(app.compact ? 0.84 : 1) }.ignoresSafeArea() }
     static let pad: [(Hint.Act, String)] = [(.steer, "Steer"), (.drive, "Accelerate"), (.brake, "Brake"), (.drift, "Drift and tricks"), (.boost, "Boost"), (.pause, "Pause")]
     private func group<V: View>(_ t: String, _ s: String, @ViewBuilder _ v: () -> V) -> some View { VStack(alignment: .leading, spacing: 12) { Label(t, systemImage: s).font(.round(16)).foregroundStyle(.white.opacity(0.85)); v() }.padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(.white.opacity(0.07), in: .rect(cornerRadius: 24)) } // boxes side by side grow to the same height
     private func cluster(_ u: KeySpec, _ l: KeySpec, _ d: KeySpec, _ r: KeySpec) -> some View { VStack(spacing: 6) { BigKey(k: u); HStack(spacing: 6) { BigKey(k: l); BigKey(k: d); BigKey(k: r) } } }
@@ -124,7 +124,7 @@ struct SettingsView: View { @Environment(AppModel.self) var app
         ZStack {
             VStack(alignment: .leading, spacing: 4) { HStack { Text("Settings").font(.round(30, .black)); Spacer(); IconButton(symbol: "xmark", label: "Close") { app.setSettings(false) } }.padding(.horizontal, 14).padding(.bottom, app.compact ? 4 : 10)
                 rows
-            }.font(.round(16, .semibold)).foregroundStyle(.white).padding(16).padding(.vertical, app.compact ? 2 : 8).frame(width: 500).panel(34).onChange(of: app.save.music) { app.volumesChanged() }.onChange(of: app.save.effects) { app.volumesChanged() } }.ignoresSafeArea() }
+            }.font(.round(16, .semibold)).foregroundStyle(.white).padding(16).padding(.vertical, app.compact ? 2 : 8).frame(width: 500).panel(34).measured("settings-panel").onChange(of: app.save.music) { app.volumesChanged() }.onChange(of: app.save.effects) { app.volumesChanged() } }.ignoresSafeArea() }
     /// On a phone the rows scroll, following the highlight when it's moved with keys or a controller.
     @ViewBuilder private var rows: some View {
         if app.compact { ScrollViewReader { r in ScrollView { list }.frame(height: 340).scrollIndicators(.visible).onChange(of: app.settingsIndex) { _, i in withAnimation(.easeOut(duration: 0.2)) { r.scrollTo(i, anchor: .center) } } } } else { list }
@@ -153,7 +153,7 @@ struct SettingsView: View { @Environment(AppModel.self) var app
 struct ResetView: View { @Environment(AppModel.self) var app
     var body: some View { ZStack {
         VStack(spacing: 14) { Text("Reset the game?").font(.round(28, .black)).panelTitle(28); Text("This erases your coins, stars, unlocks and records. Sound and control settings stay as they are.").font(.round(15, .medium)).opacity(0.85); Text("You can't undo this.").font(.round(15)); HStack(spacing: 12) { choice(0, "Cancel", app.tint) { app.cancelReset() }; choice(1, "Reset game", Color(hex: 0xE0405A)) { app.resetGame() } }.padding(.top, 8) }
-            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).foregroundStyle(.white).padding(28).frame(width: 440).panel(34).accessibilityAddTraits(.isModal) }.ignoresSafeArea() }
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).foregroundStyle(.white).padding(28).frame(width: 440).panel(34).measured("reset-panel").accessibilityAddTraits(.isModal) }.ignoresSafeArea() }
     private func choice(_ i: Int, _ t: String, _ c: Color, _ f: @escaping () -> Void) -> some View { let on = app.focusShown ? app.resetIndex == i : i == 1 // with a finger: Reset is red, as iOS shows a destructive button, and Cancel plain
         return Button(action: f) { Text(t).font(.round(17)).frame(maxWidth: .infinity).frame(height: 50).background { Capsule().fill(.white.opacity(0.13)); Capsule().fill(c.opacity(0.9)).opacity(on ? 1 : 0) }.contentShape(.capsule) }.buttonStyle(.plain).onContinuousHover { if case .active = $0 { app.point(reset: i) } }.animation(Motion.of(.easeOut(duration: 0.15)), value: on) } }
 

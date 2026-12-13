@@ -182,6 +182,10 @@ extension View {
     func safe(_ app: AppModel, top: Bool = true, bottom: Bool = true) -> some View {
         padding(.top, top ? app.topInset + app.edges.top : 0).padding(.leading, app.edges.leading).padding(.trailing, app.edges.trailing).padding(.bottom, bottom ? app.edges.bottom : 0)
     }
+    /// For a panel centred top to bottom: the same room above and below, the larger of the two insets, so the home indicator or the title bar never pushes it off centre.
+    func safeEven(_ app: AppModel) -> some View { let v = max(app.topInset + app.edges.top, app.edges.bottom)
+        return padding(.vertical, v).padding(.leading, app.edges.leading).padding(.trailing, app.edges.trailing)
+    }
     /// Escape on the Mac, and on an iPad's keyboard.
     @ViewBuilder func exitCommand(_ f: @escaping () -> Void) -> some View {
         #if os(macOS)
