@@ -35,9 +35,11 @@ import GameController
                 await wait(4); await snap("race\(w)-lap2")
                 if w == 0 { m.touch.down = [.drift]; await snap("race\(w)-pressed"); m.touch.down = [] }
                 m.setPaused(true); await wait(0.8); await snap("race\(w)-paused"); m.setPaused(false)
-                while m.screen == .race { await wait(0.5) }
+                var finishShot = false; while m.screen == .race { if m.banner == "Finish" && !finishShot { finishShot = true; await wait(0.5); await snap("race\(w)-finish") }; await wait(0.25) }
                 await wait(3.5); await snap("race\(w)-results"); say("RESULT world \(w): \(m.outcome.map { "place \(($0.place ?? -1) + 1), time \($0.time.map { timeText($0) } ?? "-")" } ?? "none")")
                 m.game.run { $0.autopilot = false }; m.leaveRace(); await wait(2)
+                if w == 0 { m.go(.worlds); m.selectWorld(0); m.selectEvent(1); await wait(1.2); m.startEvent(); await wait(5); m.game.run { $0.finishNow(stars: 2) } // Coin Rush's results, without its whole minute
+                    while m.screen == .race { await wait(0.25) }; await wait(3.5); await snap("rush\(w)-results"); m.leaveRace(); await wait(2) }
             }
             say("TOUR DONE")
         }

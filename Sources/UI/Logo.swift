@@ -10,6 +10,10 @@ import SwiftUI
 struct Logo: View { let tint: Color, tint2: Color; var width: CGFloat = 400
     private static let ink = Color(red: 0.15, green: 0.07, blue: 0.27)
     private static let art = Outlines()
+    /// The art's own empty margin each side, as a share of its width: taken off so the letters line up with what's under them.
+    static func margin(_ width: CGFloat) -> CGFloat { width*0.035 }
+    /// The width that makes the letters themselves span `w`.
+    static func spanning(_ w: CGFloat) -> CGFloat { w/(1 - 0.07) }
     private static let room: CGFloat = 36 // extra canvas for the soft shadow, which would otherwise end in a straight line
     var body: some View { let a = Logo.art, k = width/a.size.width
         Canvas { c, _ in

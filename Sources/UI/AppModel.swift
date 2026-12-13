@@ -293,7 +293,7 @@ struct Popup: Identifiable, Equatable {
             if on { real = save; sandbox = true; save.openEverything() }
             else if let s = real { // everything goes back exactly as it was, sound and display settings included
                 save = s; real = nil; sandbox = false; fullTank = false; showRate = false; newWorld = nil; teachNext = false; game.run { $0.fullTank = false }
-                heard = (s.music, s.effects); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted); view?.preferredFramesPerSecond = s.smooth ? 120 : 60
+                heard = (s.music, s.effects); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted)
             }
         }
         wearSaved(); if !save.worldOpen(worldIndex) { worldIndex = save.world; browse() }; eventIndex = save.nextEvent(in: worldIndex)
@@ -303,9 +303,9 @@ struct Popup: Identifiable, Equatable {
     var canReset: Bool { !inRace && !sandbox }
     func askReset() { guard settings, canReset else { refuse(); return }; pointing = false; resetIndex = 0; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { askingReset = true } }
     func cancelReset() { pointing = false; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { askingReset = false } }
-    /// Erases all progress. Sound and display settings stay, because they belong to the Mac rather than the game being played.
+    /// Erases all progress. Sound and control settings stay, because they belong to the device rather than the game being played.
     func resetGame() {
-        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.smooth = save.smooth; s.muted = save.muted; s.assist = save.assist; s.touch = save.touch; s.fillMissions()
+        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.muted = save.muted; s.assist = save.assist; s.touch = save.touch; s.fillMissions()
         save = s; store(); newWorld = nil; teachNext = false; tab = .racers; homeIndex = 0; worldIndex = 0; eventIndex = 0; wearSaved(); go(.home); browse()
     }
     func point(reset i: Int) { guard pointing, askingReset, resetIndex != i else { return }; resetIndex = i }
@@ -325,7 +325,6 @@ struct Popup: Identifiable, Equatable {
     var look: Look { Look.saved(save.look) }
     /// Every material, the camera and the pictures change together, at once.
     func setLook(_ id: Int) { let n = Look.all.count, l = Look.all[(id % n + n) % n]; guard l != look else { return }; save.look = l.id; store(); Toon.setLook(l); Art.clear(); game.run { $0.rig.dress($0.world.theme) }; sound?.play(.click) }
-    func frameRateChanged() { view?.preferredFramesPerSecond = save.smooth ? 120 : 60; store() }
 
     // MARK: Garage
 
@@ -542,7 +541,7 @@ struct Popup: Identifiable, Equatable {
         case .down: settingsIndex = (settingsIndex + 1) % n
         default:
             let flip = yes || k == .left || k == .right; guard flip else { return }
-            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .smooth: save.smooth.toggle(); case .assist: setAssist(!assisted); case .look: setLook(look.id + (k == .left ? -1 : 1))
+            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .assist: setAssist(!assisted); case .look: setLook(look.id + (k == .left ? -1 : 1))
             case .controls: if yes || k == .right { setControls(true) }
             case .sandbox: if inRace { refuse() } else { setSandbox(!sandbox) }
             case .reset: if yes || k == .right { askReset() } }

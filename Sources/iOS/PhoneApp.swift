@@ -39,7 +39,6 @@ final class PlayController: UIViewController {
     private let scn = SCNView(frame: .zero, options: nil), pads = TouchPad(), haptics = Haptics(), tilt = TiltSteer()
     private var host: UIHostingController<PhoneRoot>!
     private let keys = KeyboardInput()
-    private var smooth: Bool { model.save.smooth }
 
     init() {
         let tour = CommandLine.arguments.contains("--tour")
@@ -93,20 +92,19 @@ final class PlayController: UIViewController {
 
     private func hush() { model.sound?.hushMusic(AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint) }
 
-    /// 120 frames a second where the screen can show them and Extra-smooth motion is on; 60 when it's off, when the phone is hot, or in Low Power Mode.
+    /// As many frames as the screen shows, up to 120; 60 when the phone is hot or in Low Power Mode, which is how a player asks to save battery.
     func frameRate() {
         let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue, low = ProcessInfo.processInfo.isLowPowerModeEnabled
-        scn.preferredFramesPerSecond = smooth && !hot && !low ? min(120, view.window?.windowScene?.screen.maximumFramesPerSecond ?? 60) : 60
+        scn.preferredFramesPerSecond = !hot && !low ? min(120, view.window?.windowScene?.screen.maximumFramesPerSecond ?? 60) : 60
     }
 
-    /// Watches the model for what UIKit needs to know: the touch controls, the home indicator, the screen staying awake, the frame rate setting.
+    /// Watches the model for what UIKit needs to know: the touch controls, the home indicator, the screen staying awake.
     private func follow() {
         withObservationTracking {
             let racing = model.screen == .race && !model.paused && model.outcome == nil
             pads.live = racing && !model.curtain && model.touchActive
             tilt.live = pads.live && model.touchPrefs.tilt   // reading save.touch here also redoes this when the setting changes
             UIApplication.shared.isIdleTimerDisabled = model.screen == .race
-            _ = model.save.smooth
             if racing != edgesDeferred { edgesDeferred = racing; setNeedsUpdateOfScreenEdgesDeferringSystemGestures() }
         } onChange: { DispatchQueue.main.async { [weak self] in self?.frameRate(); self?.follow() } }
     }

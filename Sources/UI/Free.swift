@@ -7,10 +7,7 @@ enum FreePage: Int, CaseIterable { case world, track, race; var title: String { 
 struct FreeView: View { @Environment(AppModel.self) var app
     @State private var naming = ""
     @State private var renaming: UUID?   // the drawing whose name is being typed
-    @State private var nameBox = CGRect.zero   // where the name box is, in the window
-    @State private var clicks: Any?   // watches for a click outside the name box
     @State private var deleting: DrawnTrack?
-    @FocusState private var typing: Bool
     private var c: Bool { app.compact }
     private var cw: CGFloat { c ? 150 : 172 }   // every card is the same size, on every page
     private var ch: CGFloat { c ? 120 : 150 }
@@ -26,21 +23,23 @@ struct FreeView: View { @Environment(AppModel.self) var app
             }.padding(.horizontal, c ? 18 : 38).padding(.top, c ? 16 : 24).padding(.bottom, c ? 12 : 30).safe(app)
             if app.drawing { DrawView().arrive(.opacity.combined(with: .scale(scale: 0.96))) }
         }
-        .onChange(of: typing) { app.typing = typing; if !typing && renaming != nil { finishRename() } }
-        .onChange(of: app.drawingChosen?.id) { if renaming != nil { finishRename() } } // moved to another drawing: keep the name typed so far
-        .onChange(of: app.freePage) { if renaming != nil { finishRename() } }
-        .onChange(of: renaming) { watchClicks(renaming != nil) }
-        .onDisappear { watchClicks(false) }
+        .onChange(of: renaming) { app.typing = renaming != nil } // while a name is typed, the keys are the box's, not the game's
+        .onDisappear { app.typing = false }
+        .alert("Rename track", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $naming)
+            Button("Cancel", role: .cancel) { renaming = nil }
+            Button("Save") { if let id = renaming { app.renameDrawing(id, naming) }; renaming = nil }
+        }
         .confirmationDialog("Delete \u{201C}\(deleting?.name ?? "")\u{201D}?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("Delete", role: .destructive) { if let x = deleting { app.deleteDrawing(x.id) }; deleting = nil }
             Button("Cancel", role: .cancel) { deleting = nil }
         } message: { Text("The track and its best laps are gone for good.") }
     }
     private var panel: some View { let p = app.freePage
-        return VStack(alignment: .leading, spacing: c ? 10 : 16) {
-            steps
+        return VStack(alignment: .leading, spacing: c ? 12 : 16) {
+            HStack(spacing: 10) { steps; actions }
             Group { switch p { case .world: worlds; case .track: tracks; case .race: race } }.frame(height: ch).id(p).transition(.opacity.combined(with: .offset(x: 24)))
-            footer
+            if let n = worldNote { Label(n, systemImage: "exclamationmark.circle.fill").font(.round(14, .semibold)).foregroundStyle(Color(hex: 0xFFB3C1)).lineLimit(1).minimumScaleFactor(0.8).padding(.leading, 4) }
         }.foregroundStyle(.white).padding(c ? 14 : 20).frame(maxWidth: c ? .infinity : 980).panel(34).frame(maxWidth: .infinity)
     }
     /// The three steps across the top: each says what's chosen in it, and takes you there.
@@ -73,6 +72,9 @@ struct FreeView: View { @Environment(AppModel.self) var app
             card(!app.free.draw, label: "Original track", { app.freeTrack(nil) }) { VStack(spacing: 0) { Art.image("world-\(w)").resizable().interpolation(.high).scaledToFill().frame(width: cw, height: ch - capH).clipped(); caption("Original track", app.theme.name) } }
             ForEach(app.drawings) { d in let fit = app.fit(d.id, w)
                 card(app.free.draw && app.free.drawn == d.id, label: d.name, dim: fit != .fits && fit != .checking, { app.freeTrack(d.id) }) { VStack(spacing: 0) { Outline(points: d.points, tint: app.tint).frame(height: ch - capH); caption(d.name, { if case .no = fit { return "Doesn't fit here" }; return d.best(in: w).map { "Best lap \(timeText($0))" } ?? "No laps here yet" }()) } }
+                    .contextMenu { edits(d) } // a long press or a right click
+                    .overlay(alignment: .topTrailing) { Menu { edits(d) } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .heavy)).foregroundStyle(.white).frame(width: 34, height: 34).background(Color(hex: 0x1C1638).opacity(0.6), in: .circle).padding(6).contentShape(.rect) }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Rename or delete").accessibilityLabel("Rename or delete \(d.name)") }
             }
             card(false, label: "Draw a new track", { app.openDrawing() }) { VStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 26, weight: .bold)).frame(width: 52, height: 52).background(.white.opacity(0.14), in: .circle); Text("Draw a track").font(.round(14, .bold)) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
@@ -96,44 +98,24 @@ struct FreeView: View { @Environment(AppModel.self) var app
     private func stepper(_ s: String, _ label: String, _ ok: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) { Image(systemName: s).font(.system(size: 20, weight: .heavy)).frame(width: c ? 52 : 56, height: c ? 52 : 56).background(.white.opacity(0.14), in: .circle).contentShape(.circle) }.buttonStyle(.plain).modifier(HoverLight()).disabled(!ok).opacity(ok ? 1 : 0.35).accessibilityLabel(label)
     }
-    /// What's wrong, if anything, then the drawing's own buttons on the track page, then Next or Start.
-    private var footer: some View { let p = app.freePage, d = app.drawingChosen, needsDrawing = app.free.draw && d == nil
+    /// Next and Start, beside the steps. A drawing's own Rename and Delete are on its card.
+    private var actions: some View { let p = app.freePage, needsDrawing = app.free.draw && app.drawingChosen == nil
         return HStack(spacing: 10) {
-            if let n = worldNote { Label(n, systemImage: "exclamationmark.circle.fill").font(.round(14, .semibold)).foregroundStyle(Color(hex: 0xFFB3C1)).lineLimit(2) }
-            else if p == .track, let d { if renaming == d.id { TextField("Name", text: $naming).textFieldStyle(.plain).font(.round(15, .semibold)).padding(.horizontal, 14).frame(width: 220, height: tap(40)).submitLabel(.done).background(.white.opacity(0.18), in: .capsule).focused($typing).onSubmit { finishRename() }.exitCommand { cancelRename() }
-                    .background(GeometryReader { g in Color.clear.onAppear { nameBox = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { nameBox = $1 } }) }
-                else { small("Rename", "pencil") { naming = d.name; renaming = d.id; typing = true }; small("Delete", "trash") { deleting = d } } }
-            else { Text(p == .world ? "Pick a world to race in" : p == .track ? "Race the world's own track, or one you drew" : "Then start: nothing is won or lost, it's just for fun").font(.round(14, .medium)).opacity(0.75).lineLimit(1).minimumScaleFactor(0.8) }
-            Spacer(minLength: 8)
-            if p != .race { Button { app.showFreePage(FreePage(rawValue: p.rawValue + 1)!) } label: { Label("Next", systemImage: "arrow.right").labelStyle(TrailingIcon()).font(.round(17, .heavy)).padding(.horizontal, 24).frame(height: tap(48)).background(.white.opacity(0.16), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight()) }
-            Button { app.startFree() } label: { Label(needsDrawing ? "Draw a track" : "Start", systemImage: needsDrawing ? "scribble" : "flag.checkered").font(.round(18, .heavy)).padding(.horizontal, 28).frame(height: tap(48)).background(app.tint, in: .capsule)
+            if p != .race { Button { app.showFreePage(FreePage(rawValue: p.rawValue + 1)!) } label: { Label("Next", systemImage: "arrow.right").labelStyle(TrailingIcon()).font(.round(17, .heavy)).padding(.horizontal, 22).frame(height: tap(46)).background(.white.opacity(0.16), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight()) }
+            Button { app.startFree() } label: { Label(needsDrawing ? "Draw a track" : "Start", systemImage: needsDrawing ? "scribble" : "flag.checkered").font(.round(18, .heavy)).padding(.horizontal, 26).frame(height: tap(46)).background(app.tint, in: .capsule)
                 .overlay { Capsule().strokeBorder(.white, lineWidth: app.focusShown && app.freeRow == .start ? 3 : 0) }.opacity(blocked ? 0.5 : 1).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight())
                 .onContinuousHover { if case .active = $0 { app.point(free: .start) } }
-        }.frame(minHeight: tap(48))
+        }.fixedSize()
     }
-    private func small(_ t: String, _ s: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Label(t, systemImage: s).font(.round(14, .bold)).padding(.horizontal, 14).frame(height: tap(40)).background(.white.opacity(0.12), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight())
+    @ViewBuilder private func edits(_ d: DrawnTrack) -> some View {
+        Button { naming = d.name; renaming = d.id } label: { Label("Rename", systemImage: "pencil") }
+        Button(role: .destructive) { deleting = d } label: { Label("Delete", systemImage: "trash") }
     }
     private var blocked: Bool { guard app.free.draw, let d = app.drawingChosen else { return false }; return app.fit(d.id, app.worldIndex) != .fits }
     /// Why the chosen drawing can't be raced in this world, if it can't.
     private var worldNote: String? {
         guard app.free.draw, let d = app.drawingChosen else { return nil }
         switch app.fit(d.id, app.worldIndex) { case .fits: return nil; case .checking: return "Fitting your track to this world…"; case .no(let why): return "Doesn't fit \(app.theme.name): \(why.prefix(1).lowercased() + why.dropFirst())" }
-    }
-    /// Return or a click elsewhere keeps the new name; Escape puts the old one back.
-    private func finishRename() { if let id = renaming { app.renameDrawing(id, naming) }; renaming = nil; typing = false }
-    private func cancelRename() { renaming = nil; typing = false }
-    /// A click anywhere outside the name box keeps the name, and the click still does what it was for.
-    private func watchClicks(_ on: Bool) {
-        #if os(macOS)
-        if let c = clicks { NSEvent.removeMonitor(c); clicks = nil }
-        guard on else { return }
-        clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in
-            let h = e.window?.contentView?.bounds.height ?? 0, p = CGPoint(x: e.locationInWindow.x, y: h - e.locationInWindow.y)
-            if !nameBox.insetBy(dx: -4, dy: -4).contains(p) { DispatchQueue.main.async { if renaming != nil { finishRename() } } }
-            return e
-        }
-        #endif // on iPhone and iPad the keyboard's Done button and tapping elsewhere end the typing
     }
 }
 struct TrailingIcon: LabelStyle { func makeBody(configuration: Configuration) -> some View { HStack(spacing: 8) { configuration.title; configuration.icon } } }
@@ -218,7 +200,7 @@ struct FreeResultsView: View { let o: Outcome; @Environment(AppModel.self) var a
             VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.leaveRace() }; Spacer() }.padding(.top, app.compact ? 0 : 14).padding(.leading, app.compact ? 0 : 14); Spacer() }.padding(app.compact ? 16 : 24).safe(app)
             HStack { Spacer()
                 VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) { Text("Lap times").font(.round(38, .black)); Text(drawn.map { "\($0.name) in \(Theme.all[o.spec.world].name)" } ?? Theme.all[o.spec.world].name).font(.round(15, .medium)).opacity(0.75) }
+                    VStack(alignment: .leading, spacing: 4) { Text("Lap times").font(.round(38, .black)).panelTitle(38); Text(drawn.map { "\($0.name) in \(Theme.all[o.spec.world].name)" } ?? Theme.all[o.spec.world].name).font(.round(15, .medium)).opacity(0.75) }
                     VStack(spacing: 6) { ForEach(laps.indices, id: \.self) { i in
                         HStack { Text("Lap \(i + 1)"); if i == best && laps.count > 1 { Label("Best", systemImage: "sparkles").font(.round(13, .bold)).foregroundStyle(app.tint2) }; Spacer(); Text(timeText(laps[i])).monospacedDigit() }
                             .font(.round(18, .semibold)).padding(.horizontal, 14).frame(height: 40).background(.white.opacity(i == best && laps.count > 1 ? 0.14 : 0.06), in: .rect(cornerRadius: 14)) } }

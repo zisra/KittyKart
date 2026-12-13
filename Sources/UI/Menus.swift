@@ -48,7 +48,7 @@ struct HomeView: View { @Environment(AppModel.self) var app
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.55), location: 0), .init(color: .clear, location: 0.45)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: Color(hex: 0x140F2C).opacity(0.45), location: 1)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 0) {
-                Logo(tint: app.tint, tint2: app.tint2, width: 210).padding(.leading, -12)
+                Logo(tint: app.tint, tint2: app.tint2, width: Logo.spanning(236)).padding(.leading, -Logo.margin(Logo.spanning(236))) // exactly over the buttons: the same left edge and the same width
                 Spacer(minLength: 8)
                 GlassEffectContainer(spacing: 10) { VStack(alignment: .leading, spacing: 10) {
                     MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.focusShown && app.homeIndex == 1, tint: app.tint, width: 236, point: { app.point(home: 1) }) { app.homeAction(1) }
@@ -68,7 +68,7 @@ struct HomeView: View { @Environment(AppModel.self) var app
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.62), location: 0), .init(color: .clear, location: 0.55)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 0) {
                 Spacer()
-                Logo(tint: app.tint, tint2: app.tint2, width: c ? 240 : 400).padding(.leading, -14)
+                Logo(tint: app.tint, tint2: app.tint2, width: c ? Logo.spanning(270) : 400).padding(.leading, -Logo.margin(c ? Logo.spanning(270) : 400)) // small: as wide as the buttons; big: a bigger title, on their left edge
                 Spacer().frame(height: c ? 14 : 22)
                 GlassEffectContainer(spacing: 12) { VStack(alignment: .leading, spacing: c ? 10 : 12) {
                     MenuButton(title: "Race", symbol: "flag.checkered", selected: app.focusShown && app.homeIndex == 0, tint: app.tint, point: { app.point(home: 0) }) { app.homeAction(0) }
@@ -179,7 +179,7 @@ struct GarageView: View { @Environment(AppModel.self) var app; @Namespace privat
                 VStack(alignment: .leading, spacing: c ? 10 : 16) {
                     tabs
                     Text(title).font(.round(c ? 24 : 30, .black)).contentTransition(.opacity).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4)
-                    content.frame(height: c ? 150 : 196, alignment: .top) // the tallest grid, the karts, so the panel keeps one size across tabs
+                    content.frame(height: c ? 150 : 196) // the tallest grid, the karts, so the panel keeps one size across tabs; shorter grids sit in the middle, with even space above and below
                     action
                 }.foregroundStyle(.white).padding(c ? 14 : 20).frame(width: c ? 392 : 420).panel(c ? 30 : 34)
             }.frame(maxHeight: .infinity).padding(.trailing, c ? 18 : 38).padding(.top, (c ? 16 : 38) + barHeight + (c ? 8 : 12)).padding(.bottom, c ? 12 : 30).safe(app)

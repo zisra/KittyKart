@@ -5,7 +5,7 @@ extension Font { static func round(_ s: CGFloat, _ w: Font.Weight = .bold) -> Fo
 /// A control's height: as designed on the Mac, and at least a finger's width on a touch screen (a phone's interface is drawn larger, then scaled down).
 /// The top bar's one height: Back, the stars, the coins and Pause all sit on a single line at this size.
 /// On a phone, scaled down, it's a touch taller; a small control's tap area reaches further than it shows.
-let barHeight: CGFloat = Device.phone ? 50 : 46
+let barHeight: CGFloat = Device.phone ? 40 : 38   // slim pills; on a touch screen each still answers a full thumb-sized area round it
 func tap(_ h: CGFloat) -> CGFloat { Device.touch ? max(h, Device.phone ? 56 : 44) : h }
 
 enum Art {
@@ -53,16 +53,30 @@ struct HoverLight: ViewModifier { var dark = false; @State private var on = fals
 struct IconButton: View { let symbol: String, label: String, action: () -> Void
     // The circle is the bar's height; the tap area around it reaches to a comfortable size without growing it or moving it off the bar's line
     var body: some View { let m = max(0, (tap(barHeight) - barHeight)/2)
-        Button(action: action) { Image(systemName: symbol).font(.system(size: Device.phone ? 18 : 16, weight: .bold)).foregroundStyle(.white).frame(width: barHeight, height: barHeight).glassEffect(.regular.interactive(), in: .circle).padding(m).contentShape(.rect) }
+        Button(action: action) { Image(systemName: symbol).font(.system(size: Device.phone ? 15 : 14, weight: .bold)).foregroundStyle(.white).frame(width: barHeight, height: barHeight).glassEffect(.regular.interactive(), in: .circle).padding(m).contentShape(.rect) }
             .buttonStyle(.plain).padding(-m).help(label).accessibilityLabel(label) } }
 
 struct Wallet: View { @Environment(AppModel.self) var app
     var body: some View { GlassEffectContainer(spacing: 10) { HStack(spacing: 10) {
-        HStack(spacing: 7) { Image(systemName: "star.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Color(hex: 0xFFD25E)); HStack(spacing: 5) { Text("\(app.save.totalStars)").contentTransition(.numericText()); Text("/ 45").opacity(0.6) } }.padding(.horizontal, 16).frame(height: barHeight).glassEffect(.regular, in: .capsule)
-        HStack(spacing: 7) { CoinIcon(size: 22); if app.sandbox { Image(systemName: "infinity") } else { Text("\(app.save.coins)").contentTransition(.numericText(value: Double(app.save.coins))) } }.padding(.horizontal, 16).frame(height: barHeight).glassEffect(.regular, in: .capsule).modifier(Shake(n: CGFloat(app.short)))
-    }.font(.round(17).monospacedDigit()).foregroundStyle(.white) } } }
+        HStack(spacing: 7) { Image(systemName: "star.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Color(hex: 0xFFD25E)); HStack(spacing: 4) { Text("\(app.save.totalStars)").contentTransition(.numericText()); Text("/ 45").opacity(0.6) } }.padding(.horizontal, 13).frame(height: barHeight).glassEffect(.regular, in: .capsule)
+        HStack(spacing: 6) { CoinIcon(size: 18); if app.sandbox { Image(systemName: "infinity") } else { Text("\(app.save.coins)").contentTransition(.numericText(value: Double(app.save.coins))) } }.padding(.horizontal, 13).frame(height: barHeight).glassEffect(.regular, in: .capsule).modifier(Shake(n: CGFloat(app.short)))
+    }.font(.round(15).monospacedDigit()).foregroundStyle(.white) } } }
+
+/// How far a rounded black title's line reaches above its capitals. A panel that opens with a title takes this off its top,
+/// so the space above the title's letters matches the panel's other edges instead of looking deeper.
+func capRoom(_ size: CGFloat) -> CGFloat {
+    let s = Device.phone ? max(size, 14) : size
+    #if os(macOS)
+    let f = NSFont.systemFont(ofSize: s, weight: .black)
+    #else
+    let f = UIFont.systemFont(ofSize: s, weight: .black)
+    #endif
+    return max(0, f.ascender - f.capHeight)
+}
 
 extension View {
+    /// For a title at the very top of a panel: the empty room above its capitals is taken off, so the panel's margins look even.
+    func panelTitle(_ size: CGFloat) -> some View { padding(.top, -capRoom(size)) }
     func legible() -> some View { shadow(color: .black.opacity(0.35), radius: 10, y: 3) }
     func panel(_ r: CGFloat = 30) -> some View { glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.38)), in: .rect(cornerRadius: r)) }
 }

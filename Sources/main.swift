@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model = AppModel(save: save, sound: tour == nil ? Sound(music: save.music, effects: save.effects, muted: save.muted ?? false) : nil, persist: tour == nil)
         let frame = NSRect(x: 0, y: 0, width: 1360, height: 850), box = NSView(frame: frame)
         let v = SCNView(frame: frame, options: nil); v.scene = model.game.scene; v.pointOfView = model.game.rig.camera; v.delegate = model.game; v.autoresizingMask = [.width, .height]
-        v.antialiasingMode = .multisampling4X; v.preferredFramesPerSecond = model.save.smooth ? 120 : 60; v.rendersContinuously = true; v.isPlaying = true; v.backgroundColor = .black; model.view = v; Post.attach(v); box.addSubview(v)
+        v.antialiasingMode = .multisampling4X; v.preferredFramesPerSecond = 120 /* as fast as the display goes; a 60 Hz screen gets 60 */; v.rendersContinuously = true; v.isPlaying = true; v.backgroundColor = .black; model.view = v; Post.attach(v); box.addSubview(v)
         let h = NSHostingView(rootView: RootView().environment(model)); h.frame = frame; h.autoresizingMask = [.width, .height]; h.sizingOptions = []; box.addSubview(h)
         window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Kitty Kart"; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true; window.contentView = box; window.contentMinSize = NSSize(width: 1100, height: 760); window.collectionBehavior = .fullScreenPrimary

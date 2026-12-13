@@ -77,7 +77,7 @@ struct Save: Codable {
     var coins = 0, stars: [String: Int] = [:], bestTime: [String: Float] = [:], bestCoins: [String: Int] = [:], ghosts: [String: [Float]] = [:]
     var racers: Set<Int> = [0, 1], paints: Set<Int> = [0, 1], trails: Set<Int> = [0], racer = 0, paint = 0, trail = 0
     var missions: [Mission] = [], missionTier = 0, world = 0   // older saves also hold `upgrades`, which is no longer read
-    var music = 0.7, effects = 0.9, smooth = true
+    var music = 0.7, effects = 0.9
     var muted: Bool? // optional, like any setting added later: a missing required one would make older saves unreadable
     var look: Int?   // which Look; nil is the first, Soft Plush
     var drawn: [DrawnTrack]?   // tracks the player drew, for Free race; nil in saves from before drawing
