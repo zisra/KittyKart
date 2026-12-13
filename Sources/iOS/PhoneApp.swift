@@ -152,7 +152,9 @@ struct PhoneRoot: View { let app: AppModel
 
 /// The world's drawing quality. Multisampling is cheap on Apple's GPUs; the oldest supported ones use 2x.
 enum Quality {
-    static var antialiasing: SCNAntialiasingMode { MTLCreateSystemDefaultDevice()?.supportsFamily(.apple8) == true ? .multisampling4X : .multisampling2X }
+    /// 4x on A15 and later; 2x on older chips, where it costs much less. A GPU without 2x (the Simulator's) gets 4x.
+    static var antialiasing: SCNAntialiasingMode { guard let g = MTLCreateSystemDefaultDevice() else { return .none }
+        return g.supportsFamily(.apple8) || !g.supportsTextureSampleCount(2) ? .multisampling4X : .multisampling2X }
 }
 
 /// Keys on an iPad's keyboard, turned into the Mac's key codes so the game, the keyboard screen and the hints all work the same.
