@@ -44,7 +44,7 @@ struct Curtain: View { let closed: Bool; @Environment(AppModel.self) var app
 struct HomeView: View { @Environment(AppModel.self) var app
     var body: some View { if app.compact { phone } else { wide } }
     /// A phone, held in both hands: the big Race button and the missions under the right thumb, everything else under the left.
-    private var phone: some View { let v = 14 + app.topInset + app.edges.top // one gap at the top and the bottom of the screen; the home indicator's strip in the middle is clear of both columns
+    private var phone: some View { let v = Bar.top(true) + app.topInset + app.edges.top // one gap at the top and the bottom of the screen; the home indicator's strip in the middle is clear of both columns
         return ZStack {
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.55), location: 0), .init(color: .clear, location: 0.45)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: Color(hex: 0x140F2C).opacity(0.45), location: 1)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
@@ -59,10 +59,11 @@ struct HomeView: View { @Environment(AppModel.self) var app
                 Spacer(minLength: 0)
             }.padding(.horizontal, 26).padding(.vertical, v).frame(maxWidth: .infinity, alignment: .leading).safe(app, top: false, bottom: false)
             VStack(alignment: .trailing, spacing: 8) {
-                Wallet(); Spacer(minLength: 6)
+                Spacer().frame(height: barHeight); Spacer(minLength: 6)
                 GlassEffectContainer(spacing: 8) { VStack(alignment: .trailing, spacing: 8) { ForEach(app.save.missions) { MissionCard(m: $0) } } }
                 RaceButton(selected: app.focusShown && app.homeIndex == 0).measured("race-button").padding(.top, 6)
-            }.padding(.horizontal, 18).padding(.vertical, v).frame(maxWidth: .infinity, alignment: .trailing).safe(app, top: false, bottom: false) // the wallet as far from the top as Race is from the bottom
+            }.padding(.horizontal, Bar.side(true)).padding(.vertical, v).frame(maxWidth: .infinity, alignment: .trailing).safe(app, top: false, bottom: false) // the wallet as far from the top as Race is from the bottom
+            TopBar()
         }
     }
     private var wide: some View { let c = app.compact
@@ -82,10 +83,11 @@ struct HomeView: View { @Environment(AppModel.self) var app
                 if !c { VStack(alignment: .leading, spacing: 12) { Text("Missions").font(.round(15, .semibold)).foregroundStyle(.white.opacity(0.8)).legible()
                     GlassEffectContainer(spacing: 12) { HStack(spacing: 12) { ForEach(app.save.missions) { MissionCard(m: $0) } } } } }
             }.padding(.horizontal, c ? 26 : 54).padding(.bottom, c ? 4 : 38).padding(.top, c ? 8 : 40).frame(maxWidth: .infinity, alignment: .leading).safe(app)
-            VStack(alignment: .trailing, spacing: 8) { HStack { Spacer(); Wallet() }; Spacer()
+            VStack(alignment: .trailing, spacing: 8) { Spacer().frame(height: Bar.bottom(app) - app.topInset - app.edges.top); Spacer()
                 // A phone has no room under the menu, so the missions stand at the side
                 if c { Text("Missions").font(.round(15, .semibold)).foregroundStyle(.white.opacity(0.8)).legible(); GlassEffectContainer(spacing: 8) { VStack(alignment: .trailing, spacing: 8) { ForEach(app.save.missions) { MissionCard(m: $0) } } } }
-            }.padding(c ? 18 : 24).safe(app)
+            }.padding(.horizontal, Bar.side(c)).padding(.bottom, c ? 18 : 24).safe(app)
+            TopBar()
         }
     } }
 /// The phone's main button: big, under the right thumb, saying which race it leads to. The worlds open on that race, so it's Race then Start.
@@ -112,8 +114,7 @@ struct WorldsView: View { @Environment(AppModel.self) var app; @Namespace privat
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.5), location: 0), .init(color: .clear, location: 0.3), .init(color: .clear, location: 0.55), .init(color: Color(hex: 0x140F2C).opacity(0.6), location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             if app.compact { compact(t, open) } else {
             VStack(spacing: 0) {
-                HStack { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.measured("back"); Spacer(); Wallet() }.padding(.top, 14).safe(app, bottom: false)
-                Spacer(minLength: 12)
+                Spacer(minLength: Bar.bottom(app) + 12)
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(t.name).font(.round(64, .black)).tracking(-1.5).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
@@ -124,8 +125,9 @@ struct WorldsView: View { @Environment(AppModel.self) var app; @Namespace privat
                 }
                 Spacer().frame(height: 28)
                 thumbs(small: false)
-            }.padding(24).padding(.horizontal, 14).safe(app, top: false)
+            }.padding(.horizontal, Bar.side(false)).padding(.bottom, 38).safe(app, top: false)
             }
+            TopBar(back: { app.go(.home) })
         }
     }
     private func thumbs(small: Bool) -> some View { let t = app.theme
@@ -134,8 +136,7 @@ struct WorldsView: View { @Environment(AppModel.self) var app; @Namespace privat
     private func compact(_ t: Theme, _ open: Bool) -> some View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 10) {
-                IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.measured("back")
-                Spacer(minLength: 6)
+                Spacer(minLength: Bar.bottom(app) + 6)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(t.name).font(.round(46, .black)).tracking(-1).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
                     if !open { Label("Earn \(t.stars - app.save.totalStars) more stars to open this world", systemImage: "lock.fill").font(.round(15, .semibold)).padding(.horizontal, 16).frame(height: 40).glassEffect(.regular, in: .capsule) }
@@ -143,11 +144,11 @@ struct WorldsView: View { @Environment(AppModel.self) var app; @Namespace privat
                 thumbs(small: true).padding(.top, 6)
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 10) {
-                Wallet()
+                Spacer().frame(height: Bar.bottom(app))
                 GlassEffectContainer(spacing: 10) { VStack(spacing: 10) { ForEach(EventKind.events, id: \.rawValue) { EventCard(spec: EventSpec(world: t.id, kind: $0), selected: app.eventIndex == $0.rawValue) } } }.frame(width: 372).id("e\(t.id)").arrive(.asymmetric(insertion: .push(from: .trailing), removal: .opacity))
                 Spacer(minLength: 0)
             }
-        }.padding(.horizontal, 18).padding(.vertical, 14).safe(app)
+        }.padding(.horizontal, Bar.side(true)).padding(.bottom, 14).safe(app, top: false)
     } }
 struct WorldThumb: View { let t: Theme, selected: Bool, open: Bool, stars: Int; var small = false; @State private var hover = false
     var body: some View {
@@ -175,7 +176,7 @@ struct GarageView: View { @Environment(AppModel.self) var app; @Namespace privat
     private var title: String { let i = app.picks[app.tab.rawValue]; switch app.tab { case .racers: return Racer.all[i].name; case .karts: return Chassis.all[i].name; case .paint: return Paint.all[i].name; case .trails: return Trail.all[i].name } }
     var body: some View { let c = app.compact
         ZStack {
-            VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.measured("back"); Spacer(); Wallet() }.padding(.top, c ? 0 : 14); Spacer() }.padding(c ? 16 : 24).padding(.horizontal, c ? 2 : 14).safe(app)
+            TopBar(back: { app.go(.home) })
             // The panel stands on the right, centred in the height under the top bar; the kart turns on the left, clear of it and sharp
             HStack { Spacer()
                 VStack(alignment: .leading, spacing: c ? 10 : 16) {
@@ -184,7 +185,7 @@ struct GarageView: View { @Environment(AppModel.self) var app; @Namespace privat
                     content.frame(height: c ? 150 : 196) // the tallest grid, the karts, so the panel keeps one size across tabs; shorter grids sit in the middle, with even space above and below
                     action
                 }.foregroundStyle(.white).padding(c ? 14 : 20).frame(width: c ? 392 : 420).panel(c ? 30 : 34).measured("garage-panel")
-            }.frame(maxHeight: .infinity).padding(.trailing, c ? 18 : 38).padding(.top, (c ? 16 : 38) + barHeight).safe(app, bottom: false) // centred between the top bar and the bottom edge: the same gap under the bar as under the panel
+            }.frame(maxHeight: .infinity).padding(.trailing, Bar.side(c)).padding(.top, Bar.bottom(app)).safe(app, top: false, bottom: false) // centred between the top bar and the bottom edge: the same gap under the bar as under the panel
         }.opacity(app.unlock == nil ? 1 : 0).allowsHitTesting(app.unlock == nil)
     }
     /// Four even segments, each an icon over its name, the chosen one lit: big enough for a thumb, and nothing squeezed.

@@ -56,6 +56,26 @@ struct IconButton: View { let symbol: String, label: String, action: () -> Void
         Button(action: action) { Image(systemName: symbol).font(.system(size: Device.phone ? 15 : 14, weight: .bold)).foregroundStyle(.white).frame(width: barHeight, height: barHeight).glassEffect(.regular.interactive(), in: .circle).padding(m).contentShape(.rect) }
             .buttonStyle(.plain).padding(-m).help(label).accessibilityLabel(label) } }
 
+/// The one top bar every screen uses: Back on the left, the stars and coins on the right, at the same place and height everywhere.
+/// Screens lay their content out below `Bar.bottom`.
+enum Bar {
+    /// From the window's top edge to the bar's, inside the safe area.
+    static func top(_ c: Bool) -> CGFloat { c ? 16 : 38 }
+    /// From the side edges, inside the safe area.
+    static func side(_ c: Bool) -> CGFloat { c ? 18 : 38 }
+    /// The bar's bottom edge, from the top of the window.
+    @MainActor static func bottom(_ app: AppModel) -> CGFloat { top(app.compact) + barHeight + app.topInset + app.edges.top }
+}
+struct TopBar: View { var back: (() -> Void)? = nil; var title: String? = nil; var pills = true; @Environment(AppModel.self) var app
+    var body: some View { let c = app.compact
+        HStack(spacing: 14) {
+            if let back { IconButton(symbol: "chevron.left", label: "Back", action: back).measured("back") }
+            if let title { Text(title).font(.round(c ? 30 : 40, .black)).tracking(-1).foregroundStyle(.white).legible().lineLimit(1) }
+            Spacer(minLength: 0)
+            if pills { Wallet() }
+        }.frame(height: barHeight).padding(.horizontal, Bar.side(c)).padding(.top, Bar.top(c)).safe(app, bottom: false).frame(maxHeight: .infinity, alignment: .top)
+    }
+}
 struct Wallet: View { @Environment(AppModel.self) var app
     var body: some View { GlassEffectContainer(spacing: 10) { HStack(spacing: 10) {
         HStack(spacing: 7) { Image(systemName: "star.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Color(hex: 0xFFD25E)); HStack(spacing: 4) { Text("\(app.save.totalStars)").contentTransition(.numericText()); Text("/ 45").opacity(0.6) } }.padding(.horizontal, 13).frame(height: barHeight).glassEffect(.regular, in: .capsule)

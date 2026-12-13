@@ -17,10 +17,10 @@ struct FreeView: View { @Environment(AppModel.self) var app
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.5), location: 0), .init(color: .clear, location: 0.3), .init(color: .clear, location: 0.45), .init(color: Color(hex: 0x140F2C).opacity(0.6), location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             // The chosen world and track run behind; the choosing happens in one panel along the bottom, a page at a time
             VStack(spacing: 0) {
-                HStack(spacing: 14) { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.measured("back"); Text("Free race").font(.round(c ? 30 : 40, .black)).tracking(-1).foregroundStyle(.white).legible(); Spacer() }.padding(.top, c ? 0 : 14)
-                Spacer(minLength: 8)
+                Spacer(minLength: Bar.bottom(app) + 8)
                 panel
-            }.padding(.horizontal, c ? 18 : 38).padding(.top, c ? 16 : 24).padding(.bottom, c ? 12 : 30).safe(app)
+            }.padding(.horizontal, Bar.side(c)).padding(.bottom, c ? 12 : 30).safe(app, top: false)
+            TopBar(back: { app.go(.home) }, title: "Free race", pills: false)
             if app.drawing { DrawView().arrive(.opacity.combined(with: .scale(scale: 0.96))) }
         }
         .onChange(of: renaming) { app.typing = renaming != nil } // while a name is typed, the keys are the box's, not the game's
@@ -197,7 +197,7 @@ struct DrawView: View { @Environment(AppModel.self) var app
 struct FreeResultsView: View { let o: Outcome; @Environment(AppModel.self) var app
     var body: some View { let laps = o.laps, best = laps.indices.min { laps[$0] < laps[$1] }, record = o.isBest && o.spec.free?.draw == true, drawn = o.spec.free?.draw == true ? app.drawings.first { $0.id == o.spec.free?.drawn } : nil
         ZStack {
-            VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.leaveRace() }.measured("back"); Spacer() }.padding(.top, app.compact ? 0 : 14).padding(.leading, app.compact ? 0 : 14); Spacer() }.padding(app.compact ? 16 : 24).safe(app)
+            TopBar(back: { app.leaveRace() }, pills: false)
             HStack { Spacer()
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) { Text("Lap times").font(.round(38, .black)).panelTitle(38); Text(drawn.map { "\($0.name) in \(Theme.all[o.spec.world].name)" } ?? Theme.all[o.spec.world].name).font(.round(15, .medium)).opacity(0.75) }
@@ -209,7 +209,7 @@ struct FreeResultsView: View { let o: Outcome; @Environment(AppModel.self) var a
                         Button { app.leaveRace() } label: { Text("Done").font(.round(17, .bold)).frame(maxWidth: .infinity).frame(height: tap(48)).background(.white.opacity(0.14), in: .capsule) }.buttonStyle(.plain)
                         Button { app.playNext() } label: { Label("Race again", systemImage: "arrow.clockwise").font(.round(17, .heavy)).frame(maxWidth: .infinity).frame(height: tap(48)).background(app.tint, in: .capsule) }.buttonStyle(.plain)
                     }
-                }.foregroundStyle(.white).padding(24).frame(width: 420).panel(34).measured("free-results-panel").padding(.trailing, app.compact ? 18 : 44).safeEven(app)
+                }.foregroundStyle(.white).padding(24).frame(width: 420).panel(34).measured("free-results-panel").padding(.trailing, Bar.side(app.compact)).safeEven(app)
             }
         }
     }

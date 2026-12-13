@@ -29,6 +29,11 @@ enum Measure {
         /// Back, the stars and the coins: one line through their middles.
         func oneLine(_ ks: [String]) { let ys = ks.compactMap { frame($0)?.midY }; guard ys.count == ks.count else { return }; check((ys.max()! - ys.min()!) <= 1, "\(ks.joined(separator: ", ")) on one line: \(ys.map(n).joined(separator: ", "))") }
         func open(_ s: Screen, _ t: Double = 2) async { m.go(s); await wait(t) }
+        /// Back and the wallet, wherever they show: the same frame on every screen.
+        var seenOn: [String: [(String, CGRect)]] = [:]
+        func note(_ screen: String, _ ks: [String] = ["back", "wallet"]) { for k in ks { if let r = frame(k) { seenOn[k, default: []].append((screen, r)) } } }
+        func sameEverywhere() { for (k, list) in seenOn.sorted(by: { $0.key < $1.key }) { guard let (s0, r0) = list.first else { continue }
+            for (sc, r) in list.dropFirst() { let x = k == "wallet" ? (r.maxX, r0.maxX) : (r.minX, r0.minX), d = max(abs(x.0 - x.1), abs(r.minY - r0.minY), abs(r.height - r0.height)); /* the wallet keeps its right edge; it grows leftward with its numbers */ check(d <= 0.5, "\(k) on \(sc) where it is on \(s0): \(n(r.minX)),\(n(r.minY)) \(n(r.width))x\(n(r.height)) and \(n(r0.minX)),\(n(r0.minY)) \(n(r0.width))x\(n(r0.height))") } } }
         /// Until the countdown is over, however long the world takes to build.
         func racing() async { for _ in 0..<80 where !(m.screen == .race && m.game.phase == .racing) { await settle(0.25) }; check(m.game.phase == .racing, "the race starts") }
         // The game moves on drawn frames, and with the display asleep nothing is drawn: then the audit steps it itself. Never while frames are drawn, or two threads would step it at once
@@ -38,28 +43,29 @@ enum Measure {
         func settle(_ t: Double) async { if !pump { await wait(t); return }; for _ in 0..<max(1, Int(t/0.05)) { await wait(0.05); for _ in 0..<3 { m.game.update(1/60) } } }
         await wait(0.5); say("SCREEN \(n(S().width)) x \(n(S().height))")
 
-        await open(.home); await snap("audit-home")
+        await open(.home); await snap("audit-home"); note("home", ["wallet"])
         if m.compact, let l = frame("home-logo"), let b = frame("home-buttons"), let w = frame("wallet"), let r = frame("race-button") {
             even("home: logo and buttons as one block, space above and below", l.minY - S().minY, S().maxY - b.maxY); even("home: the wallet from the top and Race from the bottom", w.minY - S().minY, S().maxY - r.maxY)
         } else if let l = frame("home-logo"), let b = frame("home-buttons") { even("home: the logo's and the buttons' left edges", l.minX, b.minX) }
 
-        await open(.garage); await snap("audit-garage"); oneLine(["back", "wallet"]); underBar("garage-panel")
+        await open(.garage); await snap("audit-garage"); oneLine(["back", "wallet"]); note("garage"); underBar("garage-panel")
 
         await open(.home); m.setSettings(true); await wait(1.2); await snap("audit-settings"); middle("settings-panel"); across("settings-panel")
         m.setControls(true); await wait(1.2); await snap("audit-controls"); middle("controls-panel"); across("controls-panel"); m.setControls(false); await wait(0.6)
         m.askReset(); await wait(1.2); await snap("audit-reset"); middle("reset-panel"); across("reset-panel"); m.cancelReset(); m.setSettings(false); await wait(0.6)
 
-        await open(.free); await snap("audit-free"); across("free-panel")
+        await open(.free); await snap("audit-free"); across("free-panel"); note("free race", ["back"])
         m.openDrawing(); await wait(1.2); await snap("audit-drawing"); middle("draw-panel"); across("draw-panel"); m.closeDrawing(); await wait(0.8)
 
-        m.go(.worlds); m.selectWorld(0); m.selectEvent(0); await wait(2); await snap("audit-worlds"); oneLine(["back", "wallet"]); m.startEvent(); await racing()
+        m.go(.worlds); m.selectWorld(0); m.selectEvent(0); await wait(2); await snap("audit-worlds"); oneLine(["back", "wallet"]); note("worlds"); m.startEvent(); await racing()
         m.setPaused(true); await wait(1.2); await snap("audit-pause"); middle("pause-menu"); m.setPaused(false); await wait(0.5)
-        m.game.run { $0.finishNow(place: 0) }; await settle(5); await snap("audit-results"); oneLine(["back", "wallet"]); underBar("results-panel")
+        m.game.run { $0.finishNow(place: 0) }; await settle(5); await snap("audit-results"); oneLine(["back", "wallet"]); note("results"); underBar("results-panel")
         m.unlock = Unlock(kind: .world, id: 2); await wait(1.5); await snap("audit-unlock"); middle("unlock-card"); m.unlock = nil; m.leaveRace(); await settle(2.5)
 
         await open(.free); m.freeTrack(nil); m.startFree(); await racing()
-        m.game.run { $0.finishNow(stars: 0) }; await settle(5); await snap("audit-free-results"); middle("free-results-panel")
+        m.game.run { $0.finishNow(stars: 0) }; await settle(5); await snap("audit-free-results"); middle("free-results-panel"); note("free race results", ["back"])
         m.leaveRace(); await settle(2.5); m.go(.home); await wait(1)
+        sameEverywhere()
         say(bad == 0 ? "ALIGNED" : "\(bad) MISALIGNED")
         return bad
     }

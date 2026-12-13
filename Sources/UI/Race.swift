@@ -102,8 +102,8 @@ struct ResultsView: View { let o: Outcome; @Environment(AppModel.self) var app
     private var subtitle: String { "\(Theme.all[o.spec.world].name), \(o.spec.kind.title)" }
     private var lines: [(String, String, Int)] { var l = [("centsign.circle.fill", "Coins collected", o.tally.coins), ("trophy.fill", o.spec.kind == .race ? "Finishing bonus" : "Event bonus", o.prize)]; if o.starBonus > 0 { l.append(("star.fill", "New stars", o.starBonus)) }; for m in o.missions { l.append((m.symbol, m.title, m.reward)) }; return l }
     var body: some View { let c = app.compact
-        ZStack { VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.leaveRace() }.measured("back"); Spacer(); Wallet() }.padding(.top, c ? 0 : 14).padding(.leading, c ? 0 : 14); Spacer() }.padding(c ? 16 : 24).safe(app)
-            GeometryReader { geo in let gap = (c ? 12 : 22) + app.edges.bottom, top = (c ? 16 : 38) + barHeight + gap + app.topInset + app.edges.top, room = geo.size.height - top - gap // below the wallet, the same gap under the bar as under the panel; long results shrink to fit
+        ZStack { TopBar(back: { app.leaveRace() })
+            GeometryReader { geo in let gap = (c ? 12 : 22) + app.edges.bottom, top = Bar.bottom(app) + gap, room = geo.size.height - top - gap // below the wallet, the same gap under the bar as under the panel; long results shrink to fit
                 // A phone: the result on the left, what it earned and what's next on the right, both columns the same height.
                 // A race's standings fill the left; otherwise the badges go under the title and the stars and score sit in the middle.
                 Group { if c { HStack(alignment: .top, spacing: 36) {
@@ -111,7 +111,7 @@ struct ResultsView: View { let o: Outcome; @Environment(AppModel.self) var app
                         VStack(alignment: .leading, spacing: 16) { extras; Spacer(minLength: 14); buttons }.frame(width: 330).frame(maxHeight: .infinity, alignment: .top) }.fixedSize(horizontal: false, vertical: true) }
                     else { VStack(alignment: .leading, spacing: 18) { header; standings; extras; buttons }.frame(width: 420) } }
                 .foregroundStyle(.white).padding(c ? 28 : 24).fixedSize().panel(34).measured("results-panel").onGeometryChange(for: CGFloat.self) { $0.size.height } action: { natural = $0 }
-                    .scaleEffect(min(1, room/natural), anchor: .topTrailing).offset(x: -(c ? 18 + app.edges.trailing : 38), y: top + max(0, (room - natural)/2)).frame(width: geo.size.width, height: geo.size.height, alignment: .topTrailing)
+                    .scaleEffect(min(1, room/natural), anchor: .topTrailing).offset(x: -(Bar.side(c) + app.edges.trailing), y: top + max(0, (room - natural)/2)).frame(width: geo.size.width, height: geo.size.height, alignment: .topTrailing)
             }
         }.task {
             for i in 0..<9 { try? await Task.sleep(for: .milliseconds(80)); withAnimation(Motion.of(.spring(duration: 0.45, bounce: 0.3))) { shown = i + 1 } }
