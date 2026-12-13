@@ -34,12 +34,37 @@ import GameController
                 while m.hud.lap < 2 && m.screen == .race { await wait(0.5) }
                 await wait(4); await snap("race\(w)-lap2")
                 if w == 0 { m.touch.down = [.drift]; await snap("race\(w)-pressed"); m.touch.down = [] }
+                if w == 0 { m.game.run { $0.player.magnet = 6; $0.player.shield = 4 }; await wait(0.8); await snap("race\(w)-powers") } // both power-ups running, in the top row
                 m.setPaused(true); await wait(0.8); await snap("race\(w)-paused"); m.setPaused(false)
                 var finishShot = false; while m.screen == .race { if m.banner == "Finish" && !finishShot { finishShot = true; await wait(0.5); await snap("race\(w)-finish") }; await wait(0.25) }
                 await wait(3.5); await snap("race\(w)-results"); say("RESULT world \(w): \(m.outcome.map { "place \(($0.place ?? -1) + 1), time \($0.time.map { timeText($0) } ?? "-")" } ?? "none")")
                 m.game.run { $0.autopilot = false }; m.leaveRace(); await wait(2)
                 if w == 0 { m.go(.worlds); m.selectWorld(0); m.selectEvent(1); await wait(1.2); m.startEvent(); await wait(5); m.game.run { $0.finishNow(stars: 2) } // Coin Rush's results, without its whole minute
                     while m.screen == .race { await wait(0.25) }; await wait(3.5); await snap("rush\(w)-results"); m.leaveRace(); await wait(2) }
+            }
+            say("TOUR DONE")
+        }
+    }
+
+    /// `--tour --hud`: the race screen in every case it can be in, each with as much on it at once as it can have:
+    /// every kind of event, both power-ups running, Coin Rush's red last seconds, left-handed with the biggest buttons, tilt, a lesson, and a free race alone and with rivals.
+    static func hud(_ c: PlayController) {
+        let m = c.model
+        Task { @MainActor in
+            await wait(3.5)
+            func go(_ e: Int) async { m.go(.worlds); m.selectWorld(0); m.selectEvent(e); await wait(1.2); m.startEvent(); await wait(1.6); m.game.run { $0.autopilot = true }; await wait(4.5) }
+            func powers() async { m.game.run { $0.player.magnet = 7.5; $0.player.shield = 7.5 }; await wait(0.8) }
+            func leave() async { m.game.run { $0.autopilot = false }; m.leaveRace(); await wait(1.8) }
+            await go(0); await powers(); await snap("hud-race")
+            m.setTouch { $0.leftHanded = true; $0.size = 1.25 }; await powers(); await snap("hud-race-lefty-big")
+            m.setTouch { $0 = TouchPrefs(); $0.tilt = true }; await powers(); await snap("hud-race-tilt")
+            m.setTouch { $0 = TouchPrefs() }; m.lesson = LessonCard(step: .drift, progress: 0.5); await powers(); await snap("hud-race-lesson"); m.lesson = nil
+            await leave()
+            await go(1); await powers(); m.game.run { $0.jumpClock(to: EventSpec.rushSeconds - 8) }; await wait(0.8); await snap("hud-rush-last-seconds"); await leave()
+            await go(2); await powers(); await snap("hud-trial"); await leave()
+            for (rivals, name) in [(0, "alone"), (3, "rivals")] {
+                m.go(.free); await wait(1.2); m.freeTrack(nil); m.freeStep(.rivals, rivals - m.free.rivals.rawValue); m.startFree(); await wait(1.6)
+                m.game.run { $0.autopilot = true }; await wait(4.5); await powers(); await snap("hud-free-\(name)"); await leave()
             }
             say("TOUR DONE")
         }

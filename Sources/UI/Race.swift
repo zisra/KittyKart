@@ -6,11 +6,12 @@ struct RaceView: View { @Environment(AppModel.self) var app
         ZStack {
             RadialGradient(colors: [.clear, app.tint.opacity(0.26)], center: .center, startRadius: 320, endRadius: 900).opacity(h.boosting ? 1 : 0).allowsHitTesting(false)
             RadialGradient(colors: [.clear, Color(hex: 0xFF3A5E).opacity(0.75)], center: .center, startRadius: 200, endRadius: 800).opacity(app.hit ? 1 : 0).allowsHitTesting(false)
-            // With touch controls the thumbs have the bottom corners, so the map and power-ups go up under the time, and the boost and drift buttons carry the tank and the charge
+            // With touch controls the thumbs have the bottom corners, so the map goes up under the time, and the boost and drift buttons carry the tank and the charge
             // The place says enough on a phone; a bigger screen also shows who's just ahead and just behind, under it.
             // With a finger, Pause has the top corner to itself, always there, as there's no Esc; with a mouse it shows when the pointer moves
             VStack { HStack(alignment: .top) { if field { VStack(alignment: .leading, spacing: 6) { PlaceBadge(); if !c { Standings().padding(.leading, 10) } }.padding(.top, c ? 2 : 14) }; Spacer()
-                    if touch { HStack(alignment: .top, spacing: 10) { VStack(alignment: .trailing, spacing: 10) { TimePanel(kind: kind); MiniMap(small: c); Gauge(powersOnly: true) }; if !app.paused { PauseButton() } } }
+                    // A running power-up is a pill at the front of the row, like the coins and the time; the map hangs under the row, flush with Pause
+                    if touch { VStack(alignment: .trailing, spacing: 10) { HStack(spacing: 10) { TimePanel(kind: kind, powers: true); if !app.paused { PauseButton() } }; MiniMap(small: c) } }
                     else { if app.pauseButton && !app.paused { PauseButton().padding(.trailing, 2).arrive(.opacity.combined(with: .scale(scale: 0.9))) }; TimePanel(kind: kind) } }.safe(app, bottom: false)
                 Spacer(); if !touch { HStack(alignment: .bottom) { MiniMap(); Spacer(); Gauge() }.safe(app, top: false) } }.padding(c ? 14 : 22)
             if touch { TouchControlsView() }
@@ -39,13 +40,20 @@ struct PlaceBadge: View { @Environment(AppModel.self) var app
     var body: some View { let p = app.hud.place, k: CGFloat = app.compact ? 0.76 : 1
         HStack(alignment: .firstTextBaseline, spacing: 2) { Text("\(p + 1)").font(.round(84*k, .black)).contentTransition(.numericText(value: Double(-p))); Text(["st","nd","rd"].indices.contains(p) ? ["st","nd","rd"][p] : "th").font(.round(30*k, .black)); Text("of \(app.hud.field)").font(.round(17, .semibold)).opacity(0.75).padding(.leading, 6) }
             .foregroundStyle(p == 0 ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0xFFF6C0), Color(hex: 0xFFC23E)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(.white)).shadow(color: .black.opacity(0.45), radius: 8, y: 3).padding(.leading, 6).padding(.top, 8).accessibilityElement(children: .combine) } }
-struct TimePanel: View { let kind: EventKind; @Environment(AppModel.self) var app
+struct TimePanel: View { let kind: EventKind; var powers = false; @Environment(AppModel.self) var app
     var body: some View { let h = app.hud, low = (h.timeLeft ?? 99) < 10
         GlassEffectContainer(spacing: 10) { HStack(spacing: 10) {
+            if powers { if h.shield > 0 { power("shield.fill", h.shield, Color(hex: 0x8FE8FF), "Shield") }; if h.magnet > 0 { power("dot.radiowaves.left.and.right", h.magnet, Color(hex: 0xFFD25E), "Magnet") } }
             if kind != .free { HStack(spacing: 7) { CoinIcon(size: 19).scaleEffect(h.coinPop && !Motion.calm ? 1.22 : 1) /* not with Reduce Motion */; Text("\(h.coins)") ; if kind == .rush, let g = EventSpec.rushGoals[app.worldIndex].first(where: { $0 > h.coins }) { Text("/ \(g)").opacity(0.6) } }.padding(.horizontal, 13).frame(height: barHeight).glassEffect(.regular, in: .capsule) } // every coin you pick up is banked at the finish, so it's counted; a free race banks nothing. The number changes at once: coins can come a frame apart, too fast for any roll to finish // every coin you pick up is banked at the finish, so it's counted; a free race banks nothing
             if kind != .rush { HStack(spacing: 7) { Image(systemName: "flag.checkered").font(.system(size: 13, weight: .bold)); HStack(spacing: 4) { Text("\(h.lap)").contentTransition(.numericText()); Text("/ \(h.laps)").opacity(0.6) } }.padding(.horizontal, 13).frame(height: barHeight).glassEffect(.regular, in: .capsule) }
             Text(timeText(h.timeLeft ?? h.time)).frame(width: 80).padding(.horizontal, 12).frame(height: barHeight).glassEffect(low ? .regular.tint(Color(hex: 0xE8304E).opacity(0.8)) : .regular, in: .capsule).scaleEffect(low ? 1.08 : 1)
-        }.font(.round(17).monospacedDigit()).foregroundStyle(.white) } } }
+        }.font(.round(17).monospacedDigit()).foregroundStyle(.white) }.fixedSize() /* every pill at its own width: a long row grows to the left instead of squeezing the numbers out */.animation(.spring(duration: 0.4, bounce: 0.3), value: h.shield > 0).animation(.spring(duration: 0.4, bounce: 0.3), value: h.magnet > 0) }
+    /// A power-up that's running: its picture and a bar that runs down with it.
+    private func power(_ symbol: String, _ left: Float, _ c: Color, _ name: String) -> some View {
+        HStack(spacing: 8) { Image(systemName: symbol).font(.system(size: 13, weight: .bold)).foregroundStyle(c)
+            Capsule().fill(.white.opacity(0.2)).frame(width: 34, height: 6).overlay(alignment: .leading) { Capsule().fill(c).frame(width: 34*CGFloat(min(1, max(0, left))), height: 6) } }
+        .padding(.horizontal, 13).frame(height: barHeight).glassEffect(.regular, in: .capsule).transition(.scale(scale: 0.6).combined(with: .opacity)).accessibilityElement().accessibilityLabel(name)
+    } }
 struct Standings: View { @Environment(AppModel.self) var app
     // Just your neighbours: the kart ahead above, you ringed, the kart behind below, each with its place. The whole field was a column of faces to read mid-bend.
     var body: some View { let o = app.hud.order, me = o.firstIndex(of: app.save.racer) ?? 0
@@ -63,11 +71,11 @@ struct MiniMap: View { var small = false; @Environment(AppModel.self) var app
             for d in dots.sorted(by: { !$0.isPlayer && $1.isPlayer }) { let r: CGFloat = d.isPlayer ? 8 : 5.5, o = q(d.x, d.z), e = Path(ellipseIn: CGRect(x: o.x - r, y: o.y - r, width: r*2, height: r*2)); c.fill(e, with: .color(d.isPlayer ? app.tint : Color(hex: Racer.all[d.id].fur))); c.stroke(e, with: .color(.white), lineWidth: d.isPlayer ? 3 : 1.5) }
         }.frame(width: w*s + edge*2, height: d*s + edge*2).glassEffect(.regular, in: .rect(cornerRadius: 26)).accessibilityHidden(true) } }
 /// Speed in the middle, boost tank round the outside.
-struct Gauge: View { var powersOnly = false; @Environment(AppModel.self) var app
+struct Gauge: View { @Environment(AppModel.self) var app
     var body: some View { let h = app.hud, full = h.tank > 0.97
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .trailing, spacing: 8) { if h.shield > 0 { power("shield.fill", h.shield, Color(hex: 0x8FE8FF)) }; if h.magnet > 0 { power("dot.radiowaves.left.and.right", h.magnet, Color(hex: 0xFFD25E)) } }.animation(.spring(duration: 0.4, bounce: 0.4), value: h.shield > 0).animation(.spring(duration: 0.4, bounce: 0.4), value: h.magnet > 0)
-            if h.moving && !powersOnly { ZStack {
+            if h.moving { ZStack {
                 Circle().trim(from: 0, to: 0.75).stroke(.white.opacity(0.16), style: .init(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(135))
                 Circle().trim(from: 0, to: 0.75*CGFloat(max(0.001, h.tank))).stroke(AngularGradient(colors: [app.tint2, app.tint], center: .center, startAngle: .degrees(0), endAngle: .degrees(270)), style: .init(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(135)).shadow(color: app.tint.opacity(h.boosting || full ? 1 : 0), radius: 9)
                 if h.charge > 0 { TimelineView(.animation(paused: h.charge >= 1 && h.chargeFrom >= 1)) { tl in // the drift charging: a thin arc, white to blue to pink, marked where the burst gets bigger

@@ -199,7 +199,11 @@ final class Game: NSObject, SCNSceneRendererDelegate {
 
     // MARK: Loop
 
+    /// The screen's width over its height. The hero and garage shots set the kart off to one side; a squarer screen (an iPad) sets it off less, so it isn't cut by the edge.
+    private var aspect: Float = 1.6
+    private var offCentre: Float { clamp((aspect - 1.0)/0.6, 0.6, 1) }   // 1 at 16:10 and wider, so the Mac and phones are as they were
     func renderer(_ r: SCNSceneRenderer, updateAtTime t: TimeInterval) {
+        let v = r.currentViewport; if v.height > 0 { aspect = Float(v.width/v.height) }
         frames += 1; let dt = last == 0 ? 1/60 : min(t - last, 0.1); last = t; SCNTransaction.animationDuration = 0
         KartModel.frame = Float(dt); let n = max(1, Int((dt*61).rounded(.up))); for _ in 0..<n { update(Float(dt)/Float(n)) }
     }
@@ -288,6 +292,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         guard phase == .racing else { return }; let rivals = standings.filter { $0 !== player }
         for (i, k) in rivals.enumerated() { k.finish = i < place ? raceTime - 0.6*Float(place - i) : raceTime + 0.8*Float(i - place + 1) }; player.finish = raceTime; finish()
     }
+    /// For the tours: the race clock jumps ahead, to show the last seconds of a Coin Rush.
+    func jumpClock(to t: Float) { guard phase == .racing else { return }; raceTime = t }
     func finishNow(stars n: Int) {
         guard phase == .racing else { return }
         if spec.kind == .rush { tally.coins = n == 0 ? 5 : EventSpec.rushGoals[spec.world][n-1] } else { raceTime = n == 0 ? EventSpec.trialTimes[spec.world][0] + 9 : EventSpec.trialTimes[spec.world][n-1] - 0.5 }
@@ -520,13 +526,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         case .flyby:
             flyS += dt*(calm ? 2.5 : 17); let s = flyS; p = t.position(s, lateral: sin(flyS*0.011)*7, up: 8.5 + sin(flyS*0.017)*3.5); look = t.position(s + 38, up: 4); fov = 66
         case .hero: // kart on the right, menu on the left
-            let a = k.heading + 0.62 + (calm ? 0 : sin(clock*0.22)*0.16), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.6 + V3(0,2.5 + (calm ? 0 : sin(clock*0.3)*0.25),0); look = k.pos + V3(0,1.95,0) - side*2.7; fov = 44
+            let a = k.heading + 0.62 + (calm ? 0 : sin(clock*0.22)*0.16), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.6 + V3(0,2.5 + (calm ? 0 : sin(clock*0.3)*0.25),0); look = k.pos + V3(0,1.95,0) - side*2.7*offCentre; fov = 44
         case .reveal: // closer, face on, with room on the left for the name
             let a = k.heading + 0.5 + (calm ? 0 : sin(clock*0.5)*0.1), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.2 + V3(0,2.1,0); look = k.pos + V3(0,1.7,0) - side*1.5; fov = 42
         case .trail: // from behind and to one side, so the trail streams past on the left
             let a = k.heading - 2.2 + (calm ? 0 : sin(clock*0.25)*0.12), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*12.5 + V3(0,4.2,0); look = k.pos - k.forward*1.6 + V3(0,1.3,0) + side*2.6; fov = 48
         case .garage: // turntable on the left, panel on the right
-            let a = k.heading + 0.5 + clock*(calm ? 0.06 : 0.3), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.4 + V3(0,3,0); look = k.pos + V3(0,1.55,0) + side*2.5; fov = 46
+            let a = k.heading + 0.5 + clock*(calm ? 0.06 : 0.3), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.4 + V3(0,3,0); look = k.pos + V3(0,1.55,0) + side*2.5*offCentre; fov = 46
         }
         let g = t.hasGroundHeight(p) + 1.4; p.y = max(p.y, g)
         // Getting there: the sweep, or a short arc over the hills; any other long way is a cut (back from a race it happens behind the curtain). Never through a hill
