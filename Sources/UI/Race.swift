@@ -3,14 +3,15 @@ import SwiftUI
 struct RaceView: View { @Environment(AppModel.self) var app
     var body: some View {
         let h = app.hud, kind = app.racing.kind, field = kind == .race || (kind == .free && h.field > 1), touch = app.touchActive, c = app.compact
+        let leftThumbs = touch && (app.touchPrefs.tilt || app.touchPrefs.leftHanded)   // buttons on the left: the standings move up beside the place, out of the way
         ZStack {
             RadialGradient(colors: [.clear, app.tint.opacity(0.26)], center: .center, startRadius: 320, endRadius: 900).opacity(h.boosting ? 1 : 0).allowsHitTesting(false)
             RadialGradient(colors: [.clear, Color(hex: 0xFF3A5E).opacity(0.75)], center: .center, startRadius: 200, endRadius: 800).opacity(app.hit ? 1 : 0).allowsHitTesting(false)
             // With touch controls the thumbs have the bottom corners, so the map and power-ups go up under the time, and the boost and drift buttons carry the tank and the charge
-            VStack { HStack(alignment: .top) { if field { PlaceBadge().padding(.top, c ? 2 : 14) }; Spacer(); if (app.pauseButton || touch) && !app.paused { PauseButton().padding(.trailing, 2).arrive(.opacity.combined(with: .scale(scale: 0.9))) }
+            VStack { HStack(alignment: .top) { if field { VStack(alignment: .leading, spacing: 4) { PlaceBadge(); if leftThumbs { Standings(row: true) } }.padding(.top, c ? 2 : 14) }; Spacer(); if (app.pauseButton || touch) && !app.paused { PauseButton().padding(.trailing, 2).arrive(.opacity.combined(with: .scale(scale: 0.9))) }
                     if touch { VStack(alignment: .trailing, spacing: 10) { TimePanel(kind: kind); MiniMap(small: c); Gauge(powersOnly: true) } } else { TimePanel(kind: kind) } }.safe(app, bottom: false)
                 Spacer(); if !touch { HStack(alignment: .bottom) { MiniMap(); Spacer(); Gauge() }.safe(app, top: false) } }.padding(c ? 14 : 22)
-            if field { HStack { Standings(); Spacer() }.padding(.leading, c ? 14 : 22).safe(app) }
+            if field && !leftThumbs { HStack { Standings(); Spacer() }.padding(.leading, c ? 14 : 22).safe(app) }
             if touch { TouchControlsView() }
             // Popups: top middle, under the place, lap and time (and under the Sandbox badge), so they never cover the road
             let top = app.topInset + app.edges.top + (c ? 62 : 74) + (app.sandbox || app.soundNotice ? 46 : 0)
@@ -42,9 +43,9 @@ struct TimePanel: View { let kind: EventKind; @Environment(AppModel.self) var ap
             if kind != .rush { HStack(spacing: 7) { Image(systemName: "flag.checkered").font(.system(size: 15, weight: .bold)); HStack(spacing: 5) { Text("\(h.lap)").contentTransition(.numericText()); Text("/ \(h.laps)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule) }
             Text(timeText(h.timeLeft ?? h.time)).frame(width: 96).padding(.horizontal, 14).frame(height: 46).glassEffect(low ? .regular.tint(Color(hex: 0xE8304E).opacity(0.8)) : .regular, in: .capsule).scaleEffect(low ? 1.08 : 1)
         }.font(.round(20).monospacedDigit()).foregroundStyle(.white) } } }
-struct Standings: View { @Environment(AppModel.self) var app
+struct Standings: View { var row = false; @Environment(AppModel.self) var app
     // Faces only: the bigger, ringed one is you. Every row is the same square, so the smaller faces sit centred under yours.
-    var body: some View { VStack(spacing: 5) { ForEach(Array(app.hud.order.enumerated()), id: \.element) { i, id in let me = id == app.save.racer, k: CGFloat = app.compact ? 0.8 : 1; Portrait(id: id, size: (me ? 44 : 34)*k, ring: me ? .white : nil).frame(width: 44*k, height: 44*k).zIndex(me ? 1 : 0).accessibilityElement().accessibilityLabel("\(i + 1). \(Racer.all[id].name)\(me ? ", you" : "")") } } } }
+    var body: some View { (row ? AnyLayout(HStackLayout(spacing: 2)) : AnyLayout(VStackLayout(spacing: 5))) { ForEach(Array(app.hud.order.enumerated()), id: \.element) { i, id in let me = id == app.save.racer, k: CGFloat = app.compact ? 0.8 : 1; Portrait(id: id, size: (me ? 44 : 34)*k, ring: me ? .white : nil).frame(width: 44*k, height: 44*k).zIndex(me ? 1 : 0).accessibilityElement().accessibilityLabel("\(i + 1). \(Racer.all[id].name)\(me ? ", you" : "")") } } } }
 struct MiniMap: View { var small = false; @Environment(AppModel.self) var app
     var body: some View { let pts = app.map, dots = app.hud.dots
         // The panel hugs each track's own outline, with the same margin all round and room for the dots.

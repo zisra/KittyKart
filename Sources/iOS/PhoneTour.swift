@@ -2,6 +2,7 @@
 import UIKit
 import SceneKit
 import AVFoundation
+import GameController
 
 /// Development tools for iPhone and iPad, started from the launch arguments, as on the Mac:
 /// `--tour` walks every screen and races once in every world on autopilot, printing `SNAP name` at each stop so a script can take screenshots;
@@ -39,6 +40,50 @@ import AVFoundation
             say("TOUR DONE")
         }
     }
+
+    /// `--tour --options`: the touch options on screen, the captions of a first race, tilt's wheel and its Recentre, and the left-handed layout.
+    static func options(_ c: PlayController) {
+        let m = c.model
+        Task { @MainActor in
+            await wait(3.5); await snap("opt-home")
+            m.setSettings(true); await wait(0.8); await snap("opt-settings"); m.setControls(true); await wait(0.8); await snap("opt-controls")
+            m.setTouch { $0.tilt = true }; await wait(0.6); await snap("opt-controls-tilt"); m.setControls(false); m.setSettings(false)
+            m.go(.worlds); m.selectWorld(0); m.selectEvent(0); await wait(1.2); m.startEvent(); await wait(1.6); m.hints = true
+            m.game.run { $0.autopilot = true }; await wait(5); await snap("opt-tilt-race")
+            m.setPaused(true); await wait(0.8); await snap("opt-tilt-paused"); m.setPaused(false)
+            m.setTouch { $0.tilt = false; $0.leftHanded = true; $0.size = 1.2 }; await wait(1.5); await snap("opt-lefty-race")
+            m.setTouch { $0 = TouchPrefs() }; await wait(1); await snap("opt-stick-race"); m.hints = false
+            m.game.run { $0.autopilot = false }; m.leaveRace(); await wait(1.5)
+            say("TOUR DONE")
+        }
+    }
+
+    /// `--tour --pads`: a controller, checked rather than assumed, using one of iOS's virtual controllers.
+    static func pads(_ c: PlayController) {
+        let m = c.model
+        Task { @MainActor in
+            var bad = 0; @MainActor func check(_ ok: Bool, _ n: String) { say((ok ? "PASS " : "FAIL ") + n); if !ok { bad += 1 } }
+            await wait(3.5)
+            // A virtual controller: iOS's own connect and disconnect notices, as a real one sends them
+            let cfg = GCVirtualController.Configuration(); cfg.elements = [GCInputLeftThumbstick, GCInputButtonA, GCInputButtonB]
+            let v = GCVirtualController(configuration: cfg); try? await v.connect(); await wait(1.5)
+            check(m.padName != nil, "a controller connecting is noticed"); v.disconnect(); await wait(1) // the Simulator still lists a controller afterwards, which the game rightly falls back to, so its going is checked below with `lose`
+            // Buttons and sticks: a scripted controller, whose values can be set, handed to the game as a real controller's are (as the Mac's test does)
+            let vc = GCController.withExtendedGamepad(), g = vc.extendedGamepad!
+            func read() { c.pad.read(g, from: vc) }
+            func press(_ b: GCControllerButtonInput) async { b.setValue(1); read(); await wait(0.3); b.setValue(0); read(); await wait(0.4) }
+            func stick(_ x: Float, _ y: Float) async { g.leftThumbstick.setValueForXAxis(x, yAxis: y); read(); await wait(0.3); g.leftThumbstick.setValueForXAxis(0, yAxis: 0); read(); await wait(0.4) }
+            m.homeIndex = 0; await stick(0, -1); check(m.padActive && m.homeIndex != 0, "the stick moves through the home menu"); check(!m.touchActive, "the touch controls step aside for it")
+            await snap("pad-home"); m.homeIndex = 0; await press(g.buttonA); check(m.screen == .worlds, "A opens the worlds"); await snap("pad-worlds")
+            await press(g.buttonB); check(m.screen == .home, "B goes back"); m.homeIndex = 0; await press(g.buttonA)
+            await press(g.buttonA); await wait(7); check(m.screen == .race && m.game.phase == .racing, "A starts the race")
+            g.rightTrigger.setValue(1); read(); await wait(2); check(m.hud.speed > 20, "the trigger drives"); await snap("pad-race")
+            m.setPaused(true); await wait(0.8); await snap("pad-paused"); check(m.padSymbol(.boost) != nil, "the hints show the controller's buttons"); await press(g.buttonA); check(!m.paused, "A resumes")
+            await wait(1); c.pad.lose(vc); await wait(1)
+            check(m.paused && !m.padActive && m.touchActive, "losing it mid-race pauses, and the touch controls come back"); await snap("pad-unplugged")
+            say(bad == 0 ? "PADS ALL PASS" : "PADS \(bad) FAILED"); m.setPaused(false); m.leaveRace(); await wait(1); say("TOUR DONE")
+        }
+    }
 }
 
 /// Checks for what only iPhone and iPad have: the touch controls' layout and stick, the keyboard's keys, the sound session, the save's home.
@@ -59,10 +104,25 @@ enum PhoneTests {
             check(TouchLayout.Button.allCases.allSatisfy { l.button(at: l.spot($0).center) == $0 }, "\(n): each button answers on its own middle")
             check(spots.allSatisfy { !l.steerZone.intersects($0.frame) }, "\(n): the steering half never reaches the buttons")
             check(l.steerZone.minY >= l.safe.minY + 60 && l.steerZone.contains(l.steerRest), "\(n): steering leaves the top of the screen to the pause button")
-            let s = phone ? min(1, size.height/480) : min(1, size.height/760, size.width/1100)
+            let s = WindowFit.of(size, phone: phone).scale
             check(14*s >= 11, "\(n): the smallest text is at least 11 points (\(String(format: "%.1f", 14*s)))")
             check(56*s >= 44 || !phone, "\(n): small buttons are at least 44 points on a phone")
         }
+        for (n, size, i, phone) in screens { // every option, at both ends of the size slider
+            for left in [false, true] { for tilt in [false, true] { for z in [0.85, 1.25] {
+                let l = TouchLayout.make(size: size, insets: (i.0, i.1, i.2, i.3), phone: phone, prefs: TouchPrefs(tilt: tilt, leftHanded: left, size: z)), spots = TouchLayout.Button.allCases.map(l.spot)
+                let what = "\(n), \(left ? "left-handed" : "right-handed"), \(tilt ? "tilt" : "stick"), size \(z)"
+                if !(spots.allSatisfy { l.safe.contains($0.frame) && $0.radius*2 >= 44 }) { check(false, "\(what): buttons inside the safe area and at least 44 points") }
+                if !(zip(spots.indices, spots).allSatisfy { a, s in spots[(a + 1)...].allSatisfy { hypot(s.center.x - $0.center.x, s.center.y - $0.center.y) > s.radius + $0.radius + 6 } }) { check(false, "\(what): no two buttons touch") }
+                if !(TouchLayout.Button.allCases.allSatisfy { l.button(at: l.spot($0).center) == $0 }) { check(false, "\(what): each button answers on its own middle") }
+                if tilt ? l.steerZone != .zero : (spots.contains { l.steerZone.intersects($0.frame) } || (left ? l.steerZone.minX < size.width/2 : l.steerZone.maxX > size.width/2)) { check(false, "\(what): the stick has its own half, or none with tilt") }
+            } } }
+        }
+        // Resizable iPad windows, from the smallest allowed to full screen: always readable, never cut off
+        for w in stride(from: 800.0, through: 1376, by: 48) { for h in stride(from: 480.0, through: 1032, by: 48) { let f = WindowFit.of(CGSize(width: w, height: h), phone: false)
+            if 14*f.scale < 12.5 || (f.compact ? (h/f.scale < 480 - 0.5 || w/f.scale < 800 - 0.5) : (h/f.scale < 760 - 0.5 || w/f.scale < 1100 - 0.5)) { check(false, "a \(Int(w)) by \(Int(h)) window fits its layout and stays readable (scale \(f.scale))") } } }
+        check(WindowFit.of(CGSize(width: 1376, height: 1032), phone: false).scale > 1.2 && !WindowFit.of(CGSize(width: 1133, height: 744), phone: false).compact, "a 13-inch iPad is filled, not left sparse, and an iPad mini keeps the full layout")
+        check(bad == 0, "every screen keeps its buttons apart, inside the safe area and big enough, with every touch option")
         let l = TouchLayout.make(size: CGSize(width: 874, height: 402), insets: (0, 62, 21, 62), phone: true), o = CGPoint(x: 200, y: 300)
         check(l.steer(base: o, at: o).value == 0 && l.steer(base: o, at: CGPoint(x: 203, y: 300)).value == 0, "the stick has a small dead zone")
         check(l.steer(base: o, at: CGPoint(x: 150, y: 300)).value > 0.5 && l.steer(base: o, at: CGPoint(x: 250, y: 300)).value < -0.5, "left steers left, which the game counts as positive")

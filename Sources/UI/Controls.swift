@@ -60,22 +60,43 @@ struct ControlsView: View { @Environment(AppModel.self) var app
 
 /// On a touch screen: what each thumb does, then the controller's buttons if one is connected.
 struct TouchGuide: View { @Environment(AppModel.self) var app
-    var body: some View { let c = app.compact
-        ZStack { VStack(alignment: .leading, spacing: c ? 12 : 18) {
+    var body: some View { let c = app.compact, t = app.touchPrefs, other = t.leftHanded ? "right" : "left"
+        ZStack { VStack(alignment: .leading, spacing: c ? 10 : 18) {
             HStack { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }; VStack(alignment: .leading, spacing: 1) { Text("Controls").font(.round(28, .black)); Text("Touch the screen, or connect a controller or a keyboard.").font(.round(13, .medium)).opacity(0.75) }.padding(.leading, 8); Spacer() }
             HStack(alignment: .top, spacing: 14) {
-                group("Left thumb", "hand.point.left.fill") { item("arrow.left.and.right", "Steer", "Put your thumb down anywhere on the left half of the screen, then slide it"); item("arrow.up", "Drive", "Your kart drives itself") }
-                group("Right thumb", "hand.point.right.fill") { item("sparkles", "Drift", "Hold through a bend, steering into it. Tap it in the air for a trick"); item("flame.fill", "Boost", "The ring round it is your tank. Hold it just before GO for a rocket start"); item("chevron.down", "Brake", "Hold to slow down, and to reverse") }
-            }
+                group("How to play", "hand.tap.fill") {
+                    if t.tilt { item("steeringwheel", "Steer", "Turn the \(Device.phone ? "phone" : "iPad") like a wheel. However you hold it when the race starts or resumes counts as straight") }
+                    else { item("arrow.left.and.right", "Steer", "Put your \(other) thumb down anywhere on the \(other) half of the screen, then slide it") }
+                    item("arrow.up", "Drive", "Your kart drives itself")
+                    item("sparkles", "Drift", t.tilt ? "Hold through a bend, turning into it. Tap it in the air for a trick" : "Hold through a bend, steering into it. Tap it in the air for a trick. Let go by sliding onto Boost")
+                    item("flame.fill", "Boost", "The ring round it is your tank. Hold it just before GO for a rocket start")
+                    item("chevron.down", "Brake", "Hold to slow down, and to reverse")
+                }
+                group("Options", "slider.horizontal.3") { options(t) }.frame(width: c ? 330 : 360)
+            }.fixedSize(horizontal: false, vertical: true)   // as tall as the longer column, not the whole screen
             if let p = app.padName { HStack(spacing: 18) { Label(p, systemImage: "gamecontroller.fill").font(.round(15)).foregroundStyle(.white.opacity(0.85)).lineLimit(1); ForEach(ControlsView.pad, id: \.1) { a, t in HStack(spacing: 6) { if let s = app.padSymbols[a] { Image(systemName: s).font(.system(size: 19, weight: .semibold)) }; Text(t).font(.round(13, .semibold)) }.fixedSize() }; Spacer(minLength: 0) }.padding(.horizontal, 16).frame(height: 48).background(.white.opacity(0.07), in: .capsule) }
-        }.foregroundStyle(.white).padding(c ? 18 : 26).frame(width: c ? 800 : 860).panel(34) }.ignoresSafeArea() }
-    private func group<V: View>(_ t: String, _ s: String, @ViewBuilder _ v: () -> V) -> some View { VStack(alignment: .leading, spacing: 12) { Label(t, systemImage: s).font(.round(16)).foregroundStyle(.white.opacity(0.85)); v() }.padding(app.compact ? 14 : 18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(.white.opacity(0.07), in: .rect(cornerRadius: 24)) }
-    private func item(_ s: String, _ t: String, _ note: String) -> some View { HStack(spacing: 12) { Image(systemName: s).font(.system(size: 17, weight: .heavy)).frame(width: 46, height: 46).background(.white.opacity(0.14), in: .circle).overlay { Circle().strokeBorder(.white.opacity(0.4), lineWidth: 1) }; VStack(alignment: .leading, spacing: 1) { Text(t).font(.round(15, .bold)); Text(note).font(.round(12, .medium)).opacity(0.75).fixedSize(horizontal: false, vertical: true) } } }
+        }.foregroundStyle(.white).padding(.horizontal, c ? 16 : 26).padding(.vertical, c ? 10 : 26).frame(width: c ? 820 : 900).panel(34) }.ignoresSafeArea() }
+    /// What the thumbs can change: steering by stick or tilt, how sharp tilt is, which side the buttons are on, their size, and vibration.
+    @ViewBuilder private func options(_ t: TouchPrefs) -> some View { let c = app.compact
+        VStack(alignment: .leading, spacing: c ? 6 : 10) {
+            row("Steering") { Picker("Steering", selection: Binding(get: { t.tilt }, set: { v in app.setTouch { $0.tilt = v } })) { Text("Stick").tag(false); Text("Tilt").tag(true) }.pickerStyle(.segmented).frame(width: 150) }
+            row("Tilt sensitivity") { Slider(value: Binding(get: { t.sensitivity }, set: { v in app.setTouch { $0.sensitivity = v } }), in: 0...1).tint(app.tint).frame(width: 150).accessibilityLabel("Tilt sensitivity") }.disabled(!t.tilt).opacity(t.tilt ? 1 : 0.45)
+            row("Left-handed") { toggle(t.leftHanded) { v in app.setTouch { $0.leftHanded = v } } }
+            row("Button size") { Slider(value: Binding(get: { t.size }, set: { v in app.setTouch { $0.size = v } }), in: 0.85...1.25).tint(app.tint).frame(width: 150).accessibilityLabel("Button size") }
+            row("Vibration") { toggle(t.vibration) { v in app.setTouch { $0.vibration = v } } }
+            row("Steering assist") { toggle(app.assisted) { app.setAssist($0) } }
+        }.font(.round(15, .semibold))
+    }
+    private func row<V: View>(_ t: String, @ViewBuilder _ v: () -> V) -> some View { HStack { Text(t).lineLimit(1).minimumScaleFactor(0.8); Spacer(minLength: 8); v() }.frame(minHeight: app.compact ? 40 : 44) }
+    private func toggle(_ on: Bool, _ f: @escaping (Bool) -> Void) -> some View { Toggle("", isOn: Binding(get: { on }, set: f)).labelsHidden().toggleStyle(.switch).tint(app.tint) }
+    private func group<V: View>(_ t: String, _ s: String, @ViewBuilder _ v: () -> V) -> some View { VStack(alignment: .leading, spacing: app.compact ? 8 : 12) { Label(t, systemImage: s).font(.round(16)).foregroundStyle(.white.opacity(0.85)); v() }.padding(app.compact ? 12 : 18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(.white.opacity(0.07), in: .rect(cornerRadius: 24)) }
+    private func item(_ s: String, _ t: String, _ note: String) -> some View { let c = app.compact
+        return HStack(spacing: 12) { Image(systemName: s).font(.system(size: c ? 15 : 17, weight: .heavy)).frame(width: c ? 38 : 46, height: c ? 38 : 46).background(.white.opacity(0.14), in: .circle).overlay { Circle().strokeBorder(.white.opacity(0.4), lineWidth: 1) }; VStack(alignment: .leading, spacing: 1) { Text(t).font(.round(15, .bold)); Text(note).font(.round(12, .medium)).opacity(0.75).lineLimit(2).fixedSize(horizontal: false, vertical: true) } } }
 }
 
 // MARK: Settings
 
-enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, look, smooth, sandbox, reset }
+enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, assist, look, smooth, sandbox, reset }
 struct SettingsView: View { @Environment(AppModel.self) var app
     var body: some View { @Bindable var app = app
         ZStack {
@@ -91,6 +112,7 @@ struct SettingsView: View { @Environment(AppModel.self) var app
                 line(.mute, "Mute", nil, "speaker.slash.fill") { toggle(Binding(get: { app.muted }, set: { app.setMuted($0) })) }
                 Group { line(.music, "Music", nil, "music.note") { Slider(value: $app.save.music).tint(app.tint).frame(width: 220).accessibilityLabel("Music") }; line(.effects, "Effects", nil, "speaker.wave.2.fill") { Slider(value: $app.save.effects).tint(app.tint).frame(width: 220).accessibilityLabel("Effects") } }.opacity(app.muted ? 0.5 : 1)
                 Button { app.setControls(true) } label: { line(.controls, Device.touch ? "Controls" : "Keyboard controls", nil, Device.touch ? "hand.tap.fill" : "keyboard.fill") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain)
+                line(.assist, "Steering assist", "Eases you back onto the road near its edge", "steeringwheel") { toggle(Binding(get: { app.assisted }, set: { app.setAssist($0) })) }
                 line(.look, "Look", nil, "paintpalette.fill") { HStack(spacing: 10) {
                     IconButton(symbol: "chevron.left", label: "Previous look") { app.setLook(app.look.id - 1) }
                     LookSwatch(look: app.look).frame(width: 30, height: 30); Text(app.look.name).frame(width: 96).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity)

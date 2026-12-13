@@ -99,7 +99,18 @@ struct Popup: Identifiable, Equatable {
     var keyboardActive = !Device.touch { didSet { if keyboardActive != oldValue { syncTouch() } } }
     /// The touch controls are showing and driving: on a touch screen, until a controller or a keyboard is picked up.
     var touchActive: Bool { Device.touch && !padActive && !keyboardActive }
-    private func syncTouch() { let on = touchActive; game.run { $0.autoGas = on } }
+    private func syncTouch() { let on = touchActive, help = assisted; game.run { $0.autoGas = on; $0.steerAssist = help } }
+    /// Steering assist: on by default where steering is by thumb.
+    var assisted: Bool { save.assist ?? Device.touch }
+    func setAssist(_ on: Bool) { save.assist = on; syncTouch(); store() }
+    /// The touch controls' options, and a way to change them that redraws the controls and saves.
+    var touchPrefs: TouchPrefs { save.touch ?? TouchPrefs() }
+    func setTouch(_ f: (inout TouchPrefs) -> Void) { var t = touchPrefs; f(&t); save.touch = t; store(); onTouchPrefs?() }
+    /// Set by the iOS app: lays out the controls again and starts or stops tilt.
+    var onTouchPrefs: (() -> Void)?
+    /// Set by the iOS app: tilt steering takes the way the phone is held now as straight.
+    var onRecentre: (() -> Void)?
+    func recentre() { onRecentre?(); setPaused(false) }
     /// Where the thumbs are, for drawing the touch controls.
     let touch = TouchState()
     /// iPhone and iPad: the screen's safe edges, in the interface's own points (it is scaled to fit small screens).
@@ -290,7 +301,7 @@ struct Popup: Identifiable, Equatable {
     func cancelReset() { pointing = false; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { askingReset = false } }
     /// Erases all progress. Sound and display settings stay, because they belong to the Mac rather than the game being played.
     func resetGame() {
-        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.smooth = save.smooth; s.muted = save.muted; s.fillMissions()
+        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.smooth = save.smooth; s.muted = save.muted; s.assist = save.assist; s.touch = save.touch; s.fillMissions()
         save = s; store(); newWorld = nil; teachNext = false; tab = .racers; homeIndex = 0; worldIndex = 0; eventIndex = 0; wearSaved(); go(.home); browse()
     }
     func point(reset i: Int) { guard pointing, askingReset, resetIndex != i else { return }; resetIndex = i }
@@ -490,7 +501,7 @@ struct Popup: Identifiable, Equatable {
         if settings { settingsKey(k, yes); return true }
         if paused { switch k { case .up: pauseIndex = (pauseIndex + 3) % 4; case .down: pauseIndex = (pauseIndex + 1) % 4; case .back: setPaused(false); case .restart: restart(); default: if yes { pauseAction(pauseIndex) } }; return true }
         switch screen {
-        case .home: if k == .up { homeIndex = (homeIndex + 3) % 4 } else if k == .down { homeIndex = (homeIndex + 1) % 4 } else if yes { homeAction(homeIndex) }
+        case .home: if k == .up { homeIndex = (homeIndex + 3) % 4 } else if k == .down { homeIndex = (homeIndex + 1) % 4 } else if compact && k == .right { homeIndex = 0 } else if compact && k == .left && homeIndex == 0 { homeIndex = 1 } else if yes { homeAction(homeIndex) } // on a phone Race stands on the right, apart
         case .free: let n = freeRows.count; if drawing { if k == .back { closeDrawing() } else if yes { finishDrawing() }; break }
             switch k { case .up: freeIndex = (freeIndex + n - 1) % n; case .down: freeIndex = (freeIndex + 1) % n; case .left, .right: if freeRow != .start { freeStep(freeRow, k == .left ? -1 : 1) }; case .back: go(.home); default: if yes { freeConfirm() } }
         case .worlds: switch k { case .left: selectWorld(worldIndex - 1); case .right: selectWorld(worldIndex + 1); case .up: selectEvent(eventIndex - 1); case .down: selectEvent(eventIndex + 1); case .back: go(.home); default: if yes { startEvent() } }
@@ -515,7 +526,7 @@ struct Popup: Identifiable, Equatable {
         case .down: settingsIndex = (settingsIndex + 1) % n
         default:
             let flip = yes || k == .left || k == .right; guard flip else { return }
-            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .smooth: save.smooth.toggle(); case .look: setLook(look.id + (k == .left ? -1 : 1))
+            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .smooth: save.smooth.toggle(); case .assist: setAssist(!assisted); case .look: setLook(look.id + (k == .left ? -1 : 1))
             case .controls: if yes || k == .right { setControls(true) }
             case .sandbox: if inRace { refuse() } else { setSandbox(!sandbox) }
             case .reset: if yes || k == .right { askReset() } }

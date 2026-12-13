@@ -41,8 +41,30 @@ struct Curtain: View { let closed: Bool; @Environment(AppModel.self) var app
     }.allowsHitTesting(closed).accessibilityHidden(!closed).ignoresSafeArea() } }
 
 struct HomeView: View { @Environment(AppModel.self) var app
-    var body: some View { let c = app.compact
+    var body: some View { if app.compact { phone } else { wide } }
+    /// A phone, held in both hands: the big Race button and the missions under the right thumb, everything else under the left.
+    private var phone: some View {
         ZStack {
+            LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.55), location: 0), .init(color: .clear, location: 0.45)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
+            LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: Color(hex: 0x140F2C).opacity(0.45), location: 1)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 0) {
+                Logo(tint: app.tint, tint2: app.tint2, width: 210).padding(.leading, -12)
+                Spacer(minLength: 8)
+                GlassEffectContainer(spacing: 10) { VStack(alignment: .leading, spacing: 10) {
+                    MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.homeIndex == 1, tint: app.tint, width: 236, point: { app.point(home: 1) }) { app.homeAction(1) }
+                    MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.homeIndex == 2, tint: app.tint, width: 236, point: { app.point(home: 2) }) { app.homeAction(2) }
+                    MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.homeIndex == 3, tint: app.tint, width: 236, point: { app.point(home: 3) }) { app.homeAction(3) }
+                } }
+            }.padding(.horizontal, 26).padding(.top, 10).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .leading).safe(app)
+            VStack(alignment: .trailing, spacing: 8) {
+                Wallet(); Spacer(minLength: 6)
+                GlassEffectContainer(spacing: 8) { VStack(alignment: .trailing, spacing: 8) { ForEach(app.save.missions) { MissionCard(m: $0) } } }
+                RaceButton(selected: app.homeIndex == 0).padding(.top, 6)
+            }.padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .trailing).safe(app)
+        }
+    }
+    private var wide: some View { let c = app.compact
+        return ZStack {
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.62), location: 0), .init(color: .clear, location: 0.55)], startPoint: .leading, endPoint: .trailing).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 0) {
                 Spacer()
@@ -64,6 +86,17 @@ struct HomeView: View { @Environment(AppModel.self) var app
             }.padding(c ? 18 : 24).safe(app)
         }
     } }
+/// The phone's main button: big, under the right thumb, saying which race it leads to. The worlds open on that race, so it's Race then Start.
+struct RaceButton: View { var selected: Bool; @Environment(AppModel.self) var app
+    var body: some View { let w = app.save.worldOpen(app.save.world) ? app.save.world : 0, e = EventKind(rawValue: app.save.nextEvent(in: w)) ?? .race
+        Button { app.homeAction(0) } label: {
+            HStack(spacing: 14) { Image(systemName: "flag.checkered").font(.system(size: 22, weight: .bold))
+                VStack(alignment: .leading, spacing: 1) { Text("Race").font(.round(25, .black)); Text("\(Theme.all[w].name) · \(e.title)").font(.round(13, .semibold)).opacity(0.85).lineLimit(1).minimumScaleFactor(0.7) }
+                Spacer(minLength: 4); Image(systemName: "chevron.right").font(.system(size: 16, weight: .heavy)) }
+            .foregroundStyle(.white).padding(.horizontal, 20).frame(width: 350, height: 74).background { Capsule().fill(LinearGradient(colors: [app.tint, app.tint2], startPoint: .leading, endPoint: .trailing)) }
+            .overlay { Capsule().strokeBorder(.white.opacity(selected ? 0.95 : 0.35), lineWidth: selected ? 3 : 1.5) }.contentShape(.capsule) }
+        .buttonStyle(.plain).shadow(color: app.tint.opacity(0.45), radius: 14, y: 4).scaleEffect(selected ? 1.03 : 1).animation(Motion.of(.spring(duration: 0.2, bounce: 0.3)), value: selected)
+        .onContinuousHover { if case .active = $0 { app.point(home: 0) } }.accessibilityLabel("Race, \(Theme.all[w].name), \(e.title)") } }
 struct MissionCard: View { let m: Mission; @Environment(AppModel.self) var app
     var body: some View { HStack(spacing: 12) {
         ZStack { Circle().stroke(.white.opacity(0.18), lineWidth: 4); Circle().trim(from: 0, to: CGFloat(min(1, m.progress/m.target))).stroke(app.tint, style: .init(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)); Image(systemName: m.symbol).font(.system(size: 14, weight: .bold)) }.frame(width: 40, height: 40)
@@ -171,9 +204,10 @@ struct PauseView: View { @Environment(AppModel.self) var app
         if app.sandbox { HStack { Spacer(); SandboxTools() }.padding(.trailing, app.compact ? 18 : 38).safe(app) }
         VStack(spacing: app.compact ? 16 : 24) { Text("Paused").font(.round(app.compact ? 46 : 56, .black)).foregroundStyle(.white).legible()
             GlassEffectContainer(spacing: 12) { VStack(spacing: 12) { ForEach(Array([("Resume","play.fill"),("Restart","arrow.counterclockwise"),("Settings","slider.horizontal.3"),("Leave race","door.left.hand.open")].enumerated()), id: \.offset) { i, b in MenuButton(title: b.0, symbol: b.1, selected: app.pauseIndex == i, tint: app.tint, width: 290, point: { app.point(pause: i) }) { app.pauseAction(i) } } } }
+            if app.touchActive && app.touchPrefs.tilt { Button { app.recentre() } label: { Label("Recentre steering and resume", systemImage: "steeringwheel").font(.round(15)).padding(.horizontal, 20).frame(height: tap(46)).contentShape(.capsule) }.buttonStyle(.plain).foregroundStyle(.white).glassEffect(.regular.interactive(), in: .capsule) }
             ControlsHint(showMute: true) } }.ignoresSafeArea() } }
 struct ControlsHint: View { var showMute = false; @Environment(AppModel.self) var app
-    var body: some View { HStack(spacing: 22) { if app.touchActive { item([.steer], "Steer with your left thumb"); item([.drift], "Hold to drift, tap in the air for a trick"); item([.boost], "Boost"); item([.brake], "Brake") } else {
+    var body: some View { HStack(spacing: 22) { if app.touchActive { item([.steer], app.touchPrefs.tilt ? "Turn to steer" : app.touchPrefs.leftHanded ? "Steer with your right thumb" : "Steer with your left thumb"); item([.drift], "Hold to drift, tap in the air for a trick"); item([.boost], "Boost"); item([.brake], "Brake") } else {
         if app.padActive { item([.steer], "Steer"); item([.drive], "Accelerate"); item([.brake], "Brake") } else { item([.steer, .drive, .brake], "Drive") }; item([.drift], "Drift, or trick in the air"); item([.boost], "Boost"); if showMute && !app.padActive { item([.mute], app.muted ? "Unmute" : "Mute") } } }.font(.round(14, .semibold)).foregroundStyle(.white).padding(.horizontal, 22).frame(height: 50).glassEffect(.regular, in: .capsule) }
     private func item(_ k: [Hint.Act], _ t: String) -> some View { HStack(spacing: 5) { ForEach(k, id: \.self) { Hint($0) }; Text(t).padding(.leading, 4) }.fixedSize() } }
 

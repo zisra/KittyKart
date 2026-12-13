@@ -116,7 +116,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
 /// Draw one closed loop with the mouse, trackpad or a finger. It's smoothed into a track and fitted to the world when you press Done.
 struct DrawView: View { @Environment(AppModel.self) var app
     @State private var dragging = false
-    private var side: CGFloat { app.compact ? 370 : 400 }
+    private var side: CGFloat { app.compact ? 370 : Device.touch ? 480 : 400 }   // an iPad: room for a finger
     var body: some View {
         ZStack {
             Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { }

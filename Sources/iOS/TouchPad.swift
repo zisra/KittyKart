@@ -70,6 +70,8 @@ final class TouchPad: UIView {
 /// The iPhone's haptics, for when the touch controls are in use. A controller rumbles by itself, through `Pad`.
 final class Haptics {
     private let queue = DispatchQueue(label: "haptics"), on = CHHapticEngine.capabilitiesForHardware().supportsHaptics
+    /// The player's Vibration setting. Read from the game's thread too; a stale read only means one buzz more or less.
+    var enabled = true
     private var engine: CHHapticEngine?   // only touched on the queue
     private weak var model: AppModel?
     private var level = 0
@@ -85,7 +87,7 @@ final class Haptics {
         m.onFinish = { [weak self] in self?.finished() }
         queue.async { self.start() }
     }
-    func finished() { guard on, model?.touchActive == true else { return }; finish.notificationOccurred(.success) }
+    func finished() { guard on, enabled, model?.touchActive == true else { return }; finish.notificationOccurred(.success) }
     func button(_ b: TouchLayout.Button) { if b == .boost { play(0.3, 0.5, 0.02) } }
     private func start() {
         guard engine == nil, let e = try? CHHapticEngine() else { return }
@@ -95,7 +97,7 @@ final class Haptics {
     }
     /// Phones get the controller's rumble a little softer, and without the steady buzz of grass, which would numb the hand.
     func play(_ strength: Float, _ sharp: Float, _ seconds: Double) {
-        guard on, strength >= 0.3 else { return }
+        guard on, enabled, strength >= 0.3 else { return }
         queue.async { [weak self] in guard let self else { return }; if self.engine == nil { self.start() }
             let e = CHHapticEvent(eventType: seconds < 0.07 ? .hapticTransient : .hapticContinuous, parameters: [CHHapticEventParameter(parameterID: .hapticIntensity, value: clamp(strength*0.85, 0, 1)), CHHapticEventParameter(parameterID: .hapticSharpness, value: sharp)], relativeTime: 0, duration: seconds)
             if let p = try? CHHapticPattern(events: [e], parameters: []), let player = try? self.engine?.makePlayer(with: p) { try? player.start(atTime: CHHapticTimeImmediate) } }

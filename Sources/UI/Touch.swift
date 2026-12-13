@@ -14,6 +14,42 @@ enum Device {
     #endif
 }
 
+/// How the interface fits a window on iPhone and iPad. It was drawn for a window at least 1100 by 760 (the Mac's smallest);
+/// a phone's is drawn 480 high and scaled to fit. Big iPads scale it up, a little, rather than leave it sparse, and any window
+/// too small for it at a readable size, a phone or a resized iPad window, gets the phone's layout instead.
+enum WindowFit {
+    static func of(_ size: CGSize, phone: Bool) -> (scale: CGFloat, compact: Bool) {
+        let full = min(size.height/760, size.width/1100)
+        if !phone && full >= 0.9 { return (min(1.3, full), false) }
+        return (min(phone ? 1 : 1.2, size.height/480, size.width/800), true)
+    }
+}
+
+/// The touch controls' options. Every field has a default, so a save from before any of them reads as it was.
+struct TouchPrefs: Codable, Equatable {
+    var tilt = false            // steer by turning the phone like a wheel, not with the left thumb
+    var sensitivity = 0.5       // tilt: how far to turn for full lock, 0 gentle to 1 sharp
+    var leftHanded = false      // the buttons on the left and the stick on the right
+    var size = 1.0              // the buttons' size, 0.85 to 1.25
+    var vibration = true        // haptics, where the device has them
+}
+
+/// Tilt steering's sums, kept apart from Core Motion so they can be tested anywhere.
+enum Tilt {
+    /// The phone's turn in its own plane, from gravity in the device's axes, in radians. Nil when it lies too flat to tell.
+    static func angle(gx: Double, gy: Double) -> Double? { hypot(gx, gy) > 0.3 ? atan2(gy, gx) : nil }
+    /// How far it has turned from the angle that counts as straight, wrapped to a half-turn either way.
+    static func turn(_ a: Double, from straight: Double) -> Double { var d = a - straight; while d > .pi { d -= 2 * .pi }; while d < -.pi { d += 2 * .pi }; return d }
+    /// Full lock: 34° at the gentlest, 14° at the sharpest.
+    static func lock(_ sensitivity: Double) -> Double { (34 - 20*min(1, max(0, sensitivity))) * .pi/180 }
+    /// The steer for a turn: a small dead zone, then a gentle curve to full lock. `clockwise` is the sign that turns right on this screen.
+    /// Left is positive, as the game wants.
+    static func steer(turn d: Double, sensitivity: Double, clockwise: Double) -> Float {
+        let dead = 2.5 * .pi/180, x = min(1, max(0, (abs(d) - dead)/(lock(sensitivity) - dead)))
+        return Float(-clockwise * (d < 0 ? -1 : 1) * pow(x, 1.35))
+    }
+}
+
 /// Where the race's touch controls sit, in the screen's own points. Worked out once per screen size,
 /// so the buttons drawn and the places that answer a thumb are always the same.
 struct TouchLayout: Equatable {
@@ -28,16 +64,21 @@ struct TouchLayout: Equatable {
     var reach: CGFloat = 20
     /// The safe area the controls keep inside.
     var safe = CGRect.zero
+    /// Steering by tilt, so there's no stick; the stick on the right, for the left-handed.
+    var tilt = false, left = false
 
     func spot(_ b: Button) -> Spot { switch b { case .drift: drift; case .boost: boost; case .brake: brake } }
 
     /// `insets` are the screen's safe edges: top, left, bottom, right.
-    static func make(size: CGSize, insets: (top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat), phone: Bool) -> TouchLayout {
-        var l = TouchLayout(); l.size = size
+    static func make(size: CGSize, insets: (top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat), phone: Bool, prefs: TouchPrefs = TouchPrefs()) -> TouchLayout {
+        // Left-handed: laid out for the right hand on a mirrored screen, then mirrored back.
+        if prefs.leftHanded { var p = prefs; p.leftHanded = false; return make(size: size, insets: (insets.top, insets.right, insets.bottom, insets.left), phone: phone, prefs: p).mirrored() }
+        var l = TouchLayout(); l.size = size; l.tilt = prefs.tilt
+        let z = CGFloat(min(1.25, max(0.85, prefs.size)))*(phone ? 1 : min(1.25, max(1, min(size.width, size.height)/834)))   // bigger iPads, bigger buttons: thumbs stay at the edges of a big screen
         let safe = CGRect(x: insets.left, y: insets.top, width: size.width - insets.left - insets.right, height: size.height - insets.top - insets.bottom); l.safe = safe
         // Phones: buttons a thumb's width; iPads are held further out, with more room, so a little bigger and further in from the corner.
-        let m: CGFloat = phone ? 16 : 30, d: CGFloat = phone ? 44 : 52, b: CGFloat = phone ? 36 : 42, k: CGFloat = phone ? 29 : 32
-        l.reach = phone ? 18 : 22; l.steerRadius = phone ? 56 : 66
+        let m: CGFloat = phone ? 16 : 30, d: CGFloat = (phone ? 44 : 52)*z, b: CGFloat = (phone ? 36 : 42)*z, k: CGFloat = (phone ? 29 : 32)*z
+        l.reach = phone ? 18 : 22; l.steerRadius = (phone ? 56 : 66)*z
         let dc = CGPoint(x: safe.maxX - m - d, y: safe.maxY - m - d - (phone ? 0 : 18))
         func around(_ r: CGFloat, _ degrees: CGFloat) -> CGPoint { let a = degrees * .pi/180; return CGPoint(x: dc.x + cos(a)*r, y: dc.y - sin(a)*r) }
         l.drift = Spot(center: dc, radius: d)
@@ -47,11 +88,23 @@ struct TouchLayout: Equatable {
         let top = safe.minY + (phone ? 72 : 100)
         l.steerZone = CGRect(x: 0, y: top, width: size.width*0.5, height: size.height - top)
         l.steerRest = CGPoint(x: safe.minX + m + l.steerRadius + 18, y: safe.maxY - m - l.steerRadius - (phone ? 4 : 18))
+        if prefs.tilt { // no stick, so the buttons share the thumbs: drift stays under the right one, boost and brake go to the left
+            l.steerZone = .zero
+            let bc = CGPoint(x: safe.minX + m + b + 8, y: dc.y + d - b)
+            l.boost = Spot(center: bc, radius: b + 6*z)
+            l.brake = Spot(center: CGPoint(x: bc.x + 10*z, y: bc.y - b - k - 20*z), radius: k)
+        }
         return l
     }
+    /// The same layout, left for right.
+    func mirrored() -> TouchLayout { var l = self; let w = size.width
+        func f(_ s: Spot) -> Spot { Spot(center: CGPoint(x: w - s.center.x, y: s.center.y), radius: s.radius) }
+        l.drift = f(drift); l.boost = f(boost); l.brake = f(brake); l.steerRest.x = w - steerRest.x; l.left = !left
+        l.steerZone = steerZone == .zero ? .zero : CGRect(x: w - steerZone.maxX, y: steerZone.minY, width: steerZone.width, height: steerZone.height)
+        l.safe = CGRect(x: w - safe.maxX, y: safe.minY, width: safe.width, height: safe.height); return l }
     /// The button a thumb at `p` means: the nearest one it's on or close to.
     func button(at p: CGPoint) -> Button? {
-        guard p.x > size.width*0.5 else { return nil }
+        guard tilt || (left ? p.x < size.width*0.5 : p.x > size.width*0.5) else { return nil }
         return Button.allCases.map { ($0, hypot(spot($0).center.x - p.x, spot($0).center.y - p.y) - spot($0).radius) }.filter { $0.1 <= reach }.min { $0.1 < $1.1 }?.0
     }
     /// The stick's value for a thumb at `p` that landed at `base`, and where the base is now: it follows a thumb that goes past the edge,
@@ -72,6 +125,8 @@ struct TouchLayout: Equatable {
     var base: CGPoint?
     var knob: CGPoint?
     var down: Set<TouchLayout.Button> = []
+    /// Tilt steering's steer, -1 right to 1 left, for the wheel drawn on screen.
+    var wheel: Double = 0
 }
 
 /// The race's touch controls, drawn over the world: the stick where the left thumb is, and drift, boost and brake on the right.
@@ -79,7 +134,7 @@ struct TouchLayout: Equatable {
 struct TouchControlsView: View { @Environment(AppModel.self) var app
     var body: some View { let t = app.touch, s = t.scale, l = t.layout, h = app.hud
         ZStack(alignment: .topLeading) {
-            stick(t, s)
+            if l.tilt { wheel(t, l, s) } else { stick(t, s) }
             button(.brake, l.brake, s, symbol: "chevron.down", label: "Brake") { EmptyView() }
             button(.boost, l.boost, s, symbol: "flame.fill", label: "Boost") {
                 Circle().trim(from: 0, to: CGFloat(max(0.001, h.tank))).stroke(AngularGradient(colors: [app.tint2, app.tint], center: .center), style: .init(lineWidth: 6/s, lineCap: .round)).rotationEffect(.degrees(-90)).padding(3/s)
@@ -88,15 +143,22 @@ struct TouchControlsView: View { @Environment(AppModel.self) var app
                 if h.charge > 0 { TimelineView(.animation(paused: h.charge >= 1 && h.chargeFrom >= 1)) { tl in let x = h.chargeShown(at: tl.date)
                     Circle().trim(from: 0, to: CGFloat(x)).stroke(Gauge.charged(x), style: .init(lineWidth: 6/s, lineCap: .round)).rotationEffect(.degrees(-90)).padding(3/s) } } }
             if app.hints { // the first seconds of a race: what each control does, beside it
-                caption("Slide to steer", at: CGPoint(x: l.steerRest.x, y: l.steerRest.y - l.steerRadius - 24), s)
+                if l.tilt { caption("Turn to steer", at: CGPoint(x: l.size.width/2, y: l.safe.maxY - 78), s) }
+                else { caption("Slide to steer", at: CGPoint(x: l.steerRest.x, y: l.steerRest.y - l.steerRadius - 24), s) }
                 caption("Hold to drift", at: CGPoint(x: l.drift.center.x, y: l.drift.center.y - l.drift.radius - 20), s)
-                caption("Boost", at: CGPoint(x: l.boost.center.x - l.boost.radius - 40, y: l.boost.center.y), s)
+                if l.tilt { caption("Boost", at: CGPoint(x: l.boost.center.x, y: l.boost.center.y + l.boost.radius + 18), s) }
+                else { caption("Boost", at: CGPoint(x: l.boost.center.x + (l.left ? 1 : -1)*(l.boost.radius + 40), y: l.boost.center.y), s) }
                 caption("Brake", at: CGPoint(x: l.brake.center.x, y: l.brake.center.y - l.brake.radius - 20), s)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).allowsHitTesting(false).animation(.easeOut(duration: 0.3), value: app.hints)
     }
     private func caption(_ t: String, at p: CGPoint, _ s: CGFloat) -> some View {
         Text(t).font(.system(size: 13/s, weight: .bold, design: .rounded)).foregroundStyle(.white).padding(.horizontal, 10/s).frame(height: 26/s).glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.4)), in: .capsule).fixedSize().position(x: p.x/s, y: p.y/s).transition(.opacity)
+    }
+    /// Tilt steering: a small wheel low in the middle, turned as far as the kart is steering, so the phone's angle can be read at a glance.
+    private func wheel(_ t: TouchState, _ l: TouchLayout, _ s: CGFloat) -> some View {
+        Image(systemName: "steeringwheel").font(.system(size: 30/s, weight: .semibold)).foregroundStyle(.white.opacity(0.85)).frame(width: 54/s, height: 54/s)
+            .glassEffect(.regular, in: .circle).rotationEffect(.degrees(-t.wheel*90)).position(x: l.size.width/2/s, y: (l.safe.maxY - 34)/s).accessibilityHidden(true)
     }
     private func stick(_ t: TouchState, _ s: CGFloat) -> some View { let r = t.layout.steerRadius/s, on = t.base != nil, b = (t.base ?? t.layout.steerRest), k = (t.knob ?? b)
         return ZStack {

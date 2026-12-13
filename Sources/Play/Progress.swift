@@ -81,6 +81,8 @@ struct Save: Codable {
     var muted: Bool? // optional, like any setting added later: a missing required one would make older saves unreadable
     var look: Int?   // which Look; nil is the first, Soft Plush
     var drawn: [DrawnTrack]?   // tracks the player drew, for Free race; nil in saves from before drawing
+    var assist: Bool?          // steering assist; nil is on for touch screens, off elsewhere
+    var touch: TouchPrefs?     // the touch controls' own options, on iPhone and iPad
 
     var kart: Int?, karts: Set<Int>?, taught: Bool?   // `taught`: the first race's lesson is over
     var kartsOwned: Set<Int> { karts ?? [0] }

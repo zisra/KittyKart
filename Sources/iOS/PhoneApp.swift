@@ -22,6 +22,7 @@ final class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var screen: PlayController? { window?.rootViewController as? PlayController }
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let s = scene as? UIWindowScene else { return }
+        s.sizeRestrictions?.minimumSize = CGSize(width: 800, height: 480)   // a resizable iPad window never gets smaller than a phone's screen
         let w = UIWindow(windowScene: s); w.rootViewController = PlayController(); w.makeKeyAndVisible(); window = w
     }
     // A call, Control Centre or the app switcher pauses the race at once. Leaving the app also stops drawing and closes the speakers.
@@ -34,7 +35,8 @@ final class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate {
 /// The game screen.
 final class PlayController: UIViewController {
     let model: AppModel
-    private let pad: Pad, scn = SCNView(frame: .zero, options: nil), pads = TouchPad(), haptics = Haptics()
+    let pad: Pad   // the tests feed it a virtual controller's buttons
+    private let scn = SCNView(frame: .zero, options: nil), pads = TouchPad(), haptics = Haptics(), tilt = TiltSteer()
     private var host: UIHostingController<PhoneRoot>!
     private let keys = KeyboardInput()
     private var smooth: Bool { model.save.smooth }
@@ -47,6 +49,10 @@ final class PlayController: UIViewController {
         pad = Pad(model, live: true)
         haptics.attach(model)   // before anything is drawn: the game calls these from its own thread
         super.init(nibName: nil, bundle: nil)
+        tilt.model = model; haptics.enabled = model.touchPrefs.vibration
+        tilt.clockwise = { [weak self] in self?.view.window?.windowScene?.effectiveGeometry.interfaceOrientation == .landscapeLeft ? -1 : 1 }
+        model.onRecentre = { [weak self] in self?.tilt.recentre() }
+        model.onTouchPrefs = { [weak self] in guard let self else { return }; haptics.enabled = model.touchPrefs.vibration; view.setNeedsLayout() }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -58,6 +64,8 @@ final class PlayController: UIViewController {
         host = UIHostingController(rootView: PhoneRoot(app: model)); host.view.backgroundColor = .clear; host.safeAreaRegions = []
         addChild(host); host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(host.view); host.didMove(toParent: self)
         pads.model = model; pads.haptics = haptics; pads.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(pads)
+        // Any touch hands the game back to the thumbs: the touch controls and touch hints return, even while a controller is connected.
+        v.addGestureRecognizer(TouchSpy { [weak self] in guard let m = self?.model else { return }; if m.padActive { m.padActive = false }; if m.keyboardActive { m.keyboardActive = false } })
     }
 
     override func viewDidLoad() {
@@ -77,7 +85,7 @@ final class PlayController: UIViewController {
         frameRate()
         follow()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in withAnimation(.easeOut(duration: 0.8)) { self?.model.curtain = false } }
-        if CommandLine.arguments.contains("--tour") { PhoneTour.run(self) }
+        if CommandLine.arguments.contains("--tour") { let a = CommandLine.arguments; a.contains("--pads") ? PhoneTour.pads(self) : a.contains("--options") ? PhoneTour.options(self) : PhoneTour.run(self) }
     }
 
     private func hush() { model.sound?.hushMusic(AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint) }
@@ -93,6 +101,7 @@ final class PlayController: UIViewController {
         withObservationTracking {
             let racing = model.screen == .race && !model.paused && model.outcome == nil
             pads.live = racing && !model.curtain && model.touchActive
+            tilt.live = pads.live && model.touchPrefs.tilt   // reading save.touch here also redoes this when the setting changes
             UIApplication.shared.isIdleTimerDisabled = model.screen == .race
             _ = model.save.smooth
             if racing != edgesDeferred { edgesDeferred = racing; setNeedsUpdateOfScreenEdgesDeferringSystemGestures() }
@@ -102,12 +111,11 @@ final class PlayController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let size = view.bounds.size, i = view.safeAreaInsets, phone = traitCollection.userInterfaceIdiom == .phone || min(size.width, size.height) < 500
-        // The interface was drawn for a window at least 1100 by 760. A phone's is drawn 480 high and scaled to fit; an iPad's only shrinks if it must.
-        let s = phone ? min(1, size.height/480) : min(1, size.height/760, size.width/1100)
-        model.uiScale = s; model.compact = phone
+        let size = view.bounds.size, i = view.safeAreaInsets, (s, compact) = WindowFit.of(size, phone: traitCollection.userInterfaceIdiom == .phone)
+        let phone = traitCollection.userInterfaceIdiom == .phone || min(size.width, size.height) < 500   // touch controls sized for a phone
+        model.uiScale = s; model.compact = compact
         model.edges = EdgeInsets(top: i.top/s, leading: i.left/s, bottom: i.bottom/s, trailing: i.right/s)
-        let l = TouchLayout.make(size: size, insets: (i.top, i.left, i.bottom, i.right), phone: phone)
+        let l = TouchLayout.make(size: size, insets: (i.top, i.left, i.bottom, i.right), phone: phone, prefs: model.touchPrefs)
         if model.touch.layout != l { model.touch.layout = l }; if model.touch.scale != s { model.touch.scale = s }
         pads.layout = l
     }
@@ -151,6 +159,14 @@ struct PhoneRoot: View { let app: AppModel
 }
 
 /// The world's drawing quality. Multisampling is cheap on Apple's GPUs; the oldest supported ones use 2x.
+/// Sees every touch without taking it from anything, so the game knows the thumbs are back.
+final class TouchSpy: UIGestureRecognizer {
+    private let seen: () -> Void
+    init(_ seen: @escaping () -> Void) { self.seen = seen; super.init(target: nil, action: nil); cancelsTouchesInView = false; delaysTouchesBegan = false; delaysTouchesEnded = false }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { if touches.contains(where: { $0.type == .direct }) { seen() }; state = .failed }
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+}
+
 enum Quality {
     /// 4x on A15 and later; 2x on older chips, where it costs much less. A GPU without 2x (the Simulator's) gets 4x.
     static var antialiasing: SCNAntialiasingMode { guard let g = MTLCreateSystemDefaultDevice() else { return .none }

@@ -235,16 +235,33 @@ enum DevTools {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         var fails = 0, done: Outcome?, now = 0.0; let dt: Float = 1/60, r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         func check(_ ok: Bool, _ s: String) { print(ok ? "PASS" : "FAIL", s); if !ok { fails += 1 } }
+        do { // tilt steering's sums, which the iPhone uses
+            let deg = Double.pi/180
+            check(Tilt.angle(gx: 0.1, gy: 0.1) == nil && Tilt.angle(gx: -1, gy: 0) != nil, "tilt: a phone lying flat steers nothing")
+            check(abs(Tilt.turn(179*deg, from: -179*deg) + 2*deg) < 1e-9, "tilt: the turn wraps round a half-turn")
+            check(Tilt.steer(turn: 1.5*deg, sensitivity: 0.5, clockwise: 1) == 0, "tilt: a small dead zone")
+            check(Tilt.steer(turn: 15*deg, sensitivity: 0.5, clockwise: 1) < 0 && Tilt.steer(turn: 15*deg, sensitivity: 0.5, clockwise: -1) > 0, "tilt: clockwise steers right, whichever way round it's held")
+            check(Tilt.steer(turn: -40*deg, sensitivity: 0, clockwise: 1) == 1 && Tilt.steer(turn: 24*deg, sensitivity: 1, clockwise: 1) == -1, "tilt: full lock at 34° gentle, 14° sharp")
+            check(Tilt.steer(turn: 10*deg, sensitivity: 1, clockwise: 1) < Tilt.steer(turn: 10*deg, sensitivity: 0, clockwise: 1), "tilt: sharper steers more for the same turn")
+            let m = stride(from: 0.0, through: 40, by: 1).map { -Tilt.steer(turn: $0*deg, sensitivity: 0.5, clockwise: 1) }; check(zip(m, m.dropFirst()).allSatisfy { $0 <= $1 } && m[8] < 0.3, "tilt: gentle near the middle, never stepping back")
+        }
         for t in Theme.all {
             let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; g.onEvent = { if case .finished(let o, _) = $0 { done = o } }
             func run(_ s: Float, until: () -> Bool = { false }) { for _ in 0..<Int(s/dt) { if until() { return }; g.update(dt); now += Double(dt) } }
             func pump() { let t0 = Date(); while done == nil && Date().timeIntervalSince(t0) < 3 { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } }
             func shot(_ n: String) { for _ in 0..<24 { g.update(dt); now += Double(dt); SCNTransaction.flush(); r.update(atTime: now) }; write(r.snapshot(atTime: now, with: CGSize(width: 1280, height: 800), antialiasingMode: .multisampling4X), "\(dir)/\(t.id)-\(n).jpg") }
             if t.id == 0 { // driving by hand
+                do { // steering assist: hold full left down a straight, with it and without, and see how far off the road each gets
+                    func wide(_ on: Bool) -> Float { g.start(EventSpec(world: 0, kind: .race), on: w, ghost: []); g.steerAssist = on; run(3.9); g.press(.up); run(1) { g.phase == .racing }; run(1.2); g.press(.left); var most: Float = 0; run(2.5) { most = max(most, abs(g.player.lateral)); return false }; g.releaseAll(); return most }
+                    let off = wide(false), on = wide(true), edge = w.track.half; g.steerAssist = false
+                    check(off > edge && on < off - 1.5, "steering assist keeps the kart nearer the road (\(String(format: "%.1f", off)) → \(String(format: "%.1f", on)) from the middle; the edge is \(String(format: "%.1f", edge)))")
+                }
                 g.start(EventSpec(world: 0, kind: .race), on: w, ghost: []); run(3.9); g.press(.up); run(1) { g.phase == .racing }; check(g.tally.launches == 1, "rocket start"); run(2.2)
                 var h = g.player.heading; g.press(.right); run(0.3); g.release(.right); check(wrapAngle(g.player.heading - h) < -0.1, "right turns right"); h = g.player.heading; g.press(.left); run(0.4); check(wrapAngle(g.player.heading - h) > 0.1, "left turns left")
                 let t0 = g.player.tank; var spun = false; g.press(.drift); run(0.7) { spun = spun || g.player.trick > 0; return false }; check(g.player.driftDir == 1 && g.player.tank > t0, "Shift drifts and fills the tank"); check(!spun, "the hop into a drift is not a trick spin"); run(2) { g.player.driftLevel > 1 }; g.release(.drift); run(0.5) { g.player.boost > 0.3 }; check(g.player.boost > 0.3, "letting go of a drift boosts"); g.release(.left); run(1)
-                g.player.tank = 1; g.press(.boost); run(0.6); check(g.player.boost > 0 && g.player.tank < 0.9, "Space boosts and drains the tank"); g.release(.boost)
+                run(3) { g.player.boost <= 0 }; g.player.tank = 1; g.press(.boost); run(0.6); check(g.player.boost > 0 && g.player.tank < 0.9, "Space boosts and drains the tank"); g.release(.boost); run(0.3)
+                do { g.player.tank = 1; g.player.boost = 1.2; g.press(.boost); var gap = false; run(0.9) { gap = gap || g.player.boost <= 0; return false }; check(g.player.tank > 0.99, "holding boost through a drift's burst keeps the tank for after it")
+                    run(0.6) { gap = gap || g.player.boost <= 0; return false }; check(!gap && g.player.tank < 0.9, "and takes over as the burst ends, without a gap"); g.release(.boost) }
                 for q in Gift.allCases { g.player.shield = 0; g.player.magnet = 0; g.player.tank = 0; g.open(q, g.player); check(q == .turbo ? g.player.tank == 1 : q == .shield ? g.player.shield > 0 : q == .magnet ? g.player.magnet > 0 : true, "gift \(q)") }
                 let ramp = w.track.ramps[0]; g.releaseAll(); g.player.stun = 0; g.player.boost = 0; let tr = g.tally.tricks; g.player.s = ramp.s - 24; g.player.pos = w.track.position(ramp.s - 24, lateral: ramp.lat); g.player.heading = w.track.heading(ramp.s - 24); g.player.speed = 38; g.player.grounded = true; g.press(.up); run(3) { !g.player.grounded && g.player.air > 0.2 }; check(!g.player.grounded, "ramps launch you"); g.press(.drift); run(2) { g.player.grounded }; run(0.05); check(g.tally.tricks == tr + 1, "Shift in the air is a trick"); g.releaseAll()
                 do { let k = w.track, L = k.length; var down: Float = 0, at: Float = 0 // the hop into a drift, down the steepest hill, earns no trick and no jump bonus
@@ -456,7 +473,7 @@ enum DevTools {
         check(m.game.phase == .countdown && !m.toolsLive, "Sandbox's race tools are greyed out in the countdown"); m.sandboxRun { $0.skipToLastLap() }; m.game.update(1/60); check(m.game.player.s < m.game.world.track.length, "and do nothing then")
         for _ in 0..<600 { m.game.update(1/60) }; wait(0.1); check(m.screen == .race && m.game.phase == .racing && m.toolsLive, "any event starts in Sandbox, and the tools work after GO")
         m.setSandbox(false); check(m.sandbox, "Sandbox can't be turned off mid-race")
-        let order = m.game.standings.map(\.racer.id); m.setPaused(true); m.sandboxRun { $0.skipToLastLap() }; for _ in 0..<4 { m.game.update(1/60) }; wait(0.1); check(order == m.game.standings.map(\.racer.id) && Int(m.game.player.s/m.game.world.track.length) == 2, "skipping to the last lap keeps everyone's place")
+        m.setPaused(true); wait(0.1); let order = m.game.standings.map(\.racer.id) /* once paused: a frame still running could swap two karts side by side */; m.sandboxRun { $0.skipToLastLap() }; for _ in 0..<4 { m.game.update(1/60) }; wait(0.1); check(order == m.game.standings.map(\.racer.id) && Int(m.game.player.s/m.game.world.track.length) == 2, "skipping to the last lap keeps everyone's place\(order == m.game.standings.map(\.racer.id) ? "" : " (\(order) became \(m.game.standings.map { "\($0.racer.id):\(Int($0.s))" }), player lap \(Int(m.game.player.s/m.game.world.track.length)))")")
         check(!m.paused && m.hud.lap == m.hud.laps, "skipping from the pause screen resumes on the final lap (\(m.hud.lap) of \(m.hud.laps))")
         m.sandboxRun { $0.finishNow(place: 2) }; m.game.update(1/60); wait(2.2); check(m.outcome?.place == 2 && m.outcome?.stars == 1 && m.outcome?.rows.map(\.racer).firstIndex(of: 5) == 2, "Sandbox can finish in any place"); check(!m.toolsLive, "and the tools grey out once it's over")
         check((try? Data(contentsOf: Save.url)) == disk, "the save file is untouched while Sandbox is on, so a force quit loses nothing")
