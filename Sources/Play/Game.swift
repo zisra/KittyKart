@@ -45,6 +45,7 @@ final class Kart {
     var s: Float = 0, lateral: Float = 0, pitch: Float = 0, roll: Float = 0
     var boost: Float = 0, stun: Float = 0, shield: Float = 0, magnet: Float = 0, tank: Float = 0.3, burning = false
     var afterBurn: Float = 0   // the moment a boost carries on after Space is let go, paid from the tank as it runs
+    var waiting = false        // boost held while a burst runs: the tank waits its turn, and doesn't fill either
     var driftDir: Float = 0, driftTime: Float = 0, slide: Float = 0, draft: Float = 0
     var chargeRate: Float = 0   // how fast the drift is charging right now: faster steering into the bend, none off the road
     var hop = false   // in the air from the little hop into a drift: not a jump, so landing it earns nothing
@@ -69,6 +70,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     var fullTank = false, calm = false   // a Sandbox tool, and Reduce Motion
     /// Touch controls drive the kart forward by themselves once the race is on; the brake still slows it and reverses.
     var autoGas = false
+    /// Steering assist, an option on touch screens: near the road's edge the kart is eased back on.
+    var steerAssist = false
     var shot = MenuShot.hero, autopilot = false, pilot = Pilot.skilled
     var onHUD: (HUDState) -> Void = { _ in }, onEvent: (GameEvent) -> Void = { _ in }
     var onRumble: (_ strength: Float, _ sharpness: Float, _ seconds: Double) -> Void = { _, _, _ in }
@@ -144,7 +147,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     }
     private func reset(_ k: Kart, s: Float, lat: Float) {
         k.s = s; k.lateral = lat; k.pos = world.track.position(s, lateral: lat); k.heading = world.track.heading(s); k.speed = 0; k.steer = 0; k.vy = 0; k.grounded = true; k.air = 0; k.trick = 0; k.tricked = false
-        k.boost = 0; k.stun = 0; k.shield = 0; k.magnet = 0; k.tank = 0.3; k.afterBurn = 0; k.driftDir = 0; k.driftTime = 0; k.hop = false; k.fish = 0; k.fishDir = 0; k.pitCalm = 0; k.slide = 0; k.draft = 0; k.finish = nil; k.lane = lat; k.laneTimer = 0; k.cheer = 0; k.sulk = 0; k.gaze = 0; k.wave = 0; k.pout = 0; k.lastS = s; k.wet = 0; k.knock = .zero; k.squash = 0; k.squashSpeed = 0; k.dry = 0; k.burning = false; k.nextBoost = .random(in: 5...12)
+        k.boost = 0; k.stun = 0; k.shield = 0; k.magnet = 0; k.tank = 0.3; k.afterBurn = 0; k.driftDir = 0; k.driftTime = 0; k.hop = false; k.fish = 0; k.fishDir = 0; k.pitCalm = 0; k.slide = 0; k.draft = 0; k.finish = nil; k.lane = lat; k.laneTimer = 0; k.cheer = 0; k.sulk = 0; k.gaze = 0; k.wave = 0; k.pout = 0; k.lastS = s; k.wet = 0; k.knock = .zero; k.squash = 0; k.squashSpeed = 0; k.dry = 0; k.burning = false; k.waiting = false; k.nextBoost = .random(in: 5...12)
         k.model.sparks.birthRate = 0; k.model.trail.birthRate = 0; k.model.dust.birthRate = 0; k.model.wake.birthRate = 0; k.model.splash.birthRate = 0; pose(k, 1)
     }
     func start(_ e: EventSpec, on w: World, ghost g: [Float], teach: Bool = false) {
@@ -219,6 +222,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             if phase != .countdown {
                 if k === player && phase == .racing && !autopilot {
                     c.gas = clamp((keys.contains(.up) || (autoGas && !keys.contains(.down)) ? 1 : 0) - (keys.contains(.down) ? 1 : 0) + axes.y, -1, 1); c.steer = clamp((keys.contains(.left) ? 1 : 0) - (keys.contains(.right) ? 1 : 0) + axes.x, -1, 1); c.stick = axes.x != 0; c.drift = keys.contains(.drift); c.boost = keys.contains(.boost)
+                    if steerAssist { assist(k, &c, dt) }
                 } else { c = think(k, dt) }
             }
             drive(k, c, dt); collect(k, dt)
@@ -336,10 +340,24 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if lead < bumper { let d = bumper - lead; return 0.1*clamp(d/50, 0, 1) + 0.16*clamp((d - 50)/130, 0, 1) }
         return 0
     }
+    /// Eases the kart back towards the road as it heads for the edge, more the closer it gets, and less in a drift, which may run wide on purpose.
+    /// It looks a moment ahead, so it starts before the kart is there. It only ever helps: steering further in than it would is left alone.
+    func assist(_ k: Kart, _ c: inout Controls, _ dt: Float) {
+        let t = world.track, inner = t.half - 3.2, rate = dt > 0 ? (k.lateral - assistLat)/dt : 0; assistLat = k.lateral
+        let ahead = k.lateral + clamp(rate, -30, 30)*0.45, out = max(abs(k.lateral), abs(ahead))
+        guard k.grounded, k.speed > 8, out > inner, abs(k.lateral) > 1 else { return }
+        func angle(to lat: Float) -> Float { let look = t.position(k.s + 8 + k.speed*0.3, lateral: lat) - k.pos; return wrapAngle(atan2(look.x, look.z) - k.heading) }
+        let want = clamp(angle(to: clamp(k.lateral, -(inner - 1.5), inner - 1.5))*2.8, -1, 1), inward: Float = angle(to: 0) >= angle(to: k.lateral) ? 1 : -1 // unclamped, so a kart pointing well off still knows which way is in
+        guard (c.steer - want)*inward < 0 else { return }
+        c.steer = mix(c.steer, want, smooth(inner, t.half - 0.3, out)*(k.driftDir != 0 ? 0.5 : 0.95))
+    }
+    private var assistLat: Float = 0
     private func drive(_ k: Kart, _ c: Controls, _ dt: Float) {
         let t = world.track, mine = k === player
         k.boost = max(0, k.boost - dt); k.stun = max(0, k.stun - dt); k.shield = max(0, k.shield - dt); k.magnet = max(0, k.magnet - dt)
-        k.burning = c.boost && k.tank > 0.14*0.46 && k.stun <= 0 && k.speed > 3 // only with enough left to pay for the boost's last moment too
+        let riding = k.boost > 0.14 // a burst from a drift, a trick, a pad or a jump is running: holding boost waits for it to run out instead of burning the tank for nothing, then takes over without a gap
+        k.burning = c.boost && !riding && k.tank > 0.14*0.46 && k.stun <= 0 && k.speed > 3 // only with enough left to pay for the boost's last moment too
+        k.waiting = c.boost && riding
         if !k.burning && k.afterBurn > 0 { let d = min(dt, k.afterBurn); k.afterBurn -= d; k.tank = max(0, k.tank - d*0.46) } // the boost's last moment is paid for too, so tapping Space costs what holding it does
         if k.burning { if k.boost <= 0 && mine { sound?.play(.boost); onRumble(0.55, 0.2, 0.22) }; k.tank = max(0, k.tank - dt*0.46); k.afterBurn = 0.14; k.boost = max(k.boost, 0.14); if mine { tally.boost += dt } }
         let offroad = k.grounded && abs(k.lateral) > t.half + 0.9 && k.boost <= 0 && k.shield <= 0
@@ -357,7 +375,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if k.grounded {
             if k.driftDir == 0 && c.drift && abs(c.steer) > 0.3 && k.speed > 15 && k.stun <= 0 && k.fish <= 0 { k.driftDir = c.steer > 0 ? 1 : -1; k.driftTime = 0; if mine { k.vy = 3.4; k.grounded = false; k.pos.y += 0.05; k.air = 0; k.tricked = true; k.hop = true } } // a little hop, not a jump: no trick spin, and nothing for landing it, even where the road falls away beneath it
             if k.driftDir != 0 {
-                let was = k.driftLevel, into = clamp(k.steer*k.driftDir, -1, 1); k.chargeRate = (into >= 0 ? 1 + 0.6*into : max(0, 1 + 2*into))*(abs(k.lateral) > t.half + 0.9 ? 0 : 1); k.driftTime += dt*k.chargeRate /* steering into the bend charges faster; steering out widens it but charges slower, and not at all past halfway, so a drift held straight down a straight earns nothing; off the road, nothing either */; if !k.burning && k.afterBurn <= 0 { k.tank = min(1, k.tank + dt*(Drift.fill + Drift.fillStep*Float(was))*smooth(0, 0.35, k.driftTime)) } /* fills as the drift builds, but not while boosting, so the two can't run on each other */; if mine { tally.drift += dt; if k.driftLevel > was { sound?.play(.charge); onRumble(0.4, 0.9, 0.04) } }
+                let was = k.driftLevel, into = clamp(k.steer*k.driftDir, -1, 1); k.chargeRate = (into >= 0 ? 1 + 0.6*into : max(0, 1 + 2*into))*(abs(k.lateral) > t.half + 0.9 ? 0 : 1); k.driftTime += dt*k.chargeRate /* steering into the bend charges faster; steering out widens it but charges slower, and not at all past halfway, so a drift held straight down a straight earns nothing; off the road, nothing either */; if !k.burning && !k.waiting && k.afterBurn <= 0 { k.tank = min(1, k.tank + dt*(Drift.fill + Drift.fillStep*Float(was))*smooth(0, 0.35, k.driftTime)) } /* fills as the drift builds, but not while boosting, so the two can't run on each other */; if mine { tally.drift += dt; if k.driftLevel > was { sound?.play(.charge); onRumble(0.4, 0.9, 0.04) } }
                 if !c.drift || k.speed < 12 { if k.speed >= 12 && k.driftTime > Drift.blue { k.boost = max(k.boost, k.driftTime > Drift.pink ? Drift.big : Drift.small); if mine { sound?.play(.boost) } }; k.driftDir = 0; k.driftTime = 0 }
             }
         } else if c.drift && !k.tricked && k.air > 0.16 { k.tricked = true; k.trick = 0.5; if mine { sound?.play(.trick) } }

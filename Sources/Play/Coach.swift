@@ -19,7 +19,7 @@ final class Coach {
         case .drive: show(k.speed/24); if k.speed > 24 { move(.drift) }
         case .drift: show(k.driftDir == 0 ? 0 : k.driftTime/Drift.blue); if k.driftDir != 0 && k.driftTime > Drift.blue { move(.letGo) }
         case .letGo: show(1); if k.driftDir == 0 { move(k.boost > 0.2 ? .boost : .drift) }
-        case .boost: if k.burning { held += dt } else if k.tank < 0.15 { k.tank = 0.4 }; show(held/0.8); if held > 0.8 { move(.trick) }
+        case .boost: if k.burning || k.waiting { held += dt } else if k.tank < 0.15 { k.tank = 0.4 }; show(held/0.8); if held > 0.8 { move(.trick) }
         case .trick: if t.tricks > tricks { move(.done) }
         case .done: held += dt; if held > 3 { return false }
         }
