@@ -74,6 +74,9 @@ final class PlayController: UIViewController {
         keys.model = model
         let n = NotificationCenter.default
         let m = model; func motion() { m.calm = UIAccessibility.isReduceMotionEnabled }; motion()
+        // Whether a keyboard is attached, so the Controls screen offers its keys only then
+        func keyboard() { m.keyboardAttached = GCKeyboard.coalesced != nil }; keyboard()
+        for name in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] { n.addObserver(forName: name, object: nil, queue: .main) { _ in keyboard() } }
         n.addObserver(forName: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil, queue: .main) { _ in motion() }
         // Heat and Low Power Mode: drop to 60 frames a second until it passes, rather than let the phone throttle the game.
         for name in [ProcessInfo.thermalStateDidChangeNotification, Notification.Name.NSProcessInfoPowerStateDidChange] { n.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.frameRate() } }

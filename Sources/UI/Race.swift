@@ -3,15 +3,16 @@ import SwiftUI
 struct RaceView: View { @Environment(AppModel.self) var app
     var body: some View {
         let h = app.hud, kind = app.racing.kind, field = kind == .race || (kind == .free && h.field > 1), touch = app.touchActive, c = app.compact
-        let leftThumbs = touch && (app.touchPrefs.tilt || app.touchPrefs.leftHanded)   // buttons on the left: the standings move up beside the place, out of the way
         ZStack {
             RadialGradient(colors: [.clear, app.tint.opacity(0.26)], center: .center, startRadius: 320, endRadius: 900).opacity(h.boosting ? 1 : 0).allowsHitTesting(false)
             RadialGradient(colors: [.clear, Color(hex: 0xFF3A5E).opacity(0.75)], center: .center, startRadius: 200, endRadius: 800).opacity(app.hit ? 1 : 0).allowsHitTesting(false)
             // With touch controls the thumbs have the bottom corners, so the map and power-ups go up under the time, and the boost and drift buttons carry the tank and the charge
-            VStack { HStack(alignment: .top) { if field { VStack(alignment: .leading, spacing: 4) { PlaceBadge(); if leftThumbs { Standings(row: true) } }.padding(.top, c ? 2 : 14) }; Spacer(); if (app.pauseButton || touch) && !app.paused { PauseButton().padding(.trailing, 2).arrive(.opacity.combined(with: .scale(scale: 0.9))) }
-                    if touch { VStack(alignment: .trailing, spacing: 10) { TimePanel(kind: kind); MiniMap(small: c); Gauge(powersOnly: true) } } else { TimePanel(kind: kind) } }.safe(app, bottom: false)
+            // The place says enough on a phone; a bigger screen also shows who's just ahead and just behind, under it.
+            // With a finger, Pause has the top corner to itself, always there, as there's no Esc; with a mouse it shows when the pointer moves
+            VStack { HStack(alignment: .top) { if field { VStack(alignment: .leading, spacing: 6) { PlaceBadge(); if !c { Standings().padding(.leading, 10) } }.padding(.top, c ? 2 : 14) }; Spacer()
+                    if touch { HStack(alignment: .top, spacing: 10) { VStack(alignment: .trailing, spacing: 10) { TimePanel(kind: kind); MiniMap(small: c); Gauge(powersOnly: true) }; if !app.paused { PauseButton() } } }
+                    else { if app.pauseButton && !app.paused { PauseButton().padding(.trailing, 2).arrive(.opacity.combined(with: .scale(scale: 0.9))) }; TimePanel(kind: kind) } }.safe(app, bottom: false)
                 Spacer(); if !touch { HStack(alignment: .bottom) { MiniMap(); Spacer(); Gauge() }.safe(app, top: false) } }.padding(c ? 14 : 22)
-            if field && !leftThumbs { HStack { Standings(); Spacer() }.padding(.leading, c ? 14 : 22).safe(app) }
             if touch { TouchControlsView() }
             // Popups: top middle, under the place, lap and time (and under the Sandbox badge), so they never cover the road
             let top = app.topInset + app.edges.top + (c ? 62 : 74) + (app.sandbox || app.soundNotice ? 46 : 0)
@@ -31,7 +32,9 @@ struct RaceView: View { @Environment(AppModel.self) var app
     } }
 
 struct PauseButton: View { @Environment(AppModel.self) var app
-    var body: some View { Button { app.setPaused(true) } label: { HStack(spacing: 10) { Image(systemName: "pause.fill").font(.system(size: 16, weight: .bold)); Hint(.pause) }.foregroundStyle(.white).padding(.leading, 16).padding(.trailing, app.touchActive ? 16 : 10).frame(minWidth: tap(46), minHeight: tap(46)).contentShape(.capsule) }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule).onHover { app.onPauseButton = $0 }.help("Pause").accessibilityLabel("Pause") } }
+    var body: some View {
+        if app.touchActive { IconButton(symbol: "pause.fill", label: "Pause") { app.setPaused(true) } } // a finger: a circle the size of the bar's other controls, with a bigger tap area
+        else { Button { app.setPaused(true) } label: { HStack(spacing: 10) { Image(systemName: "pause.fill").font(.system(size: 16, weight: .bold)); Hint(.pause) }.foregroundStyle(.white).padding(.leading, 16).padding(.trailing, 10).frame(height: barHeight).contentShape(.capsule) }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule).onHover { app.onPauseButton = $0 }.help("Pause").accessibilityLabel("Pause") } } }
 struct PlaceBadge: View { @Environment(AppModel.self) var app
     var body: some View { let p = app.hud.place, k: CGFloat = app.compact ? 0.76 : 1
         HStack(alignment: .firstTextBaseline, spacing: 2) { Text("\(p + 1)").font(.round(84*k, .black)).contentTransition(.numericText(value: Double(-p))); Text(["st","nd","rd"].indices.contains(p) ? ["st","nd","rd"][p] : "th").font(.round(30*k, .black)); Text("of \(app.hud.field)").font(.round(17, .semibold)).opacity(0.75).padding(.leading, 6) }
@@ -39,13 +42,17 @@ struct PlaceBadge: View { @Environment(AppModel.self) var app
 struct TimePanel: View { let kind: EventKind; @Environment(AppModel.self) var app
     var body: some View { let h = app.hud, low = (h.timeLeft ?? 99) < 10
         GlassEffectContainer(spacing: 10) { HStack(spacing: 10) {
-            if kind != .free { HStack(spacing: 7) { CoinIcon(size: 24).scaleEffect(h.coinPop && !Motion.calm ? 1.22 : 1) /* not with Reduce Motion */; Text("\(h.coins)") ; if kind == .rush, let g = EventSpec.rushGoals[app.worldIndex].first(where: { $0 > h.coins }) { Text("/ \(g)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule) } // every coin you pick up is banked at the finish, so it's counted; a free race banks nothing. The number changes at once: coins can come a frame apart, too fast for any roll to finish // every coin you pick up is banked at the finish, so it's counted; a free race banks nothing
-            if kind != .rush { HStack(spacing: 7) { Image(systemName: "flag.checkered").font(.system(size: 15, weight: .bold)); HStack(spacing: 5) { Text("\(h.lap)").contentTransition(.numericText()); Text("/ \(h.laps)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule) }
-            Text(timeText(h.timeLeft ?? h.time)).frame(width: 96).padding(.horizontal, 14).frame(height: 46).glassEffect(low ? .regular.tint(Color(hex: 0xE8304E).opacity(0.8)) : .regular, in: .capsule).scaleEffect(low ? 1.08 : 1)
+            if kind != .free { HStack(spacing: 7) { CoinIcon(size: 24).scaleEffect(h.coinPop && !Motion.calm ? 1.22 : 1) /* not with Reduce Motion */; Text("\(h.coins)") ; if kind == .rush, let g = EventSpec.rushGoals[app.worldIndex].first(where: { $0 > h.coins }) { Text("/ \(g)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: barHeight).glassEffect(.regular, in: .capsule) } // every coin you pick up is banked at the finish, so it's counted; a free race banks nothing. The number changes at once: coins can come a frame apart, too fast for any roll to finish // every coin you pick up is banked at the finish, so it's counted; a free race banks nothing
+            if kind != .rush { HStack(spacing: 7) { Image(systemName: "flag.checkered").font(.system(size: 15, weight: .bold)); HStack(spacing: 5) { Text("\(h.lap)").contentTransition(.numericText()); Text("/ \(h.laps)").opacity(0.6) } }.padding(.horizontal, 16).frame(height: barHeight).glassEffect(.regular, in: .capsule) }
+            Text(timeText(h.timeLeft ?? h.time)).frame(width: 96).padding(.horizontal, 14).frame(height: barHeight).glassEffect(low ? .regular.tint(Color(hex: 0xE8304E).opacity(0.8)) : .regular, in: .capsule).scaleEffect(low ? 1.08 : 1)
         }.font(.round(20).monospacedDigit()).foregroundStyle(.white) } } }
-struct Standings: View { var row = false; @Environment(AppModel.self) var app
-    // Faces only: the bigger, ringed one is you. Every row is the same square, so the smaller faces sit centred under yours.
-    var body: some View { (row ? AnyLayout(HStackLayout(spacing: 2)) : AnyLayout(VStackLayout(spacing: 5))) { ForEach(Array(app.hud.order.enumerated()), id: \.element) { i, id in let me = id == app.save.racer, k: CGFloat = app.compact ? 0.8 : 1; Portrait(id: id, size: (me ? 44 : 34)*k, ring: me ? .white : nil).frame(width: 44*k, height: 44*k).zIndex(me ? 1 : 0).accessibilityElement().accessibilityLabel("\(i + 1). \(Racer.all[id].name)\(me ? ", you" : "")") } } } }
+struct Standings: View { @Environment(AppModel.self) var app
+    // Just your neighbours: the kart ahead above, you ringed, the kart behind below, each with its place. The whole field was a column of faces to read mid-bend.
+    var body: some View { let o = app.hud.order, me = o.firstIndex(of: app.save.racer) ?? 0
+        VStack(alignment: .leading, spacing: 4) { ForEach(Array(o.enumerated()).filter { abs($0.offset - me) <= 1 }, id: \.element) { i, id in let you = i == me
+            HStack(spacing: 8) { Portrait(id: id, size: you ? 40 : 30, ring: you ? .white : nil).frame(width: 40, height: 40); Text(you ? "You" : "\(i + 1)").font(.round(you ? 15 : 14, .heavy).monospacedDigit()).opacity(you ? 1 : 0.8) }
+                .foregroundStyle(.white).legible().accessibilityElement().accessibilityLabel("\(i + 1). \(Racer.all[id].name)\(you ? ", you" : "")") } }
+            .animation(Motion.of(.spring(duration: 0.35, bounce: 0.2)), value: o) } }
 struct MiniMap: View { var small = false; @Environment(AppModel.self) var app
     var body: some View { let pts = app.map, dots = app.hud.dots
         // The panel hugs each track's own outline, with the same margin all round and room for the dots.
@@ -88,7 +95,7 @@ struct ResultsView: View { let o: Outcome; @Environment(AppModel.self) var app
     private var subtitle: String { "\(Theme.all[o.spec.world].name), \(o.spec.kind.title)" }
     private var lines: [(String, String, Int)] { var l = [("centsign.circle.fill", "Coins collected", o.tally.coins), ("trophy.fill", o.spec.kind == .race ? "Finishing bonus" : "Event bonus", o.prize)]; if o.starBonus > 0 { l.append(("star.fill", "New stars", o.starBonus)) }; for m in o.missions { l.append((m.symbol, m.title, m.reward)) }; return l }
     var body: some View { let c = app.compact
-        ZStack { VStack { HStack(alignment: .top) { IconButton(symbol: "chevron.left", label: "Back") { app.leaveRace() }.padding(.top, c ? 0 : 14).padding(.leading, c ? 0 : 14); if c { Wallet().padding(.leading, 6) }; Spacer(); if !c { Wallet() } }; Spacer() }.padding(c ? 16 : 24).safe(app)
+        ZStack { VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.leaveRace() }; if c { Wallet().padding(.leading, 6) }; Spacer(); if !c { Wallet() } }.padding(.top, c ? 0 : 14).padding(.leading, c ? 0 : 14); Spacer() }.padding(c ? 16 : 24).safe(app)
             GeometryReader { geo in let top = (c ? 16 : 78) + app.topInset + app.edges.top, room = geo.size.height - top - (c ? 12 + app.edges.bottom : 22) // below the wallet; long results shrink to fit
                 Group { if c { HStack(alignment: .top, spacing: 26) { VStack(alignment: .leading, spacing: 14) { header; standings }.frame(width: 350); VStack(alignment: .leading, spacing: 14) { extras; Spacer(minLength: 0); buttons }.frame(width: 330) } } // a phone: who finished where on the left, what it earned on the right
                     else { VStack(alignment: .leading, spacing: 18) { header; standings; extras; buttons }.frame(width: 420) } }

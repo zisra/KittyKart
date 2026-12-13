@@ -3,6 +3,9 @@ import SwiftUI
 extension Color { init(hex: Int) { self.init(nsColor: rgb(hex)) } }
 extension Font { static func round(_ s: CGFloat, _ w: Font.Weight = .bold) -> Font { .system(size: Device.phone ? max(s, 14) : s, weight: w, design: .rounded) } } // a phone's interface is scaled down, so its smallest text is a little bigger
 /// A control's height: as designed on the Mac, and at least a finger's width on a touch screen (a phone's interface is drawn larger, then scaled down).
+/// The top bar's one height: Back, the stars, the coins and Pause all sit on a single line at this size.
+/// On a phone, scaled down, it's a touch taller; a small control's tap area reaches further than it shows.
+let barHeight: CGFloat = Device.phone ? 50 : 46
 func tap(_ h: CGFloat) -> CGFloat { Device.touch ? max(h, Device.phone ? 56 : 44) : h }
 
 enum Art {
@@ -48,15 +51,24 @@ struct MenuButton: View { let title: String, symbol: String, selected: Bool, tin
 struct HoverLight: ViewModifier { var dark = false; @State private var on = false
     func body(content: Content) -> some View { content.brightness(on ? (dark ? -0.08 : 0.1) : 0).onHover { on = $0 }.animation(.easeOut(duration: 0.15), value: on) } }
 struct IconButton: View { let symbol: String, label: String, action: () -> Void
-    var body: some View { Button(action: action) { Image(systemName: symbol).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).frame(width: tap(42), height: tap(42)).contentShape(.circle) }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).help(label).accessibilityLabel(label) } }
+    // The circle is the bar's height; the tap area around it reaches to a comfortable size without growing it or moving it off the bar's line
+    var body: some View { let m = max(0, (tap(barHeight) - barHeight)/2)
+        Button(action: action) { Image(systemName: symbol).font(.system(size: Device.phone ? 18 : 16, weight: .bold)).foregroundStyle(.white).frame(width: barHeight, height: barHeight).glassEffect(.regular.interactive(), in: .circle).padding(m).contentShape(.rect) }
+            .buttonStyle(.plain).padding(-m).help(label).accessibilityLabel(label) } }
 
 struct Wallet: View { @Environment(AppModel.self) var app
     var body: some View { GlassEffectContainer(spacing: 10) { HStack(spacing: 10) {
-        HStack(spacing: 7) { Image(systemName: "star.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Color(hex: 0xFFD25E)); HStack(spacing: 5) { Text("\(app.save.totalStars)").contentTransition(.numericText()); Text("/ 45").opacity(0.6) } }.padding(.horizontal, 16).frame(height: 42).glassEffect(.regular, in: .capsule)
-        HStack(spacing: 7) { CoinIcon(size: 22); if app.sandbox { Image(systemName: "infinity") } else { Text("\(app.save.coins)").contentTransition(.numericText(value: Double(app.save.coins))) } }.padding(.horizontal, 16).frame(height: 42).glassEffect(.regular, in: .capsule).modifier(Shake(n: CGFloat(app.short)))
+        HStack(spacing: 7) { Image(systemName: "star.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Color(hex: 0xFFD25E)); HStack(spacing: 5) { Text("\(app.save.totalStars)").contentTransition(.numericText()); Text("/ 45").opacity(0.6) } }.padding(.horizontal, 16).frame(height: barHeight).glassEffect(.regular, in: .capsule)
+        HStack(spacing: 7) { CoinIcon(size: 22); if app.sandbox { Image(systemName: "infinity") } else { Text("\(app.save.coins)").contentTransition(.numericText(value: Double(app.save.coins))) } }.padding(.horizontal, 16).frame(height: barHeight).glassEffect(.regular, in: .capsule).modifier(Shake(n: CGFloat(app.short)))
     }.font(.round(17).monospacedDigit()).foregroundStyle(.white) } } }
 
 extension View {
     func legible() -> some View { shadow(color: .black.opacity(0.35), radius: 10, y: 3) }
     func panel(_ r: CGFloat = 30) -> some View { glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.38)), in: .rect(cornerRadius: r)) }
 }
+
+/// A panel shown at its natural size, centred on the screen, scaled down only if the screen inside its safe area is too small for it.
+struct FitScreen<Content: View>: View { @ViewBuilder let content: Content; @Environment(AppModel.self) var app; @State private var natural = CGSize(width: 1, height: 1)
+    var body: some View { GeometryReader { g in let e = app.edges, room = CGSize(width: g.size.width - e.leading - e.trailing - 16, height: g.size.height - e.top - e.bottom - 16), k = min(1, room.width/natural.width, room.height/natural.height)
+        content.fixedSize().onGeometryChange(for: CGSize.self) { $0.size } action: { natural = $0 }.scaleEffect(k).frame(width: g.size.width, height: g.size.height).offset(x: (e.leading - e.trailing)/2, y: (e.top - e.bottom)/2)
+    }.ignoresSafeArea() } }

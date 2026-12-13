@@ -51,15 +51,15 @@ struct HomeView: View { @Environment(AppModel.self) var app
                 Logo(tint: app.tint, tint2: app.tint2, width: 210).padding(.leading, -12)
                 Spacer(minLength: 8)
                 GlassEffectContainer(spacing: 10) { VStack(alignment: .leading, spacing: 10) {
-                    MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.homeIndex == 1, tint: app.tint, width: 236, point: { app.point(home: 1) }) { app.homeAction(1) }
-                    MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.homeIndex == 2, tint: app.tint, width: 236, point: { app.point(home: 2) }) { app.homeAction(2) }
-                    MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.homeIndex == 3, tint: app.tint, width: 236, point: { app.point(home: 3) }) { app.homeAction(3) }
+                    MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.focusShown && app.homeIndex == 1, tint: app.tint, width: 236, point: { app.point(home: 1) }) { app.homeAction(1) }
+                    MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.focusShown && app.homeIndex == 2, tint: app.tint, width: 236, point: { app.point(home: 2) }) { app.homeAction(2) }
+                    MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.focusShown && app.homeIndex == 3, tint: app.tint, width: 236, point: { app.point(home: 3) }) { app.homeAction(3) }
                 } }
             }.padding(.horizontal, 26).padding(.top, 10).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .leading).safe(app)
             VStack(alignment: .trailing, spacing: 8) {
                 Wallet(); Spacer(minLength: 6)
                 GlassEffectContainer(spacing: 8) { VStack(alignment: .trailing, spacing: 8) { ForEach(app.save.missions) { MissionCard(m: $0) } } }
-                RaceButton(selected: app.homeIndex == 0).padding(.top, 6)
+                RaceButton(selected: app.focusShown && app.homeIndex == 0).padding(.top, 6)
             }.padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .trailing).safe(app)
         }
     }
@@ -71,10 +71,10 @@ struct HomeView: View { @Environment(AppModel.self) var app
                 Logo(tint: app.tint, tint2: app.tint2, width: c ? 240 : 400).padding(.leading, -14)
                 Spacer().frame(height: c ? 14 : 22)
                 GlassEffectContainer(spacing: 12) { VStack(alignment: .leading, spacing: c ? 10 : 12) {
-                    MenuButton(title: "Race", symbol: "flag.checkered", selected: app.homeIndex == 0, tint: app.tint, point: { app.point(home: 0) }) { app.homeAction(0) }
-                    MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.homeIndex == 1, tint: app.tint, point: { app.point(home: 1) }) { app.homeAction(1) }
-                    MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.homeIndex == 2, tint: app.tint, point: { app.point(home: 2) }) { app.homeAction(2) }
-                    MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.homeIndex == 3, tint: app.tint, point: { app.point(home: 3) }) { app.homeAction(3) }
+                    MenuButton(title: "Race", symbol: "flag.checkered", selected: app.focusShown && app.homeIndex == 0, tint: app.tint, point: { app.point(home: 0) }) { app.homeAction(0) }
+                    MenuButton(title: "Free race", symbol: "flag.2.crossed.fill", selected: app.focusShown && app.homeIndex == 1, tint: app.tint, point: { app.point(home: 1) }) { app.homeAction(1) }
+                    MenuButton(title: "Garage", symbol: "wrench.and.screwdriver.fill", selected: app.focusShown && app.homeIndex == 2, tint: app.tint, point: { app.point(home: 2) }) { app.homeAction(2) }
+                    MenuButton(title: "Settings", symbol: "slider.horizontal.3", selected: app.focusShown && app.homeIndex == 3, tint: app.tint, point: { app.point(home: 3) }) { app.homeAction(3) }
                 } }
                 Spacer()
                 if !c { VStack(alignment: .leading, spacing: 12) { Text("Missions").font(.round(15, .semibold)).foregroundStyle(.white.opacity(0.8)).legible()
@@ -110,7 +110,7 @@ struct WorldsView: View { @Environment(AppModel.self) var app; @Namespace privat
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.5), location: 0), .init(color: .clear, location: 0.3), .init(color: .clear, location: 0.55), .init(color: Color(hex: 0x140F2C).opacity(0.6), location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             if app.compact { compact(t, open) } else {
             VStack(spacing: 0) {
-                HStack { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.padding(.top, 14); Spacer(); Wallet() }.safe(app, bottom: false)
+                HStack { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }; Spacer(); Wallet() }.padding(.top, 14).safe(app, bottom: false)
                 Spacer(minLength: 12)
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -173,19 +173,29 @@ struct GarageView: View { @Environment(AppModel.self) var app; @Namespace privat
     private var title: String { let i = app.picks[app.tab.rawValue]; switch app.tab { case .racers: return Racer.all[i].name; case .karts: return Chassis.all[i].name; case .paint: return Paint.all[i].name; case .trails: return Trail.all[i].name } }
     var body: some View { let c = app.compact
         ZStack {
-            VStack { HStack(alignment: .top) { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.padding(.top, c ? 0 : 14); Spacer(); Wallet() }; Spacer() }.padding(c ? 16 : 24).padding(.horizontal, c ? 2 : 14).safe(app)
+            VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }; Spacer(); Wallet() }.padding(.top, c ? 0 : 14); Spacer() }.padding(c ? 16 : 24).padding(.horizontal, c ? 2 : 14).safe(app)
+            // The panel stands on the right, centred in the height under the top bar; the kart turns on the left, clear of it and sharp
             HStack { Spacer()
-                VStack(alignment: .leading, spacing: c ? 10 : 18) {
-                    HStack(spacing: 4) { ForEach(GarageTab.allCases, id: \.rawValue) { t in Button { app.setTab(t) } label: { HStack(spacing: 6) { Image(systemName: t.symbol).font(.system(size: 13, weight: .bold)); Text(t.title).font(.round(14)).fixedSize() }.foregroundStyle(.white.opacity(t == app.tab ? 1 : 0.8)).frame(maxWidth: .infinity).frame(height: tap(40)).background { if t == app.tab { Capsule().fill(app.tint.opacity(0.85)).matchedGeometryEffect(id: "tab", in: ns) } }.contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight()).help(t.title).accessibilityLabel(t.title) } }.padding(4).background(.white.opacity(0.1), in: .capsule)
-                    Text(title).font(.round(c ? 26 : 32, .black)).contentTransition(.opacity).lineLimit(1).minimumScaleFactor(0.7)
-                    content.frame(height: c ? 166 : 196, alignment: .top) // the tallest grid, the karts, so the panel keeps one size across tabs
+                VStack(alignment: .leading, spacing: c ? 10 : 16) {
+                    tabs
+                    Text(title).font(.round(c ? 24 : 30, .black)).contentTransition(.opacity).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4)
+                    content.frame(height: c ? 150 : 196, alignment: .top) // the tallest grid, the karts, so the panel keeps one size across tabs
                     action
-                }.foregroundStyle(.white).padding(c ? 18 : 24).frame(width: c ? 400 : 420).panel(34)
-            }.padding(.trailing, c ? 18 : 38).padding(.top, c ? 72 : 62).safe(app)
+                }.foregroundStyle(.white).padding(c ? 14 : 20).frame(width: c ? 392 : 420).panel(c ? 30 : 34)
+            }.frame(maxHeight: .infinity).padding(.trailing, c ? 18 : 38).padding(.top, (c ? 16 : 38) + barHeight + (c ? 8 : 12)).padding(.bottom, c ? 12 : 30).safe(app)
         }.opacity(app.unlock == nil ? 1 : 0).allowsHitTesting(app.unlock == nil)
     }
+    /// Four even segments, each an icon over its name, the chosen one lit: big enough for a thumb, and nothing squeezed.
+    private var tabs: some View {
+        HStack(spacing: 4) { ForEach(GarageTab.allCases, id: \.rawValue) { t in let on = t == app.tab
+            Button { app.setTab(t) } label: { VStack(spacing: 4) { Image(systemName: t.symbol).font(.system(size: 17, weight: .bold)).frame(height: 20); Text(t.title).font(.round(13)).lineLimit(1).fixedSize() }
+                .foregroundStyle(.white.opacity(on ? 1 : 0.7)).frame(maxWidth: .infinity).frame(height: Device.phone ? 58 : 54)
+                .background { if on { RoundedRectangle(cornerRadius: 16).fill(.white.opacity(0.2)).overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.25), lineWidth: 1) }.matchedGeometryEffect(id: "tab", in: ns) } }.contentShape(.rect(cornerRadius: 16)) }
+            .buttonStyle(.plain).modifier(HoverLight()).help(t.title).accessibilityLabel(t.title).accessibilityAddTraits(on ? .isSelected : []) } }
+            .padding(4).background(.white.opacity(0.08), in: .rect(cornerRadius: 20))
+    }
     @ViewBuilder private var content: some View {
-        let i = app.picks[app.tab.rawValue], k: CGFloat = app.compact ? 0.82 : 1 // a phone's tiles are a little smaller, so the panel fits under the wallet
+        let i = app.picks[app.tab.rawValue], k: CGFloat = app.compact ? 0.78 : 1 // a phone's tiles are a little smaller, so the panel fits under the wallet
         switch app.tab {
         case .racers: LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 10), count: 3), spacing: 12) { ForEach(Racer.all) { r in tile(r.id, owned: app.save.racers.contains(r.id)) { Portrait(id: r.id, size: 72*k, ring: i == r.id ? .white : nil) } } }
         case .karts: LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 8), count: 4), spacing: 10) { ForEach(Chassis.all) { c in tile(c.id, owned: app.save.kartsOwned.contains(c.id)) { Art.image("kart-\(c.id)").resizable().interpolation(.high).scaledToFit().frame(width: 84*k, height: 84*k).background(.white.opacity(i == c.id ? 0.24 : 0.1), in: .rect(cornerRadius: 20)).overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.white, lineWidth: i == c.id ? 4 : 0) } } } }
@@ -203,7 +213,7 @@ struct PauseView: View { @Environment(AppModel.self) var app
     var body: some View { ZStack { Color(hex: 0x140F2C).opacity(0.45)
         if app.sandbox { HStack { Spacer(); SandboxTools() }.padding(.trailing, app.compact ? 18 : 38).safe(app) }
         VStack(spacing: app.compact ? 16 : 24) { Text("Paused").font(.round(app.compact ? 46 : 56, .black)).foregroundStyle(.white).legible()
-            GlassEffectContainer(spacing: 12) { VStack(spacing: 12) { ForEach(Array([("Resume","play.fill"),("Restart","arrow.counterclockwise"),("Settings","slider.horizontal.3"),("Leave race","door.left.hand.open")].enumerated()), id: \.offset) { i, b in MenuButton(title: b.0, symbol: b.1, selected: app.pauseIndex == i, tint: app.tint, width: 290, point: { app.point(pause: i) }) { app.pauseAction(i) } } } }
+            GlassEffectContainer(spacing: 12) { VStack(spacing: 12) { ForEach(Array([("Resume","play.fill"),("Restart","arrow.counterclockwise"),("Settings","slider.horizontal.3"),("Leave race","door.left.hand.open")].enumerated()), id: \.offset) { i, b in MenuButton(title: b.0, symbol: b.1, selected: app.focusShown && app.pauseIndex == i, tint: app.tint, width: 290, point: { app.point(pause: i) }) { app.pauseAction(i) } } } }
             if app.touchActive && app.touchPrefs.tilt { Button { app.recentre() } label: { Label("Recentre steering and resume", systemImage: "steeringwheel").font(.round(15)).padding(.horizontal, 20).frame(height: tap(46)).contentShape(.capsule) }.buttonStyle(.plain).foregroundStyle(.white).glassEffect(.regular.interactive(), in: .capsule) }
             ControlsHint(showMute: true) } }.ignoresSafeArea() } }
 struct ControlsHint: View { var showMute = false; @Environment(AppModel.self) var app

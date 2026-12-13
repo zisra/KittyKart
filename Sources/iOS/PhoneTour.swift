@@ -23,9 +23,11 @@ import GameController
             m.go(.garage); await wait(1.5); await snap("garage"); m.setTab(.karts); m.pick(5); await wait(1.4); await snap("garage-karts"); m.go(.home); await wait(1)
             m.go(.worlds); await wait(1.5); await snap("worlds")
             m.setSettings(true); await wait(1); await snap("settings"); m.setControls(true); await wait(1); await snap("controls"); m.setControls(false); m.setSettings(false); await wait(0.6)
-            m.go(.free); await wait(1.5); await snap("free"); m.openDrawing(); await wait(0.8)
+            m.keyboardAttached = true; m.padName = "Controller"; m.setSettings(true); m.setControls(true); m.keyboardActive = true; await wait(1); await snap("controls-keyboard"); m.keyboardActive = false; m.padActive = true; await wait(0.8); await snap("controls-pad"); m.padActive = false; m.setControls(false); m.setSettings(false); m.padName = nil; m.keyboardAttached = false; await wait(0.6)
+            m.go(.garage); m.setTab(.trails); await wait(1.4); await snap("garage-trails"); m.go(.home); await wait(1)
+            m.go(.free); await wait(1.5); await snap("free"); m.showFreePage(.track); await wait(0.8); await snap("free-track"); m.showFreePage(.race); await wait(0.8); await snap("free-race"); m.showFreePage(.world); m.openDrawing(); await wait(0.8)
             for k in 0...64 { let t = Float(k)/64*2*Float.pi; m.stroke(SIMD2(0.5 + 0.36*cos(t) + 0.06*cos(3*t), 0.5 + 0.3*sin(t)), new: k == 0); if k % 8 == 0 { await wait(0.02) } }
-            await snap("drawing"); m.finishDrawing(); await wait(3); await snap("free-drawn"); m.go(.home); await wait(1)
+            await snap("drawing"); m.finishDrawing(); await wait(3); await snap("free-drawn"); m.showFreePage(.track); await wait(0.8); await snap("free-drawn-track"); m.go(.home); await wait(1)
             for w in Theme.all.indices where only == nil || only == w {
                 m.go(.worlds); m.selectWorld(w); m.selectEvent(0); await wait(1.2); m.startEvent(); await wait(1.6)
                 m.game.run { $0.autopilot = true }; await wait(1.4); await snap("race\(w)-start")
@@ -147,6 +149,16 @@ enum PhoneBench {
         pass.depthAttachment.texture = texture(.depth32Float, samples); pass.depthAttachment.loadAction = .clear; pass.depthAttachment.clearDepth = 1; pass.depthAttachment.storeAction = .dontCare
         if let n = CommandLine.arguments.first(where: { $0.hasPrefix("look=") }).flatMap({ Int($0.dropFirst(5)) }) { Toon.setLook(Look.saved(n)) }
         print("GPU frame time at \(W)x\(H), \(samples)x multisampling, look \(Toon.look.name):")
+        if CommandLine.arguments.contains("garage") { // the garage's turntable, with the camera blur it used to have and without, like for like
+            for t in Theme.all { let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; Post.attach(r); var now = 1.0
+                g.park(); g.shot = .garage; for _ in 0..<120 { g.update(dt); now += Double(dt) }
+                var res: [String] = []
+                for blur in [true, false] { var ms: [Double] = []
+                    for k in 0..<400 { g.update(dt); now += Double(dt); let c = g.rig.lens; if blur { c.wantsDepthOfField = true; c.focusDistance = CGFloat(simd_distance(g.rig.camera.simdWorldPosition, g.player.pos + V3(0,1.4,0))); c.fStop = 0.035; c.focalBlurSampleCount = 24 }; SCNTransaction.flush(); guard k % 4 == 0, let b = queue.makeCommandBuffer() else { continue }
+                        r.render(atTime: now, viewport: CGRect(x: 0, y: 0, width: W, height: H), commandBuffer: b, passDescriptor: pass); b.commit(); b.waitUntilCompleted(); if k > 40 { ms.append((b.gpuEndTime - b.gpuStartTime)*1000) } }
+                    ms.sort(); res.append(String(format: "%@ %.2f ms typical, %.2f ms slowest 5%%", blur ? "with blur" : "sharp", ms[ms.count/2], ms[ms.count*95/100])) }
+                print("\(t.name) garage: \(res.joined(separator: "; "))") }
+            return }
         for t in Theme.all {
             let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; Post.attach(r); var now = 1.0
             g.autopilot = true; g.start(EventSpec(world: t.id, kind: .race), on: w, ghost: []); for _ in 0..<Int(7/dt) { g.update(dt); now += Double(dt) }

@@ -99,6 +99,10 @@ struct Popup: Identifiable, Equatable {
     var keyboardActive = !Device.touch { didSet { if keyboardActive != oldValue { syncTouch() } } }
     /// The touch controls are showing and driving: on a touch screen, until a controller or a keyboard is picked up.
     var touchActive: Bool { Device.touch && !padActive && !keyboardActive }
+    /// Whether menus show which row is chosen: always with a mouse, keyboard or controller; with a finger nothing is chosen until it's tapped.
+    var focusShown: Bool { !touchActive }
+    /// A keyboard is attached: always on a Mac; on iPhone and iPad, as the system says.
+    var keyboardAttached = !Device.touch
     private func syncTouch() { let on = touchActive, help = assisted; game.run { $0.autoGas = on; $0.steerAssist = help } }
     /// Steering assist: on by default where steering is by thumb.
     var assisted: Bool { save.assist ?? Device.touch }
@@ -390,6 +394,18 @@ struct Popup: Identifiable, Equatable {
         }
         sound?.play(.click); showFree()
     }
+    /// Free race comes in three pages: the world, then the track, then the laps and rivals. The page shown is the one holding the chosen row,
+    /// so arrows and a controller still step row by row, and a finger moves page by page.
+    var freePage: FreePage { switch freeRow { case .world: return .world; case .layout, .drawing: return .track; default: return .race } }
+    func showFreePage(_ p: FreePage) { let r: FreeRow = p == .world ? .world : p == .track ? (free.draw ? .drawing : .layout) : .laps
+        guard let i = freeRows.firstIndex(of: r), i != freeIndex else { return }; withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.12))) { freeIndex = i } }
+    /// A world's card: picks it and goes on to the tracks.
+    func freeWorld(_ w: Int) { guard save.worldOpen(w) else { refuse(); return }
+        if w != worldIndex { withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = w }; sound?.play(.click); showFree() }; showFreePage(.track) }
+    /// A track's card: the world's own (nil) or a drawing. Goes on to the laps and rivals, unless the drawing doesn't fit this world.
+    func freeTrack(_ d: UUID?) {
+        if (d == nil && free.draw) || (d != nil && (!free.draw || free.drawn != d)) { withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.draw = d != nil; if let d { free.drawn = d } }; sound?.play(.click); showFree() }
+        if let d, case .no = fit(d, worldIndex) { freeIndex = freeRows.firstIndex(of: .drawing) ?? freeIndex; return }; showFreePage(.race) }
     /// Return or A on the Free race screen.
     func freeConfirm() { if freeRow == .drawing && free.drawn == nil { openDrawing() } else { startFree() } }
     func startFree() {
@@ -460,7 +476,7 @@ struct Popup: Identifiable, Equatable {
                 let d = DrawnTrack(name: "My track \(n)", points: pts); self.save.drawn = self.drawings + [d]; self.store()
                 for (w, r) in found { let k = "\(d.id) \(w)"; switch r { case .success(let t): self.fitted[k] = t; self.fits[k] = .fits; case .failure(let p): self.fits[k] = .no(p.text) } }
                 withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.15))) { self.free.draw = true; self.free.drawn = d.id; if self.fit(d.id, here) != .fits { self.worldIndex = ok.0 } }
-                self.sound?.play(.buy); self.closeDrawing(); self.freeIndex = self.freeRows.firstIndex(of: .drawing) ?? 0; self.showFree()
+                self.sound?.play(.buy); self.closeDrawing(); self.freeIndex = self.freeRows.firstIndex(of: self.fit(d.id, self.worldIndex) == .fits ? .laps : .drawing) ?? 0; self.showFree() // drawn: on to the laps and rivals
             }
         }
     }
