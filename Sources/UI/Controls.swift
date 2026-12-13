@@ -34,7 +34,8 @@ struct BigKey: View { let k: KeySpec; @Environment(AppModel.self) var app; @Envi
 
 /// All the keys, drawn as a keyboard. Press any of them to see it light up; nothing else happens while this is open.
 struct ControlsView: View { @Environment(AppModel.self) var app
-    var body: some View { ZStack {
+    var body: some View { if Device.touch && !app.keyboardActive { TouchGuide() } else { keyboard } }
+    private var keyboard: some View { ZStack {
         VStack(alignment: .leading, spacing: 20) {
             HStack { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }; VStack(alignment: .leading, spacing: 1) { Text(app.padName == nil ? "Keyboard controls" : "Controls").font(.round(28, .black)); Text("Press any key to try it. Esc goes back.").font(.round(13, .medium)).opacity(0.75) }.padding(.leading, 8); Spacer() }
             HStack(alignment: .top, spacing: 16) {
@@ -46,14 +47,30 @@ struct ControlsView: View { @Environment(AppModel.self) var app
                 VStack(spacing: 16) {
                     group("Menus", "list.bullet") { HStack(spacing: 10) { HStack(spacing: 4) { ForEach([KeySpec.left, .up, .down, .right], id: \.self) { BigKey(k: $0) } }; Text("Move").font(.round(14, .semibold)) }; ForEach(Shortcut.menus) { row($0) } }
                 }.frame(width: 290)
-                group("App", "macwindow") { ForEach(Shortcut.app) { row($0, tight: true) } }.frame(width: 284)
+                if Device.touch { group("Shortcuts", "command") { ForEach(Shortcut.app.filter { ["Mute", "Settings", "Restart now"].contains($0.title) }) { row($0, tight: true) } }.frame(width: 284) } // an iPad's keyboard: no windows to hide or close
+                else { group("App", "macwindow") { ForEach(Shortcut.app) { row($0, tight: true) } }.frame(width: 284) }
             }
             if let p = app.padName { HStack(spacing: 22) { Label(p, systemImage: "gamecontroller.fill").font(.round(16)).foregroundStyle(.white.opacity(0.85)).lineLimit(1); ForEach(ControlsView.pad, id: \.1) { a, t in HStack(spacing: 7) { if let s = app.padSymbols[a] { Image(systemName: s).font(.system(size: 21, weight: .semibold)) }; Text(t).font(.round(14, .semibold)) }.fixedSize() }; Spacer(minLength: 0) }.padding(.horizontal, 18).frame(width: 986, height: 52).background(.white.opacity(0.07), in: .capsule) }
-        }.foregroundStyle(.white).padding(26).fixedSize().panel(34) }.ignoresSafeArea() }
+        }.foregroundStyle(.white).padding(26).fixedSize().panel(34).scaleEffect(app.compact ? 0.84 : 1) }.ignoresSafeArea() }
     static let pad: [(Hint.Act, String)] = [(.steer, "Steer"), (.drive, "Accelerate"), (.brake, "Brake"), (.drift, "Drift and tricks"), (.boost, "Boost"), (.pause, "Pause")]
     private func group<V: View>(_ t: String, _ s: String, @ViewBuilder _ v: () -> V) -> some View { VStack(alignment: .leading, spacing: 12) { Label(t, systemImage: s).font(.round(16)).foregroundStyle(.white.opacity(0.85)); v() }.padding(18).frame(maxWidth: .infinity, alignment: .topLeading).background(.white.opacity(0.07), in: .rect(cornerRadius: 24)) }
     private func cluster(_ u: KeySpec, _ l: KeySpec, _ d: KeySpec, _ r: KeySpec) -> some View { VStack(spacing: 6) { BigKey(k: u); HStack(spacing: 6) { BigKey(k: l); BigKey(k: d); BigKey(k: r) } } }
     private func row(_ s: Shortcut, tight: Bool = false) -> some View { HStack(spacing: 12) { HStack(spacing: 4) { ForEach(s.keys, id: \.self) { BigKey(k: $0) } }; VStack(alignment: .leading, spacing: 1) { Text(s.title).font(.round(14, .semibold)); if let n = s.note { Text(n).font(.round(12, .medium)).opacity(0.7) } }.fixedSize() } }
+}
+
+/// On a touch screen: what each thumb does, then the controller's buttons if one is connected.
+struct TouchGuide: View { @Environment(AppModel.self) var app
+    var body: some View { let c = app.compact
+        ZStack { VStack(alignment: .leading, spacing: c ? 12 : 18) {
+            HStack { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }; VStack(alignment: .leading, spacing: 1) { Text("Controls").font(.round(28, .black)); Text("Touch the screen, or connect a controller or a keyboard.").font(.round(13, .medium)).opacity(0.75) }.padding(.leading, 8); Spacer() }
+            HStack(alignment: .top, spacing: 14) {
+                group("Left thumb", "hand.point.left.fill") { item("arrow.left.and.right", "Steer", "Put your thumb down anywhere on the left half of the screen, then slide it"); item("arrow.up", "Drive", "Your kart drives itself") }
+                group("Right thumb", "hand.point.right.fill") { item("sparkles", "Drift", "Hold through a bend, steering into it. Tap it in the air for a trick"); item("flame.fill", "Boost", "The ring round it is your tank. Hold it just before GO for a rocket start"); item("chevron.down", "Brake", "Hold to slow down, and to reverse") }
+            }
+            if let p = app.padName { HStack(spacing: 18) { Label(p, systemImage: "gamecontroller.fill").font(.round(15)).foregroundStyle(.white.opacity(0.85)).lineLimit(1); ForEach(ControlsView.pad, id: \.1) { a, t in HStack(spacing: 6) { if let s = app.padSymbols[a] { Image(systemName: s).font(.system(size: 19, weight: .semibold)) }; Text(t).font(.round(13, .semibold)) }.fixedSize() }; Spacer(minLength: 0) }.padding(.horizontal, 16).frame(height: 48).background(.white.opacity(0.07), in: .capsule) }
+        }.foregroundStyle(.white).padding(c ? 18 : 26).frame(width: c ? 800 : 860).panel(34) }.ignoresSafeArea() }
+    private func group<V: View>(_ t: String, _ s: String, @ViewBuilder _ v: () -> V) -> some View { VStack(alignment: .leading, spacing: 12) { Label(t, systemImage: s).font(.round(16)).foregroundStyle(.white.opacity(0.85)); v() }.padding(app.compact ? 14 : 18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(.white.opacity(0.07), in: .rect(cornerRadius: 24)) }
+    private func item(_ s: String, _ t: String, _ note: String) -> some View { HStack(spacing: 12) { Image(systemName: s).font(.system(size: 17, weight: .heavy)).frame(width: 46, height: 46).background(.white.opacity(0.14), in: .circle).overlay { Circle().strokeBorder(.white.opacity(0.4), lineWidth: 1) }; VStack(alignment: .leading, spacing: 1) { Text(t).font(.round(15, .bold)); Text(note).font(.round(12, .medium)).opacity(0.75).fixedSize(horizontal: false, vertical: true) } } }
 }
 
 // MARK: Settings
@@ -62,10 +79,18 @@ enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, look,
 struct SettingsView: View { @Environment(AppModel.self) var app
     var body: some View { @Bindable var app = app
         ZStack {
-            VStack(alignment: .leading, spacing: 4) { HStack { Text("Settings").font(.round(30, .black)); Spacer(); IconButton(symbol: "xmark", label: "Close") { app.setSettings(false) } }.padding(.horizontal, 14).padding(.bottom, 10)
+            VStack(alignment: .leading, spacing: 4) { HStack { Text("Settings").font(.round(30, .black)); Spacer(); IconButton(symbol: "xmark", label: "Close") { app.setSettings(false) } }.padding(.horizontal, 14).padding(.bottom, app.compact ? 4 : 10)
+                rows
+            }.font(.round(16, .semibold)).foregroundStyle(.white).padding(16).padding(.vertical, app.compact ? 2 : 8).frame(width: 500).panel(34).onChange(of: app.save.music) { app.volumesChanged() }.onChange(of: app.save.effects) { app.volumesChanged() } }.ignoresSafeArea() }
+    /// On a phone the rows scroll, following the highlight when it's moved with keys or a controller.
+    @ViewBuilder private var rows: some View {
+        if app.compact { ScrollViewReader { r in ScrollView { list }.frame(height: 340).scrollIndicators(.visible).onChange(of: app.settingsIndex) { _, i in withAnimation(.easeOut(duration: 0.2)) { r.scrollTo(i, anchor: .center) } } } } else { list }
+    }
+    private var list: some View { @Bindable var app = app
+        return VStack(alignment: .leading, spacing: 4) {
                 line(.mute, "Mute", nil, "speaker.slash.fill") { toggle(Binding(get: { app.muted }, set: { app.setMuted($0) })) }
                 Group { line(.music, "Music", nil, "music.note") { Slider(value: $app.save.music).tint(app.tint).frame(width: 220).accessibilityLabel("Music") }; line(.effects, "Effects", nil, "speaker.wave.2.fill") { Slider(value: $app.save.effects).tint(app.tint).frame(width: 220).accessibilityLabel("Effects") } }.opacity(app.muted ? 0.5 : 1)
-                Button { app.setControls(true) } label: { line(.controls, "Keyboard controls", nil, "keyboard.fill") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain)
+                Button { app.setControls(true) } label: { line(.controls, Device.touch ? "Controls" : "Keyboard controls", nil, Device.touch ? "hand.tap.fill" : "keyboard.fill") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain)
                 line(.look, "Look", nil, "paintpalette.fill") { HStack(spacing: 10) {
                     IconButton(symbol: "chevron.left", label: "Previous look") { app.setLook(app.look.id - 1) }
                     LookSwatch(look: app.look).frame(width: 30, height: 30); Text(app.look.name).frame(width: 96).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity)
@@ -73,11 +98,12 @@ struct SettingsView: View { @Environment(AppModel.self) var app
                 line(.smooth, "Extra-smooth motion", "Uses more battery", "gauge.with.dots.needle.67percent") { toggle($app.save.smooth) }.onChange(of: app.save.smooth) { app.frameRateChanged() }
                 line(.sandbox, "Sandbox", app.inRace ? "Leave the race to change this" : "Try everything for free. Nothing here is saved.", "shippingbox.fill") { toggle(Binding(get: { app.sandbox }, set: { app.setSandbox($0) })).disabled(app.inRace) }.opacity(app.inRace ? 0.6 : 1)
                 Button { app.askReset() } label: { line(.reset, "Reset game", app.inRace ? "Leave the race to do this" : app.sandbox ? "Turn off Sandbox to do this" : "Erase all progress and start again", "arrow.counterclockwise") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain).disabled(!app.canReset).opacity(app.canReset ? 1 : 0.6)
-            }.font(.round(16, .semibold)).foregroundStyle(.white).padding(16).padding(.vertical, 8).frame(width: 500).panel(34).onChange(of: app.save.music) { app.volumesChanged() }.onChange(of: app.save.effects) { app.volumesChanged() } }.ignoresSafeArea() }
+        }
+    }
     private func toggle(_ b: Binding<Bool>) -> some View { Toggle("", isOn: b).labelsHidden().toggleStyle(.switch).tint(app.tint) }
     private func line<V: View>(_ r: SettingsRow, _ t: String, _ note: String?, _ s: String, @ViewBuilder _ v: () -> V) -> some View {
         HStack(spacing: 14) { Image(systemName: s).frame(width: 26); VStack(alignment: .leading, spacing: 2) { Text(t); if let note { Text(note).font(.round(12, .medium)).opacity(0.7).fixedSize(horizontal: false, vertical: true) } }; Spacer(minLength: 12); v() }
-            .padding(.horizontal, 14).frame(minHeight: 54).contentShape(.rect).background(.white.opacity(app.settingsIndex == r.rawValue ? 0.14 : 0), in: .rect(cornerRadius: 18)).onContinuousHover { if case .active = $0 { app.point(settings: r.rawValue) } }.accessibilityElement(children: .contain)
+            .padding(.horizontal, 14).frame(minHeight: 54).contentShape(.rect).background(.white.opacity(app.settingsIndex == r.rawValue ? 0.14 : 0), in: .rect(cornerRadius: 18)).id(r.rawValue).onContinuousHover { if case .active = $0 { app.point(settings: r.rawValue) } }.accessibilityElement(children: .contain)
     } }
 
 /// Asks before erasing anything. Cancel is highlighted first, so a stray Return changes nothing.

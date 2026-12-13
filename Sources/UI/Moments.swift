@@ -25,11 +25,11 @@ struct UnlockView: View { let u: Unlock; @Environment(AppModel.self) var app; @E
             if !calm { Burst(colors: [a, b, .white, Color(hex: 0xFFD25E)]) }
             VStack(spacing: 20) {
                 Text(u.label).font(.round(20, .semibold)).foregroundStyle(.white.opacity(0.85))
-                Art.image("world-\(u.id)").resizable().interpolation(.high).scaledToFill().frame(width: 600, height: 320).mask { Circle().frame(width: 720, height: 720).scaleEffect(open || calm ? 1 : 0.02) }.clipShape(.rect(cornerRadius: 30)).overlay { RoundedRectangle(cornerRadius: 30).strokeBorder(.white.opacity(0.85), lineWidth: 4).opacity(open ? 1 : 0) }.shadow(color: a.opacity(0.6), radius: 40).opacity(open || !calm ? 1 : 0)
-                VStack(spacing: 6) { Text(u.name).font(.round(54, .black)); Text(u.detail).font(.round(17, .medium)).opacity(0.85) }.foregroundStyle(.white).scaleEffect(open || calm ? 1 : 0.7).opacity(open ? 1 : 0)
+                Art.image("world-\(u.id)").resizable().interpolation(.high).scaledToFill().frame(width: app.compact ? 460 : 600, height: app.compact ? 230 : 320).mask { Circle().frame(width: 720, height: 720).scaleEffect(open || calm ? 1 : 0.02) }.clipShape(.rect(cornerRadius: 30)).overlay { RoundedRectangle(cornerRadius: 30).strokeBorder(.white.opacity(0.85), lineWidth: 4).opacity(open ? 1 : 0) }.shadow(color: a.opacity(0.6), radius: 40).opacity(open || !calm ? 1 : 0)
+                VStack(spacing: 6) { Text(u.name).font(.round(app.compact ? 42 : 54, .black)); Text(u.detail).font(.round(17, .medium)).opacity(0.85) }.foregroundStyle(.white).scaleEffect(open || calm ? 1 : 0.7).opacity(open ? 1 : 0)
                 HStack(spacing: 12) {
-                    Button { app.dismissUnlock() } label: { HStack(spacing: 8) { Text("Later"); Hint(.back) }.font(.round(17)).foregroundStyle(.white).padding(.leading, 22).padding(.trailing, 14).frame(height: 52).background(.white.opacity(0.16), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight())
-                    Button { app.visit(u.id) } label: { HStack(spacing: 8) { Text("Go there"); Image(systemName: "arrow.right") }.font(.round(17)).foregroundStyle(Color(hex: 0x2A1E44)).padding(.horizontal, 28).frame(height: 52).background(.white, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight(dark: true))
+                    Button { app.dismissUnlock() } label: { HStack(spacing: 8) { Text("Later"); Hint(.back) }.font(.round(17)).foregroundStyle(.white).padding(.leading, 22).padding(.trailing, 14).frame(height: tap(52)).background(.white.opacity(0.16), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight())
+                    Button { app.visit(u.id) } label: { HStack(spacing: 8) { Text("Go there"); Image(systemName: "arrow.right") }.font(.round(17)).foregroundStyle(Color(hex: 0x2A1E44)).padding(.horizontal, 28).frame(height: tap(52)).background(.white, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight(dark: true))
                 }.opacity(open ? 1 : 0).padding(.top, 4)
             }
         }.contentShape(.rect).ignoresSafeArea().onAppear { withAnimation(Motion.of(.spring(duration: 0.9, bounce: 0.2))) { open = true } } }
@@ -40,7 +40,16 @@ struct Hint: View { enum Act { case drive, brake, steer, drift, boost, pause, mu
     let act: Act; var size: CGFloat = 1; init(_ a: Act, size: CGFloat = 1) { act = a; self.size = size }
     @Environment(AppModel.self) var app
     private var keys: [String] { switch act { case .drive: ["↑"]; case .brake: ["↓"]; case .steer: ["←","→"]; case .drift: ["shift"]; case .boost: ["space"]; case .pause, .back: ["esc"]; case .mute: ["M"]; case .confirm, .skip: ["return"]; case .restart: ["R"] } }
-    var body: some View { Group { if let s = app.padSymbol(act) { Image(systemName: s).font(.system(size: 20, weight: .semibold)) } else { HStack(spacing: 5) { ForEach(keys, id: \.self) { Keycap($0) } } } }.scaleEffect(size).fixedSize() } }
+    var body: some View { Group { if let s = app.padSymbol(act) { Image(systemName: s).font(.system(size: 20, weight: .semibold)) }
+        else if app.touchActive { if let s = touch { Image(systemName: s).font(.system(size: 13, weight: .heavy)).foregroundStyle(.white).frame(width: 28, height: 28).background(.white.opacity(0.18), in: .circle).overlay { Circle().strokeBorder(.white.opacity(0.4), lineWidth: 1) } } } // the touch controls' own pictures; buttons on screen need no hint
+        else { HStack(spacing: 5) { ForEach(keys, id: \.self) { Keycap($0) } } } }.scaleEffect(size).fixedSize() }
+    /// The picture on the touch control that does this, as drawn in the race.
+    private var touch: String? { switch act { case .drive: "arrow.up"; case .brake: "chevron.down"; case .steer: "arrow.left.and.right"; case .drift: "sparkles"; case .boost: "flame.fill"; default: nil } } }
+extension LessonCard {
+    /// The lesson in the touch controls' words: the kart drives itself, the left thumb steers, and drift and boost are buttons.
+    var touchTitle: String { ["Off you go", "Hold Drift while turning", "Now let go", "Hold Boost", "Tap Drift in the air for a trick", "That's everything"][step.rawValue] }
+    var touchDetail: String { step == .drive ? "Your kart drives itself. Slide your left thumb to steer." : detail }
+}
 
 struct LessonView: View { let card: LessonCard; @Environment(AppModel.self) var app
     private var act: Hint.Act? { switch card.step { case .drive: .drive; case .drift, .letGo, .trick: .drift; case .boost: .boost; case .done: nil } }
@@ -48,8 +57,8 @@ struct LessonView: View { let card: LessonCard; @Environment(AppModel.self) var 
         HStack(spacing: 18) {
             ZStack { Circle().stroke(.white.opacity(0.18), lineWidth: 5); Circle().trim(from: 0, to: CGFloat(card.progress)).stroke(app.tint2, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)).animation(.linear(duration: 0.1), value: card.progress)
                 if let act { Hint(act) } else { Image(systemName: "checkmark").font(.system(size: 24, weight: .black)) } }.frame(width: 66, height: 66)
-            VStack(alignment: .leading, spacing: 4) { Text(card.title).font(.round(21)); Text(card.detail).font(.round(14, .medium)).opacity(0.85)
+            VStack(alignment: .leading, spacing: 4) { Text(app.touchActive ? card.touchTitle : card.title).font(.round(21)); Text(app.touchActive ? card.touchDetail : card.detail).font(.round(14, .medium)).opacity(0.85).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 5) { ForEach(0..<4, id: \.self) { i in Capsule().fill(i < card.number ? AnyShapeStyle(app.tint2) : AnyShapeStyle(.white.opacity(i == card.number ? 0.6 : 0.2))).frame(width: 22, height: 4) } }.padding(.top, 4) }.frame(width: 300, alignment: .leading).id(card.step).transition(.opacity)
-            if card.step != .done { Button { app.skipLesson() } label: { HStack(spacing: 8) { Text("Skip").font(.round(14)); Hint(.skip) }.padding(.horizontal, 12).frame(height: 40).background(.white.opacity(0.14), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight()) }
+            if card.step != .done { Button { app.skipLesson() } label: { HStack(spacing: 8) { Text("Skip").font(.round(14)); Hint(.skip) }.padding(.horizontal, app.compact ? 18 : 12).frame(height: tap(40)).background(.white.opacity(0.14), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight()) }
         }.foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 14).glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.4)), in: .rect(cornerRadius: 34)).accessibilityElement(children: .contain)
     } }

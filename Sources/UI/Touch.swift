@@ -87,7 +87,16 @@ struct TouchControlsView: View { @Environment(AppModel.self) var app
             button(.drift, l.drift, s, symbol: "sparkles", label: "Drift") {
                 if h.charge > 0 { TimelineView(.animation(paused: h.charge >= 1 && h.chargeFrom >= 1)) { tl in let x = h.chargeShown(at: tl.date)
                     Circle().trim(from: 0, to: CGFloat(x)).stroke(Gauge.charged(x), style: .init(lineWidth: 6/s, lineCap: .round)).rotationEffect(.degrees(-90)).padding(3/s) } } }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).allowsHitTesting(false)
+            if app.hints { // the first seconds of a race: what each control does, beside it
+                caption("Slide to steer", at: CGPoint(x: l.steerRest.x, y: l.steerRest.y - l.steerRadius - 24), s)
+                caption("Hold to drift", at: CGPoint(x: l.drift.center.x, y: l.drift.center.y - l.drift.radius - 20), s)
+                caption("Boost", at: CGPoint(x: l.boost.center.x - l.boost.radius - 40, y: l.boost.center.y), s)
+                caption("Brake", at: CGPoint(x: l.brake.center.x, y: l.brake.center.y - l.brake.radius - 20), s)
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).allowsHitTesting(false).animation(.easeOut(duration: 0.3), value: app.hints)
+    }
+    private func caption(_ t: String, at p: CGPoint, _ s: CGFloat) -> some View {
+        Text(t).font(.system(size: 13/s, weight: .bold, design: .rounded)).foregroundStyle(.white).padding(.horizontal, 10/s).frame(height: 26/s).glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.4)), in: .capsule).fixedSize().position(x: p.x/s, y: p.y/s).transition(.opacity)
     }
     private func stick(_ t: TouchState, _ s: CGFloat) -> some View { let r = t.layout.steerRadius/s, on = t.base != nil, b = (t.base ?? t.layout.steerRest), k = (t.knob ?? b)
         return ZStack {

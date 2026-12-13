@@ -13,6 +13,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
     var body: some View { let f = app.free, t = app.theme, d = app.drawingChosen
         ZStack {
             LinearGradient(stops: [.init(color: Color(hex: 0x140F2C).opacity(0.5), location: 0), .init(color: .clear, location: 0.3), .init(color: .clear, location: 0.55), .init(color: Color(hex: 0x140F2C).opacity(0.6), location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
+            if app.compact { compact(f, t, d) } else {
             VStack(spacing: 0) {
                 HStack { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }.padding(.top, 14); Spacer() }.padding(.top, app.topInset)
                 Spacer(minLength: 12)
@@ -28,13 +29,12 @@ struct FreeView: View { @Environment(AppModel.self) var app
                         if f.draw { drawingRow }
                         row(.laps, "Laps", "flag.checkered", "\(f.laps)")
                         row(.rivals, "Rivals", "person.3.fill", f.rivals.title)
-                        Button { app.startFree() } label: { Label(f.draw && d == nil ? "Draw a track" : "Start", systemImage: f.draw && d == nil ? "scribble" : "arrow.right").font(.round(18, .heavy)).frame(maxWidth: .infinity).frame(height: 50)
-                            .background(app.freeRow == .start ? app.tint : .white.opacity(0.14), in: .capsule).opacity(blocked ? 0.5 : 1) }.buttonStyle(.plain).padding(.top, 10)
-                            .onContinuousHover { if case .active = $0 { app.point(free: .start) } }
+                        start.padding(.top, 10)
                     }.font(.round(16, .semibold)).foregroundStyle(.white).padding(16).frame(width: 450).panel(30)
                 }
                 Spacer().frame(height: 28)
-            }.padding(24).padding(.horizontal, 14) // the same as the worlds screen, so Back sits clear of the window buttons
+            }.padding(24).padding(.horizontal, 14).safe(app) // the same as the worlds screen, so Back sits clear of the window buttons
+            }
             if app.drawing { DrawView().arrive(.opacity.combined(with: .scale(scale: 0.96))) }
         }
         .onChange(of: typing) { app.typing = typing; if !typing && renaming != nil { finishRename() } }
@@ -46,6 +46,23 @@ struct FreeView: View { @Environment(AppModel.self) var app
             Button("Cancel", role: .cancel) { deleting = nil }
         } message: { Text("The track and its best laps are gone for good.") }
     }
+    private var start: some View { let f = app.free, d = app.drawingChosen
+        return Button { app.startFree() } label: { Label(f.draw && d == nil ? "Draw a track" : "Start", systemImage: f.draw && d == nil ? "scribble" : "arrow.right").font(.round(18, .heavy)).frame(maxWidth: .infinity).frame(height: tap(50))
+            .background(app.freeRow == .start ? app.tint : .white.opacity(0.14), in: .capsule).opacity(blocked ? 0.5 : 1).contentShape(.capsule) }.buttonStyle(.plain)
+            .onContinuousHover { if case .active = $0 { app.point(free: .start) } }
+    }
+    /// A phone: the name goes up beside Back, and the choices sit in two columns along the bottom.
+    private func compact(_ f: FreeRace, _ t: Theme, _ d: DrawnTrack?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) { IconButton(symbol: "chevron.left", label: "Back") { app.go(.home) }
+                VStack(alignment: .leading, spacing: 0) { Text("Free race").font(.round(36, .black)).tracking(-1); Text(f.draw ? d.map { "\($0.name) in \(t.name)" } ?? "Draw a track to race it" : t.name).font(.round(15, .semibold)).opacity(0.85).contentTransition(.opacity) }.foregroundStyle(.white).legible(); Spacer() }
+            Spacer(minLength: 0)
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) { row(.world, "World", "globe.europe.africa.fill", t.name, note: worldNote); row(.layout, "Track", "point.topleft.down.to.point.bottomright.curvepath.fill", f.draw ? "Draw" : "Original track"); if f.draw { drawingRow } }
+                VStack(alignment: .leading, spacing: 2) { row(.laps, "Laps", "flag.checkered", "\(f.laps)"); row(.rivals, "Rivals", "person.3.fill", f.rivals.title); start.padding(.top, 6) }.frame(width: 420)
+            }.font(.round(16, .semibold)).foregroundStyle(.white).padding(12).panel(30)
+        }.padding(.horizontal, 18).padding(.vertical, 14).safe(app)
+    }
     private var blocked: Bool { guard app.free.draw, let d = app.drawingChosen else { return false }; return app.fit(d.id, app.worldIndex) != .fits }
     /// Why the chosen drawing can't be raced in this world, if it can't.
     private var worldNote: String? {
@@ -56,7 +73,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
     private var drawingRow: some View { let d = app.drawingChosen
         return row(.drawing, "Drawing", "scribble.variable", d?.name ?? "New drawing…", note: d.map { x in x.best(in: app.worldIndex).map { "Best lap here \(timeText($0))" } ?? "No laps here yet" } ?? "Press to draw one", extra: {
             if let d {
-                if renaming == d.id { TextField("Name", text: $naming).textFieldStyle(.plain).font(.round(15, .semibold)).padding(.horizontal, 10).frame(width: 170, height: 32).background(.white.opacity(0.18), in: .capsule).focused($typing).onSubmit { finishRename() }.exitCommand { cancelRename() }
+                if renaming == d.id { TextField("Name", text: $naming).textFieldStyle(.plain).font(.round(15, .semibold)).padding(.horizontal, 10).frame(width: 170, height: Device.touch ? 44 : 32).submitLabel(.done).background(.white.opacity(0.18), in: .capsule).focused($typing).onSubmit { finishRename() }.exitCommand { cancelRename() }
                     .background(GeometryReader { g in Color.clear.onAppear { nameBox = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { nameBox = $1 } }) }
                 else { HStack(spacing: 6) {
                     IconButton(symbol: "pencil", label: "Rename \(d.name)") { naming = d.name; renaming = d.id; typing = true }
@@ -83,13 +100,13 @@ struct FreeView: View { @Environment(AppModel.self) var app
     private func row(_ r: FreeRow, _ title: String, _ symbol: String, _ value: String, note: String? = nil, @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
-                Image(systemName: symbol).frame(width: 24); Text(title); Spacer(minLength: 8)
+                Image(systemName: symbol).frame(width: 24); Text(title).lineLimit(1).fixedSize(); Spacer(minLength: 8)
                 IconButton(symbol: "chevron.left", label: "Previous \(title.lowercased())") { app.freeStep(r, -1) }
-                Text(value).frame(width: 138).lineLimit(1).minimumScaleFactor(0.75).contentTransition(.opacity).opacity(r == .world && blocked ? 0.5 : 1)
+                Text(value).frame(width: app.compact ? 118 : 138).lineLimit(1).minimumScaleFactor(0.75).contentTransition(.opacity).opacity(r == .world && blocked ? 0.5 : 1)
                 IconButton(symbol: "chevron.right", label: "Next \(title.lowercased())") { app.freeStep(r, 1) }
             }
             if let note { HStack(spacing: 8) { Text(note).font(.round(12, .medium)).opacity(0.75).lineLimit(2).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); extra() }.padding(.leading, 36) }
-        }.padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 52).contentShape(.rect)
+        }.padding(.horizontal, 12).padding(.vertical, app.compact ? 1 : 6).frame(minHeight: 52).contentShape(.rect)
         .background(.white.opacity(app.freeRow == r ? 0.14 : 0), in: .rect(cornerRadius: 18))
         .onContinuousHover { if case .active = $0 { app.point(free: r) } }.onTapGesture { if r == .drawing && app.free.drawn == nil { app.openDrawing() } }
         .accessibilityElement(children: .contain).accessibilityLabel(title).accessibilityValue(value)
@@ -99,27 +116,47 @@ struct FreeView: View { @Environment(AppModel.self) var app
 /// Draw one closed loop with the mouse, trackpad or a finger. It's smoothed into a track and fitted to the world when you press Done.
 struct DrawView: View { @Environment(AppModel.self) var app
     @State private var dragging = false
-    private let side: CGFloat = 400
+    private var side: CGFloat { app.compact ? 370 : 400 }
     var body: some View {
         ZStack {
             Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { }
+            if app.compact { // a phone: the canvas on the left, everything else beside it
+                HStack(alignment: .top, spacing: 20) { canvas
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .firstTextBaseline) { Text("Draw a track").font(.round(28, .black)); Spacer(); IconButton(symbol: "xmark", label: "Cancel") { app.closeDrawing() } }
+                        about; Spacer(minLength: 0); problem
+                        HStack(spacing: 10) { small("Undo", "arrow.uturn.backward") { app.undoStroke() }.disabled(app.strokes.isEmpty); small("Clear", "trash") { app.clearStrokes() }.disabled(app.strokes.isEmpty) }
+                        done.frame(maxWidth: .infinity)
+                    }.frame(width: 330).frame(maxHeight: side)
+                }.foregroundStyle(.white).padding(20).panel(34)
+            } else {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) { Text("Draw a track").font(.round(30, .black)); Spacer(); IconButton(symbol: "xmark", label: "Cancel") { app.closeDrawing() } }
-                Text("Draw one loop \(Device.touch ? "with your finger" : "with the mouse or trackpad"), and finish near where you started. It's smoothed into a track, with hills, a jump and a boost pad added for you.").font(.round(14, .medium)).opacity(0.8).fixedSize(horizontal: false, vertical: true)
+                about
                 canvas
-                Label(app.drawProblem?.text ?? " ", systemImage: "exclamationmark.circle.fill").font(.round(15, .semibold)).foregroundStyle(Color(hex: 0xFFB3C1)).fixedSize(horizontal: false, vertical: true).opacity(app.drawProblem == nil ? 0 : 1) // keeps its place, so the panel never jumps
+                problem
                 HStack(spacing: 10) {
                     small("Undo", "arrow.uturn.backward") { app.undoStroke() }.disabled(app.strokes.isEmpty)
                     small("Clear", "trash") { app.clearStrokes() }.disabled(app.strokes.isEmpty)
                     Spacer()
-                    Button { app.finishDrawing() } label: { Group { if app.drawBusy { ProgressView().controlSize(.small) } else { Label("Done", systemImage: "checkmark") } }.font(.round(17, .heavy)).padding(.horizontal, 26).frame(height: 44).background(app.tint, in: .capsule) }
-                        .buttonStyle(.plain).disabled(app.strokes.flatMap { $0 }.count < 8).opacity(app.strokes.flatMap { $0 }.count < 8 ? 0.5 : 1)
+                    done
                 }
             }.foregroundStyle(.white).padding(24).frame(width: side + 48).panel(34)
+            }
         }
     }
+    private var about: some View {
+                Text("Draw one loop \(Device.touch ? "with your finger" : "with the mouse or trackpad"), and finish near where you started. It's smoothed into a track, with hills, a jump and a boost pad added for you.").font(.round(14, .medium)).opacity(0.8).fixedSize(horizontal: false, vertical: true)
+    }
+    private var problem: some View {
+        Label(app.drawProblem?.text ?? " ", systemImage: "exclamationmark.circle.fill").font(.round(15, .semibold)).foregroundStyle(Color(hex: 0xFFB3C1)).fixedSize(horizontal: false, vertical: true).opacity(app.drawProblem == nil ? 0 : 1) // keeps its place, so the panel never jumps
+    }
+    private var done: some View {
+        Button { app.finishDrawing() } label: { Group { if app.drawBusy { ProgressView().controlSize(.small) } else { Label("Done", systemImage: "checkmark") } }.font(.round(17, .heavy)).padding(.horizontal, 26).frame(maxWidth: app.compact ? .infinity : nil).frame(height: tap(44)).background(app.tint, in: .capsule).contentShape(.capsule) }
+            .buttonStyle(.plain).disabled(app.strokes.flatMap { $0 }.count < 8).opacity(app.strokes.flatMap { $0 }.count < 8 ? 0.5 : 1)
+    }
     private func small(_ t: String, _ s: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Label(t, systemImage: s).font(.round(15, .bold)).padding(.horizontal, 16).frame(height: 40).background(.white.opacity(0.14), in: .capsule) }.buttonStyle(.plain)
+        Button(action: a) { Label(t, systemImage: s).font(.round(15, .bold)).padding(.horizontal, 16).frame(height: tap(40)).frame(maxWidth: app.compact ? .infinity : nil).background(.white.opacity(0.14), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain)
     }
     private var canvas: some View {
         Canvas { c, size in
@@ -145,7 +182,7 @@ struct DrawView: View { @Environment(AppModel.self) var app
 struct FreeResultsView: View { let o: Outcome; @Environment(AppModel.self) var app
     var body: some View { let laps = o.laps, best = laps.indices.min { laps[$0] < laps[$1] }, drawn = o.spec.free?.draw == true ? app.drawings.first { $0.id == o.spec.free?.drawn } : nil
         ZStack {
-            VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.leaveRace() }.padding(.top, 14).padding(.leading, 14); Spacer() }; Spacer() }.padding(24).padding(.top, app.topInset)
+            VStack { HStack { IconButton(symbol: "chevron.left", label: "Back") { app.leaveRace() }.padding(.top, app.compact ? 0 : 14).padding(.leading, app.compact ? 0 : 14); Spacer() }; Spacer() }.padding(app.compact ? 16 : 24).safe(app)
             HStack { Spacer()
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) { Text("Lap times").font(.round(38, .black)); Text(drawn.map { "\($0.name) in \(Theme.all[o.spec.world].name)" } ?? Theme.all[o.spec.world].name).font(.round(15, .medium)).opacity(0.75) }
@@ -155,10 +192,10 @@ struct FreeResultsView: View { let o: Outcome; @Environment(AppModel.self) var a
                     HStack { Text("Total").font(.round(18)); Spacer(); Text(timeText(o.time ?? laps.reduce(0, +))).font(.round(26, .black).monospacedDigit()) }.padding(.horizontal, 14)
                     if drawn != nil && o.isBest { Label("Your best lap on this track here", systemImage: "trophy.fill").font(.round(14, .bold)).foregroundStyle(app.tint2).padding(.horizontal, 14) }
                     HStack(spacing: 12) {
-                        Button { app.leaveRace() } label: { Text("Done").font(.round(17, .bold)).frame(maxWidth: .infinity).frame(height: 48).background(.white.opacity(0.14), in: .capsule) }.buttonStyle(.plain)
-                        Button { app.playNext() } label: { Label("Race again", systemImage: "arrow.clockwise").font(.round(17, .heavy)).frame(maxWidth: .infinity).frame(height: 48).background(app.tint, in: .capsule) }.buttonStyle(.plain)
+                        Button { app.leaveRace() } label: { Text("Done").font(.round(17, .bold)).frame(maxWidth: .infinity).frame(height: tap(48)).background(.white.opacity(0.14), in: .capsule) }.buttonStyle(.plain)
+                        Button { app.playNext() } label: { Label("Race again", systemImage: "arrow.clockwise").font(.round(17, .heavy)).frame(maxWidth: .infinity).frame(height: tap(48)).background(app.tint, in: .capsule) }.buttonStyle(.plain)
                     }
-                }.foregroundStyle(.white).padding(24).frame(width: 420).panel(34).padding(.trailing, 44)
+                }.foregroundStyle(.white).padding(24).frame(width: 420).panel(34).padding(.trailing, app.compact ? 18 : 44).safe(app)
             }
         }
     }
