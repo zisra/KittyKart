@@ -73,6 +73,7 @@ if args.count > 1, args[1] == "--tracks" { DevTools.tracks(0); exit(0) }
 if args.count > 2, args[1] == "--looks" { DevTools.looks(args[2], only: args.count > 3 ? Int(args[3]) : nil); exit(0) }
 if args.count > 2, args[1] == "--readme" { MainActor.assumeIsolated { DevTools.readme(args[2], pick: args.count > 3 ? Int(args[3]) : nil) }; exit(0) }
 if args.count > 2, args[1] == "--scenes" { DevTools.scenes(args[2], only: args.count > 3 ? Int(args[3]) : nil, made: args.count > 4 ? try? Fit.theme(DevTools.shape(args[4]), world: Int(args[3]) ?? 0).get() : nil); exit(0) } // `--scenes dir world bean`: a drawn track there
+if args.count > 1, args[1] == "--drift" { DevTools.drift(args.count > 2 ? Int(args[2]) ?? 3 : 3); exit(0) }
 if args.count > 1, args[1] == "--trials" { DevTools.trials(args.count > 2 ? Int(args[2]) ?? 3 : 3); exit(0) }
 if args.count > 1, args[1] == "--balance" { DevTools.balance(args.count > 2 ? Int(args[2]) ?? 5 : 5); exit(0) }
 Measure.on = args.count > 1 && args[1] == "--audit" // before any view is made

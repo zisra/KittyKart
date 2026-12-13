@@ -583,6 +583,21 @@ enum DevTools {
             }
         }
     }
+    /// `--drift [runs]`: the skilled autopilot's Time Trial in each world, (a) drifting and then boosting on the straights, and
+    /// (b) holding boost through its drifts as well. Drifting first should be at least as fast; prints both against the star times.
+    static func drift(_ runs: Int) {
+        var sums: [Float] = [0, 0]
+        for t in Theme.all {
+            let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); g.autopilot = true; g.pilot = .skilled
+            var line = "\(t.name.padding(toLength: 17, withPad: " ", startingAt: 0)) stars at \(EventSpec.trialTimes[t.id].map { Int($0) })"
+            for (i, through) in [false, true].enumerated() { g.boostThrough = through; var times: [Float] = []; var drifts: [Float] = []
+                for _ in 0..<runs { g.start(EventSpec(world: t.id, kind: .trial), on: w, ghost: []); var n = 0, d = 0; while g.phase != .finished && n < 60*300 { g.update(1/60); if g.player.driftDir != 0 { d += 1 }; n += 1 }; times.append(g.player.finish ?? 300); drifts.append(Float(d)/60) }
+                let a = times.reduce(0, +)/Float(max(1, times.count)); sums[i] += a
+                line += String(format: "   %@ %.2f s (%.2f-%.2f, drifting %.0f s)", through ? "(b) boost through" : "(a) drift, then boost", a, times.min() ?? 0, times.max() ?? 0, drifts.reduce(0, +)/Float(max(1, drifts.count))) }
+            g.boostThrough = false; print(line)
+        }
+        print(String(format: "TOTAL (a) %.2f s   (b) %.2f s   (a) is %@ by %.2f s", sums[0], sums[1], sums[0] <= sums[1] ? "faster" : "SLOWER", abs(sums[1] - sums[0])))
+    }
     static func balance(_ races: Int) {
         var done: Outcome?; let dt: Float = 1/60
         for t in Theme.all {

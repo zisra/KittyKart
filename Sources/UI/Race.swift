@@ -5,6 +5,8 @@ struct RaceView: View { @Environment(AppModel.self) var app
         let h = app.hud, kind = app.racing.kind, field = kind == .race || (kind == .free && h.field > 1), touch = app.touchActive, c = app.compact
         ZStack {
             RadialGradient(colors: [.clear, app.tint.opacity(0.26)], center: .center, startRadius: 320, endRadius: 900).opacity(h.boosting ? 1 : 0).allowsHitTesting(false)
+            // A charged drift glows at the screen's edges in its sparks' colour, blue and then pink, so the charge reads at a glance. Only while charged: nothing to draw otherwise
+            ZStack { if h.driftLevel >= 2 { let pink = h.driftLevel == 3; RadialGradient(colors: [.clear, Color(hex: pink ? 0xFF5FB8 : 0x3FE0FF).opacity(pink ? 0.42 : 0.3)], center: .center, startRadius: 330, endRadius: 820).allowsHitTesting(false).accessibilityHidden(true).transition(.opacity).id(pink) } }.animation(Motion.of(.easeOut(duration: 0.25)), value: h.driftLevel)
             RadialGradient(colors: [.clear, Color(hex: 0xFF3A5E).opacity(0.75)], center: .center, startRadius: 200, endRadius: 800).opacity(app.hit ? 1 : 0).allowsHitTesting(false)
             // With touch controls the thumbs have the bottom corners, so the map goes up under the time, and the boost and drift buttons carry the tank and the charge
             // On iPhone and iPad the place says enough; the Mac also shows the whole field as a column of faces down the left side
