@@ -170,8 +170,12 @@ struct Look: Equatable {
         var post: String? { switch self { case .wash: "kk_wash"; case .retro: "kk_retro"; case .riso: "kk_riso"; default: nil } }
     }
     /// The look a save asks for. Clay Toy's place went to Pearlescent, so a save that chose Clay Toy opens in Pearlescent.
-    static func saved(_ id: Int?) -> Look { all[min(max(id ?? 0, 0), all.count - 1)] }
+    /// A look that isn't offered, or one from a newer game, opens in Soft Plush.
+    static func saved(_ id: Int?) -> Look { all.first { $0.id == id } ?? all[0] }
+    /// Every look the game can draw, offered or not. The dev tools render and test all of them.
+    static let every = all + extra
 
+    /// The looks offered in Settings.
     static let all = [
         // Fuzzy felt on everything plush, soft light, thin plum lines that fade with distance
         Look(id: 0, name: "Soft Plush", hard: SIMD2(0.03, 0.3), keep: 0.25, felt: 0.2, rim: 1, gloss: 0,
@@ -193,6 +197,10 @@ struct Look: Equatable {
         Look(id: 4, name: "Candy Pop", hard: SIMD2(0.05, 0.22), keep: 0.2, felt: 0, rim: 3.4, gloss: 0,
              width: 0.0038, fadeFrom: 45, fadeTo: 95, inkPower: 1.9, inkScale: V3(0.7,0.55,0.75), inkBase: V3(0.12,0,0.14), inkMix: 0.1,
              saturation: 1.5, contrast: 0.1, bloom: 1.25, vignette: 0.14, tint: V3(1.02,0.98,1.03), paper: 0),
+    ]
+
+    /// Looks that are built and still compile, but aren't offered in Settings for now. Add one to `all` to offer it again.
+    static let extra = [
         // Painted on rough paper: washes that pool at edges and shadows, brush lines that wander and break
         Look(id: 5, name: "Watercolor", hard: SIMD2(-0.2, 0.7), keep: 0.5, felt: 0, rim: 0.15, gloss: 0,
              width: 0.0024, fadeFrom: 30, fadeTo: 72, inkPower: 1.5, inkScale: V3(0.55,0.48,0.6), inkBase: V3(0.1,0.12,0.22), inkMix: 0.3,

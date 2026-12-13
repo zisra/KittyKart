@@ -85,7 +85,7 @@ enum DevTools {
     }
     static func assets(_ dir: String) {
         for r in Racer.all { let tall = r.species == .melody || r.species == .kuromi; let m = KartModel(r); m.animate(speed: 30, steer: 0, time: 0.4, dt: 0, boosting: false, cheer: 0); m.head.simdPosition = .zero; write(studio(m.head, eye: V3(1.2,0.35,6.2), look: V3(0,tall ? 0.52 : 0.25,0), fov: tall ? 33 : 28, size: 256), "\(dir)/racer-\(r.id).png") }
-        for l in Look.all { Toon.setLook(l); let x = l.id == 0 ? "" : "~\(l.id)" // karts, coins and worlds in every look
+        for l in Look.every { Toon.setLook(l); let x = l.id == 0 ? "" : "~\(l.id)" // karts, coins and worlds in every look
             for c in Chassis.all { let m = KartModel(Racer.all[0], paint: Paint.all[[2,0,4,3,5,1,6,2][c.id]], chassis: c); for _ in 0..<60 { m.animate(speed: 0, steer: 0, time: 0.4, dt: 1/60, boosting: false, cheer: 0) }; m.driver.isHidden = true; write(studio(m.root, eye: V3(6.4,4,7.2), look: V3(0,[0.75,1.3,1.2,0.9,0.8,1.7,0.75,1.2][c.id],0), fov: [30,30,28,30,33,34,30,31][c.id], size: 256), "\(dir)/kart-\(c.id)\(x).png") }
             let coin = Game.coinNode(); coin.simdEulerAngles.y = 0.45; write(studio(coin, eye: V3(0,0.2,4), look: .zero, fov: 25, size: 128), "\(dir)/coin\(x).png")
             let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
@@ -106,7 +106,7 @@ enum DevTools {
         func paper(_ i: NSImage, _ l: Look) -> NSImage { guard l.paper > 0 else { return i }; let o = NSImage(size: i.size); o.lockFocus(); i.draw(at: .zero, from: .zero, operation: .copy, fraction: 1); NSColor(srgbRed: 0.96, green: 0.9, blue: 0.8, alpha: 0.1).setFill(); NSRect(origin: .zero, size: i.size).fill(using: .sourceOver)
             let g = Paper.grainImage; var y: CGFloat = 0; while y < i.size.height { var x: CGFloat = 0; while x < i.size.width { g.draw(at: NSPoint(x: x, y: y), from: .zero, operation: .sourceOver, fraction: CGFloat(l.paper)); x += g.size.width }; y += g.size.height }; o.unlockFocus(); return o }
         let worlds = Theme.all.filter { only == nil || only == $0.id }; var shots: [Int: [NSImage]] = [:]
-        for l in Look.all { Toon.setLook(l)
+        for l in Look.every { Toon.setLook(l)
             for t in worlds {
                 let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[2], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; Post.refresh()
                 let f: Float = [0.27, 0.62, 0.52, 0.03, 0.4][t.id]
@@ -122,7 +122,7 @@ enum DevTools {
             let sheet = NSImage(size: NSSize(width: sw*cols, height: sh*rows)); sheet.lockFocus(); NSColor.black.setFill(); NSRect(origin: .zero, size: sheet.size).fill()
             for (k, i) in list.enumerated() { let x = (k % cols)*sw, y = (rows - 1 - k/cols)*sh; i.draw(in: NSRect(x: x, y: y, width: sw, height: sh))
                 let a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 15, weight: .bold), .foregroundColor: NSColor.white, .backgroundColor: NSColor(white: 0, alpha: 0.55)]
-                NSAttributedString(string: " \(Look.all[k].name) ", attributes: a).draw(at: NSPoint(x: x + 8, y: y + 8)) }
+                NSAttributedString(string: " \(Look.every[k].name) ", attributes: a).draw(at: NSPoint(x: x + 8, y: y + 8)) }
             sheet.unlockFocus(); write(sheet, "\(dir)/sheet-world\(t).jpg") }
         Toon.setLook(Look.all[0])
     }
@@ -407,10 +407,10 @@ enum DevTools {
             try? fm.removeItem(at: old.deletingLastPathComponent()); try? fm.removeItem(at: new.deletingLastPathComponent()) }
         let s = tourSave(); s.write(); let disk = try! Data(contentsOf: Save.url), m = AppModel(save: s, sound: nil, persist: true); m.curtain = false
         check(s.nextEvent(in: 0) == 1 && s.nextEvent(in: 1) == 1 && s.nextEvent(in: 2) == 1, "the worlds screen points at stars still to earn")
-        do { // the looks: nine of them, a save that chose Clay Toy opens in Pearlescent, and each one switches live, reaching every material and the screen
-            check(Look.all.map(\.name) == ["Soft Plush", "Cel Anime", "Storybook", "Pearlescent", "Candy Pop", "Watercolor", "Retro 64", "Risograph", "Sugar Glass"] && Look.all.enumerated().allSatisfy { $0.offset == $0.element.id }, "nine looks, each where its number says")
+        do { // the looks: five offered, a save that chose Clay Toy opens in Pearlescent, and each one switches live, reaching every material and the screen
+            check(Look.all.map(\.name) == ["Soft Plush", "Cel Anime", "Storybook", "Pearlescent", "Candy Pop"] && Look.every.enumerated().allSatisfy { $0.offset == $0.element.id }, "five looks offered, and every look where its number says")
             var old = Save(); old.look = 3; let back = try? JSONDecoder().decode(Save.self, from: JSONEncoder().encode(old))
-            check(back.map { Look.saved($0.look).name } == "Pearlescent" && Look.saved(nil).name == "Soft Plush" && Look.saved(42).name == "Sugar Glass", "a save that chose Clay Toy opens in Pearlescent; no look is Soft Plush; a look from a newer game is the last")
+            check(back.map { Look.saved($0.look).name } == "Pearlescent" && Look.saved(nil).name == "Soft Plush" && Look.saved(42).name == "Soft Plush" && Look.saved(8).name == "Soft Plush", "a save that chose Clay Toy opens in Pearlescent; no look, a look not offered or one from a newer game is Soft Plush")
             let probe = Toon.register(SCNMaterial(), .hard), screen = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil); Post.attach(screen); let first = m.look.id; var bad: [String] = []
             for _ in Look.all { m.setLook(m.look.id + 1); let l = m.look
                 if Toon.look != l || m.save.look != l.id || (probe.value(forKey: "kstyle") as? NSNumber)?.floatValue != l.style.rawValue || (screen.technique != nil) != (l.style.post != nil && Post.ready) { bad.append(l.name) } }
@@ -418,7 +418,7 @@ enum DevTools {
             check(bad.isEmpty && m.look.id == first, "every look switches live, wraps round, and reaches the materials and the screen\(bad.isEmpty ? "" : " (not: \(bad.joined(separator: ", ")))")")
             check(Post.ready, "the looks' screen shaders compile")
             var blank: [String] = [] // every look's shaders compile: a lit ball shows, not nothing
-            for l in Look.all { Toon.setLook(l); let ball = SCNNode(geometry: orb(1)); ball.geometry!.materials = [material(0xFF7DBA, .paint(0))]
+            for l in Look.every { Toon.setLook(l); let ball = SCNNode(geometry: orb(1)); ball.geometry!.materials = [material(0xFF7DBA, .paint(0))]
                 let i = studio(ball, eye: V3(0, 0, 4), look: .zero, fov: 40, size: 48), b = NSBitmapImageRep(data: i.tiffRepresentation!)!, c = b.colorAt(x: 24, y: 24)
                 if (c?.alphaComponent ?? 0) < 0.5 || (c?.redComponent ?? 0) < 0.2 { blank.append(l.name) } }
             Toon.setLook(m.look); check(blank.isEmpty, "every look's shaders compile and draw\(blank.isEmpty ? "" : " (blank: \(blank.joined(separator: ", ")))")") }
