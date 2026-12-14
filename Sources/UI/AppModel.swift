@@ -90,7 +90,8 @@ struct Popup: Identifiable, Equatable {
     var settingsIndex = 0
     /// Physical keys held right now, for the keyboard screen.
     var pressed: Set<UInt16> = []
-    var restartHold: CGFloat = 0
+    /// When R went down for a restart; the circle fills from it, so it never depends on an animation catching a view that has only just appeared.
+    var restartSince: Date?
     var sandbox = false
     var fullTank = false
     var showRate = false
@@ -252,10 +253,10 @@ struct Popup: Identifiable, Equatable {
     func restart() { paused = false; cancelRestart(); startEvent() }
     /// R sits next to the driving keys, so during a race it has to be held for half a second.
     private func holdRestart() {
-        restartCount += 1; let n = restartCount; restartHold = 0.001; withAnimation(.linear(duration: 0.5)) { restartHold = 1 }
+        restartCount += 1; let n = restartCount; restartSince = .now
         after(0.5) { [weak self] in guard let self, self.restartCount == n, self.screen == .race, !self.paused, self.outcome == nil else { return }; self.restart() }
     }
-    private func cancelRestart() { restartCount += 1; if restartHold > 0 { withAnimation(Motion.of(.easeOut(duration: 0.15))) { restartHold = 0 } } }
+    private func cancelRestart() { restartCount += 1; if restartSince != nil { withAnimation(Motion.of(.easeOut(duration: 0.15))) { restartSince = nil } } }
     func leaveRace() {
         if showNewWorld() { return }; launching = false; lesson = nil; let ran = game.spec.world, free = game.spec.kind == .free; withAnimation(Motion.of(.easeIn(duration: 0.35))) { curtain = true }
         after(0.4) { [self] in paused = false; outcome = nil; popups = []; banner = nil; count = nil; let t = theme; eventIndex = min(eventIndex, 2); game.run { $0.shot = .flyby; $0.park() }; sound?.duck(false); sound?.music(t, racing: false); screen = free ? .free : .worlds; if free { showFree() } else if worldIndex != ran { browse() }; after(0.25) { withAnimation(Motion.of(.easeOut(duration: 0.5))) { self.curtain = false } } }
