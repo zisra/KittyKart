@@ -181,7 +181,7 @@ struct SandboxTools: View { @Environment(AppModel.self) var app
 }
 /// Fills while R is held, so a stray tap beside the driving keys never throws a race away.
 struct RestartHold: View { @Environment(AppModel.self) var app
-    var body: some View { HStack(spacing: 12) { ZStack { Circle().stroke(.white.opacity(0.25), lineWidth: 5); Circle().trim(from: 0, to: app.restartHold).stroke(.white, style: .init(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)); Text("R").font(.round(14)) }.frame(width: 36, height: 36); Text("Hold to restart").font(.round(17)) }.foregroundStyle(.white).padding(.leading, 12).padding(.trailing, 20).frame(height: 56).glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.38)), in: .capsule) } }
+    var body: some View { HStack(spacing: 12) { ZStack { Circle().stroke(.white.opacity(0.25), lineWidth: 5); TimelineView(.animation) { t in Circle().trim(from: 0, to: app.restartSince.map { min(1, max(0.001, t.date.timeIntervalSince($0)/0.5)) } ?? 0).stroke(.white, style: .init(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)) }; Text("R").font(.round(14)) }.frame(width: 36, height: 36); Text("Hold to restart").font(.round(17)) }.foregroundStyle(.white).padding(.leading, 12).padding(.trailing, 20).frame(height: 56).glassEffect(.regular.tint(Color(hex: 0x1C1638).opacity(0.38)), in: .capsule) } }
 
 /// A little ball drawn in a look, so the Settings row shows what it does.
 struct LookSwatch: View { let look: Look
