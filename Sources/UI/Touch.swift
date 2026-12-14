@@ -40,13 +40,16 @@ enum Tilt {
     static func angle(gx: Double, gy: Double) -> Double? { hypot(gx, gy) > 0.3 ? atan2(gy, gx) : nil }
     /// How far it has turned from the angle that counts as straight, wrapped to a half-turn either way.
     static func turn(_ a: Double, from straight: Double) -> Double { var d = a - straight; while d > .pi { d -= 2 * .pi }; while d < -.pi { d += 2 * .pi }; return d }
-    /// Full lock: 34° at the gentlest, 14° at the sharpest.
-    static func lock(_ sensitivity: Double) -> Double { (34 - 20*min(1, max(0, sensitivity))) * .pi/180 }
-    /// The steer for a turn: a small dead zone, then a gentle curve to full lock. `clockwise` is the sign that turns right on this screen.
+    /// Straight is the phone held level, its long edge along the horizon, as a wheel is straight when it's level; whichever way round it's held.
+    /// Nothing to set at the start, and nothing that drifts: however you sit or lie, level is level.
+    static func level(_ a: Double) -> Double { abs(a) < .pi/2 ? 0 : .pi }
+    /// Full lock: 24° at the gentlest, 10° at the sharpest; 17° in the middle.
+    static func lock(_ sensitivity: Double) -> Double { (24 - 14*min(1, max(0, sensitivity))) * .pi/180 }
+    /// The steer for a turn: a small dead zone, then nearly straight to full lock, so a small turn already steers. `clockwise` is the sign that turns right on this screen.
     /// Left is positive, as the game wants.
     static func steer(turn d: Double, sensitivity: Double, clockwise: Double) -> Float {
-        let dead = 2.5 * .pi/180, x = min(1, max(0, (abs(d) - dead)/(lock(sensitivity) - dead)))
-        return Float(-clockwise * (d < 0 ? -1 : 1) * pow(x, 1.35))
+        let dead = 1.5 * .pi/180, x = min(1, max(0, (abs(d) - dead)/(lock(sensitivity) - dead)))
+        return Float(-clockwise * (d < 0 ? -1 : 1) * pow(x, 1.1))
     }
 }
 

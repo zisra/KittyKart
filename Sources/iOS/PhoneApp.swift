@@ -50,7 +50,6 @@ final class PlayController: UIViewController {
         super.init(nibName: nil, bundle: nil)
         tilt.model = model; haptics.enabled = model.touchPrefs.vibration
         tilt.clockwise = { [weak self] in self?.view.window?.windowScene?.effectiveGeometry.interfaceOrientation == .landscapeLeft ? -1 : 1 }
-        model.onRecentre = { [weak self] in self?.tilt.recentre() }
         model.onTouchPrefs = { [weak self] in guard let self else { return }; haptics.enabled = model.touchPrefs.vibration; view.setNeedsLayout() }
     }
     required init?(coder: NSCoder) { fatalError() }

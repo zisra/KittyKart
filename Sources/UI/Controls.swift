@@ -76,7 +76,7 @@ struct TouchGuide: View { @Environment(AppModel.self) var app
     var body: some View { let c = app.compact, t = app.touchPrefs, other = t.leftHanded ? "right" : "left"
             HStack(alignment: .top, spacing: 14) {
                 group("How to play", "hand.tap.fill") {
-                    if t.tilt { item("steeringwheel", "Steer", "Turn the \(Device.phone ? "phone" : "iPad") like a wheel. However you hold it when the race starts or resumes counts as straight") }
+                    if t.tilt { item("steeringwheel", "Steer", "Turn the \(Device.phone ? "phone" : "iPad") like a wheel. Held level is straight") }
                     else { item("arrow.left.and.right", "Steer", "Put your \(other) thumb down anywhere on the \(other) half of the screen, then slide it") }
                     item("arrow.up", "Drive", "Your kart drives itself")
                     item("sparkles", "Drift", t.tilt ? "Hold through a bend, turning into it. Tap it in the air for a trick" : "Hold through a bend, steering into it. Tap it in the air for a trick. Let go by sliding onto Boost")

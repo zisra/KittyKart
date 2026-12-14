@@ -76,7 +76,7 @@ import GameController
         }
     }
 
-    /// `--tour --options`: the touch options on screen, the captions of a first race, tilt's wheel and its Recentre, and the left-handed layout.
+    /// `--tour --options`: the touch options on screen, the captions of a first race, tilt's wheel, and the left-handed layout.
     static func options(_ c: PlayController) {
         let m = c.model
         Task { @MainActor in

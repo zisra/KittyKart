@@ -237,13 +237,13 @@ enum DevTools {
         func check(_ ok: Bool, _ s: String) { print(ok ? "PASS" : "FAIL", s); if !ok { fails += 1 } }
         do { // tilt steering's sums, which the iPhone uses
             let deg = Double.pi/180
-            check(Tilt.angle(gx: 0.1, gy: 0.1) == nil && Tilt.angle(gx: -1, gy: 0) != nil, "tilt: a phone lying flat steers nothing")
+            check(Tilt.level(Tilt.angle(gx: -1, gy: 0)!) == .pi && Tilt.level(Tilt.angle(gx: 1, gy: 0.05)!) == 0, "tilt: level is straight, whichever way round the phone is held"); check(Tilt.angle(gx: 0.1, gy: 0.1) == nil && Tilt.angle(gx: -1, gy: 0) != nil, "tilt: a phone lying flat steers nothing")
             check(abs(Tilt.turn(179*deg, from: -179*deg) + 2*deg) < 1e-9, "tilt: the turn wraps round a half-turn")
-            check(Tilt.steer(turn: 1.5*deg, sensitivity: 0.5, clockwise: 1) == 0, "tilt: a small dead zone")
+            check(Tilt.steer(turn: 1.2*deg, sensitivity: 0.5, clockwise: 1) == 0, "tilt: a small dead zone")
             check(Tilt.steer(turn: 15*deg, sensitivity: 0.5, clockwise: 1) < 0 && Tilt.steer(turn: 15*deg, sensitivity: 0.5, clockwise: -1) > 0, "tilt: clockwise steers right, whichever way round it's held")
-            check(Tilt.steer(turn: -40*deg, sensitivity: 0, clockwise: 1) == 1 && Tilt.steer(turn: 24*deg, sensitivity: 1, clockwise: 1) == -1, "tilt: full lock at 34° gentle, 14° sharp")
+            check(Tilt.steer(turn: -24*deg, sensitivity: 0, clockwise: 1) > 0.999 && Tilt.steer(turn: 10*deg, sensitivity: 1, clockwise: 1) < -0.999, "tilt: full lock at 24° gentle, 10° sharp")
             check(Tilt.steer(turn: 10*deg, sensitivity: 1, clockwise: 1) < Tilt.steer(turn: 10*deg, sensitivity: 0, clockwise: 1), "tilt: sharper steers more for the same turn")
-            let m = stride(from: 0.0, through: 40, by: 1).map { -Tilt.steer(turn: $0*deg, sensitivity: 0.5, clockwise: 1) }; check(zip(m, m.dropFirst()).allSatisfy { $0 <= $1 } && m[8] < 0.3, "tilt: gentle near the middle, never stepping back")
+            let m = stride(from: 0.0, through: 40, by: 1).map { -Tilt.steer(turn: $0*deg, sensitivity: 0.5, clockwise: 1) }; check(zip(m, m.dropFirst()).allSatisfy { $0 <= $1 } && m[6] > 0.2 && m[17] > 0.999, "tilt: a small turn already steers, full lock by 17°, never stepping back")
         }
         for t in Theme.all {
             let w = World(t), g = Game(world: w, racer: Racer.all[0], paint: Paint.all[0], trail: Trail.all[0], sound: nil); r.scene = g.scene; r.pointOfView = g.rig.camera; g.onEvent = { if case .finished(let o, _) = $0 { done = o } }

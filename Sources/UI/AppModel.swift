@@ -114,9 +114,6 @@ struct Popup: Identifiable, Equatable {
     func setTouch(_ f: (inout TouchPrefs) -> Void) { var t = touchPrefs; f(&t); save.touch = t; store(); onTouchPrefs?() }
     /// Set by the iOS app: lays out the controls again and starts or stops tilt.
     var onTouchPrefs: (() -> Void)?
-    /// Set by the iOS app: tilt steering takes the way the phone is held now as straight.
-    var onRecentre: (() -> Void)?
-    func recentre() { onRecentre?(); setPaused(false) }
     /// Where the thumbs are, for drawing the touch controls.
     let touch = TouchState()
     /// iPhone and iPad: the screen's safe edges, in the interface's own points (it is scaled to fit small screens).
