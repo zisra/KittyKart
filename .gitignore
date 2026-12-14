@@ -5,3 +5,8 @@
 
 # Made by release.sh
 dist/
+
+# Made by iOS/assets.sh and build-ios.sh
+.build/
+build/
+xcuserdata/

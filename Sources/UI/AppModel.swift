@@ -33,6 +33,8 @@ struct Popup: Identifiable, Equatable {
     /// What the drift dial shows at a moment: one update behind the game, moving evenly between the last two charges it was sent.
     func chargeShown(at t: Date) -> Float { mix(chargeFrom, charge, Float(clamp(t.timeIntervalSince(chargeAt)*30, 0, 1))) }
     var drafting = false
+    var tankPaused = false   // boost held in a drift: the drift isn't filling the tank
+    var driftLevel = 0   // 0 not drifting, 1 charging, 2 blue, 3 pink: the screen's edges glow once it's charged
     /// The coin icon swells while coins come in. A spring takes it there and back, keeping its momentum when the next coin
     /// interrupts it, so one coin is a soft pop and a quick run is one smooth swell, however fast they come.
     var coinPop = false
@@ -52,7 +54,7 @@ struct Popup: Identifiable, Equatable {
         if h.speed >= 2 { lastMoved = Date() } else if h.time == 0 { lastMoved = .distantPast }
         let roll = Date().timeIntervalSince(lastMoved) < 2; if moving != roll { withAnimation(Motion.of(.easeOut(duration: roll ? 0.2 : 0.4))) { moving = roll } }
         func set<T: Equatable>(_ k: ReferenceWritableKeyPath<HUDModel, T>, _ v: T) { if self[keyPath: k] != v { self[keyPath: k] = v } }
-        if h.coins > coins && h.live { gotCoin() }; set(\.live, h.live); set(\.field, h.field); set(\.lap, h.lap); set(\.laps, h.laps); set(\.time, h.time); set(\.speed, Int(h.speed)); set(\.tank, h.tank); set(\.coins, h.coins); set(\.timeLeft, h.timeLeft); set(\.shield, h.shield); set(\.magnet, h.magnet); set(\.wrongWay, h.wrongWay); if charge != h.charge { let now = Date(); chargeFrom = h.charge <= charge || charge == 0 ? h.charge : chargeShown(at: now); /* a new drift starts afresh rather than sweeping back */ charge = h.charge; chargeAt = now }; dots = h.dots
+        if h.coins > coins && h.live { gotCoin() }; set(\.live, h.live); set(\.field, h.field); set(\.lap, h.lap); set(\.laps, h.laps); set(\.time, h.time); set(\.speed, Int(h.speed)); set(\.tank, h.tank); set(\.driftLevel, h.driftLevel); set(\.tankPaused, h.tankPaused); set(\.coins, h.coins); set(\.timeLeft, h.timeLeft); set(\.shield, h.shield); set(\.magnet, h.magnet); set(\.wrongWay, h.wrongWay); if charge != h.charge { let now = Date(); chargeFrom = h.charge <= charge || charge == 0 ? h.charge : chargeShown(at: now); /* a new drift starts afresh rather than sweeping back */ charge = h.charge; chargeAt = now }; dots = h.dots
         if place != h.place || order != h.order || boosting != h.boosting || drafting != h.drafting { withAnimation(Motion.of(.spring(duration: 0.4, bounce: 0.35))) { set(\.place, h.place); set(\.order, h.order); set(\.boosting, h.boosting); set(\.drafting, h.drafting) } }
     }
 }
@@ -94,7 +96,36 @@ struct Popup: Identifiable, Equatable {
     var showRate = false
     var padName: String?
     /// True while a controller is what the player last used, so hints show its buttons.
-    var padActive = false
+    var padActive = false { didSet { if padActive != oldValue { syncTouch() } } }
+    /// iPhone and iPad: true once a keyboard is what the player last used. Touching the screen turns it off again.
+    var keyboardActive = !Device.touch { didSet { if keyboardActive != oldValue { syncTouch() } } }
+    /// The touch controls are showing and driving: on a touch screen, until a controller or a keyboard is picked up.
+    var touchActive: Bool { Device.touch && !padActive && !keyboardActive }
+    /// Whether menus show which row is chosen: always with a mouse, keyboard or controller; with a finger nothing is chosen until it's tapped.
+    var focusShown: Bool { !touchActive }
+    /// A keyboard is attached: always on a Mac; on iPhone and iPad, as the system says.
+    var keyboardAttached = !Device.touch
+    private func syncTouch() { let on = touchActive, help = assisted; game.run { $0.autoGas = on; $0.steerAssist = help } }
+    /// Steering assist: on by default where steering is by thumb.
+    var assisted: Bool { save.assist ?? Device.touch }
+    func setAssist(_ on: Bool) { save.assist = on; syncTouch(); store() }
+    /// The touch controls' options, and a way to change them that redraws the controls and saves.
+    var touchPrefs: TouchPrefs { save.touch ?? TouchPrefs() }
+    func setTouch(_ f: (inout TouchPrefs) -> Void) { var t = touchPrefs; f(&t); save.touch = t; store(); onTouchPrefs?() }
+    /// Set by the iOS app: lays out the controls again and starts or stops tilt.
+    var onTouchPrefs: (() -> Void)?
+    /// Where the thumbs are, for drawing the touch controls.
+    let touch = TouchState()
+    /// iPhone and iPad: the screen's safe edges, in the interface's own points (it is scaled to fit small screens).
+    var edges = EdgeInsets()
+    /// A phone held sideways: the menus pack tighter.
+    var compact = false
+    /// How much the interface is scaled to fit the screen. 1 on the Mac.
+    var uiScale: CGFloat = 1
+    /// Every race readout, for the iPhone's haptics.
+    @ObservationIgnored var onHUDState: (HUDState) -> Void = { _ in }
+    /// The player crossed the finish line, for the iPhone's haptics.
+    @ObservationIgnored var onFinish: () -> Void = {}
     var padSymbols: [Hint.Act: String] = [:]
     /// True during the guided first race.
     var lesson: LessonCard?
@@ -144,13 +175,14 @@ struct Popup: Identifiable, Equatable {
     var racing = EventSpec(world: 0, kind: .race)
 
     init(save s: Save, sound: Sound?, persist: Bool) {
-        save = s; worldIndex = s.world; self.sound = sound; self.persist = persist; tintRacer = s.racer; Toon.setLook(Look.all[min(max(s.look ?? 0, 0), Look.all.count - 1)])
+        save = s; worldIndex = s.world; self.sound = sound; self.persist = persist; tintRacer = s.racer; Toon.setLook(Look.saved(s.look))
         let w = World(Theme.all[s.world]); worlds = [s.world: w]
         game = Game(world: w, racer: Racer.all[s.racer], paint: Paint.all[s.paint], trail: Trail.all[s.trail], sound: sound)
         picks = [s.racer, s.kart ?? 0, s.paint, s.trail]
-        game.onHUD = { [weak self] in self?.hud.apply($0) }; game.onEvent = { [weak self] in self?.handle($0) }
+        game.onHUD = { [weak self] in self?.hud.apply($0); self?.onHUDState($0) }; game.onEvent = { [weak self] in self?.handle($0) }
         heard = (s.music, s.effects); equip(); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted, fade: false); sound?.music(w.theme, racing: false)
         if muted { after(1.8) { [weak self] in self?.showSoundNotice() } } // so a silent launch explains itself
+        syncTouch()
     }
     private func store() { if persist && !sandbox { save.write() } }
     private func after(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
@@ -196,7 +228,7 @@ struct Popup: Identifiable, Equatable {
         launching = false; withAnimation(Motion.of(.easeIn(duration: 0.4))) { curtain = true }
         after(0.45) { [self] in world(for: e) { [self] w in
             let teach = e.id == "0-0" && (teachNext || (save.taught != true && save.stars.isEmpty && save.bestTime.isEmpty && !sandbox)); teachNext = false
-            popups = []; count = nil; banner = nil; outcome = nil; paused = false; lesson = teach ? LessonCard(step: .drive) : nil; newWorld = nil; unlock = nil; game.releaseAll(); hints = save.totalStars < 6 && !teach
+            popups = []; count = nil; banner = nil; outcome = nil; paused = false; finishing = false; lesson = teach ? LessonCard(step: .drive) : nil; newWorld = nil; unlock = nil; game.releaseAll(); hints = save.totalStars < 6 && !teach
             racing = e; map = w.theme.drawn ? w.track.outline : w.theme.outline; game.run { $0.start(e, on: w, ghost: ghost, teach: teach) }; screen = .race; for k in stillHeld() { game.press(k) }
             after(0.35) { [self] in withAnimation(Motion.of(.easeOut(duration: 0.6))) { curtain = false } }
         } }
@@ -244,7 +276,9 @@ struct Popup: Identifiable, Equatable {
             self.onPauseButton = false; withAnimation(Motion.of(.easeOut(duration: 0.4))) { self.pauseButton = false }
         }
     }
-    func setPaused(_ p: Bool) { guard screen == .race, outcome == nil, !curtain else { return }; pointing = false; sound?.duck(p); pauseIndex = 0; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { paused = p; settings = false; controls = false }; cancelRestart(); game.releaseAll(); if !p { for k in stillHeld() { game.press(k) } }; game.run { $0.setPaused(p) } }
+    /// Between crossing the line and the results there's nothing to pause: Esc, losing focus or a controller leaving then would leave a pause menu over the results.
+    private var finishing = false
+    func setPaused(_ p: Bool) { guard screen == .race, outcome == nil, !curtain, !(p && finishing) else { return }; pointing = false; sound?.duck(p); pauseIndex = 0; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { paused = p; settings = false; controls = false }; cancelRestart(); game.releaseAll(); if !p { for k in stillHeld() { game.press(k) } }; game.run { $0.setPaused(p) } }
     func setSettings(_ on: Bool) { pointing = false; if on { settingsIndex = 0 }; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { settings = on; controls = false } }
     func setControls(_ on: Bool) { pointing = false; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { controls = on; askingReset = false } }
     /// From the menu bar, at any time: a race pauses first.
@@ -260,7 +294,7 @@ struct Popup: Identifiable, Equatable {
             if on { real = save; sandbox = true; save.openEverything() }
             else if let s = real { // everything goes back exactly as it was, sound and display settings included
                 save = s; real = nil; sandbox = false; fullTank = false; showRate = false; newWorld = nil; teachNext = false; game.run { $0.fullTank = false }
-                heard = (s.music, s.effects); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted); view?.preferredFramesPerSecond = s.smooth ? 120 : 60
+                heard = (s.music, s.effects); sound?.volumes(music: s.music, effects: s.effects); sound?.mute(muted)
             }
         }
         wearSaved(); if !save.worldOpen(worldIndex) { worldIndex = save.world; browse() }; eventIndex = save.nextEvent(in: worldIndex)
@@ -270,9 +304,9 @@ struct Popup: Identifiable, Equatable {
     var canReset: Bool { !inRace && !sandbox }
     func askReset() { guard settings, canReset else { refuse(); return }; pointing = false; resetIndex = 0; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { askingReset = true } }
     func cancelReset() { pointing = false; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { askingReset = false } }
-    /// Erases all progress. Sound and display settings stay, because they belong to the Mac rather than the game being played.
+    /// Erases all progress. Sound and control settings stay, because they belong to the device rather than the game being played.
     func resetGame() {
-        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.smooth = save.smooth; s.muted = save.muted; s.fillMissions()
+        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.muted = save.muted; s.assist = save.assist; s.touch = save.touch; s.fillMissions()
         save = s; store(); newWorld = nil; teachNext = false; tab = .racers; homeIndex = 0; worldIndex = 0; eventIndex = 0; wearSaved(); go(.home); browse()
     }
     func point(reset i: Int) { guard pointing, askingReset, resetIndex != i else { return }; resetIndex = i }
@@ -289,10 +323,9 @@ struct Popup: Identifiable, Equatable {
     }
     /// Moving a slider while muted turns the sound back on, as the volume keys do on a Mac.
     func volumesChanged() { guard heard != (save.music, save.effects) else { return }; heard = (save.music, save.effects); if muted { setMuted(false) }; sound?.volumes(music: save.music, effects: save.effects); store() }
-    var look: Look { Look.all[min(max(save.look ?? 0, 0), Look.all.count - 1)] }
+    var look: Look { Look.saved(save.look) }
     /// Every material, the camera and the pictures change together, at once.
     func setLook(_ id: Int) { let n = Look.all.count, l = Look.all[(id % n + n) % n]; guard l != look else { return }; save.look = l.id; store(); Toon.setLook(l); Art.clear(); game.run { $0.rig.dress($0.world.theme) }; sound?.play(.click) }
-    func frameRateChanged() { view?.preferredFramesPerSecond = save.smooth ? 120 : 60; store() }
 
     // MARK: Garage
 
@@ -330,8 +363,8 @@ struct Popup: Identifiable, Equatable {
         case .coin: break
         case .hit: hit = true; after(0.12) { withAnimation(Motion.of(.easeOut(duration: 0.6))) { self.hit = false } }
         case .finished(var o, let ghost):
-            save.apply(&o, ghost: ghost); recordLap(&o); store(); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = "Finish"; popups = [] }
-            after(1.7) { [self] in guard screen == .race else { return }; withAnimation(Motion.of(.spring(duration: 0.7, bounce: 0.2))) { banner = nil; outcome = o; screen = .results }; newWorld = o.unlocked.flatMap { n in Theme.all.firstIndex { $0.name == n } }; after(1.4 + Double(o.stars)*0.35 + 1.2) { [weak self] in if self?.outcome?.unlocked == o.unlocked { _ = self?.showNewWorld() } } }
+            finishing = true; onFinish(); save.apply(&o, ghost: ghost); recordLap(&o); store(); withAnimation(Motion.of(.spring(duration: 0.5, bounce: 0.4))) { banner = "Finish"; popups = [] }
+            after(1.7) { [self] in guard screen == .race else { return }; if paused { sound?.duck(false); game.run { $0.setPaused(false) } }; finishing = false; withAnimation(Motion.of(.spring(duration: 0.7, bounce: 0.2))) { banner = nil; outcome = o; screen = .results; paused = false; settings = false; controls = false }; newWorld = o.unlocked.flatMap { n in Theme.all.firstIndex { $0.name == n } }; after(1.4 + Double(o.stars)*0.35 + 1.2) { [weak self] in if self?.outcome?.unlocked == o.unlocked { _ = self?.showNewWorld() } } }
         case .paused: setPaused(true)
         case .lesson(let c): withAnimation(Motion.of(.easeOut(duration: 0.25))) { lesson = c }; if c == nil && save.taught != true { save.taught = true; store() }
         }
@@ -361,6 +394,18 @@ struct Popup: Identifiable, Equatable {
         }
         sound?.play(.click); showFree()
     }
+    /// Free race comes in three pages: the world, then the track, then the laps and rivals. The page shown is the one holding the chosen row,
+    /// so arrows and a controller still step row by row, and a finger moves page by page.
+    var freePage: FreePage { switch freeRow { case .world: return .world; case .layout, .drawing: return .track; default: return .race } }
+    func showFreePage(_ p: FreePage) { let r: FreeRow = p == .world ? .world : p == .track ? (free.draw ? .drawing : .layout) : .laps
+        guard let i = freeRows.firstIndex(of: r), i != freeIndex else { return }; withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.12))) { freeIndex = i } }
+    /// A world's card: picks it and goes on to the tracks.
+    func freeWorld(_ w: Int) { guard save.worldOpen(w) else { refuse(); return }
+        if w != worldIndex { withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = w }; sound?.play(.click); showFree() }; showFreePage(.track) }
+    /// A track's card: the world's own (nil) or a drawing. Goes on to the laps and rivals, unless the drawing doesn't fit this world.
+    func freeTrack(_ d: UUID?) {
+        if (d == nil && free.draw) || (d != nil && (!free.draw || free.drawn != d)) { withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.draw = d != nil; if let d { free.drawn = d } }; sound?.play(.click); showFree() }
+        if let d, case .no = fit(d, worldIndex) { freeIndex = freeRows.firstIndex(of: .drawing) ?? freeIndex; return }; showFreePage(.race) }
     /// Return or A on the Free race screen.
     func freeConfirm() { if freeRow == .drawing && free.drawn == nil { openDrawing() } else { startFree() } }
     func startFree() {
@@ -431,7 +476,7 @@ struct Popup: Identifiable, Equatable {
                 let d = DrawnTrack(name: "My track \(n)", points: pts); self.save.drawn = self.drawings + [d]; self.store()
                 for (w, r) in found { let k = "\(d.id) \(w)"; switch r { case .success(let t): self.fitted[k] = t; self.fits[k] = .fits; case .failure(let p): self.fits[k] = .no(p.text) } }
                 withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.15))) { self.free.draw = true; self.free.drawn = d.id; if self.fit(d.id, here) != .fits { self.worldIndex = ok.0 } }
-                self.sound?.play(.buy); self.closeDrawing(); self.freeIndex = self.freeRows.firstIndex(of: .drawing) ?? 0; self.showFree()
+                self.sound?.play(.buy); self.closeDrawing(); self.freeIndex = self.freeRows.firstIndex(of: self.fit(d.id, self.worldIndex) == .fits ? .laps : .drawing) ?? 0; self.showFree() // drawn: on to the laps and rivals
             }
         }
     }
@@ -472,7 +517,7 @@ struct Popup: Identifiable, Equatable {
         if settings { settingsKey(k, yes); return true }
         if paused { switch k { case .up: pauseIndex = (pauseIndex + 3) % 4; case .down: pauseIndex = (pauseIndex + 1) % 4; case .back: setPaused(false); case .restart: restart(); default: if yes { pauseAction(pauseIndex) } }; return true }
         switch screen {
-        case .home: if k == .up { homeIndex = (homeIndex + 3) % 4 } else if k == .down { homeIndex = (homeIndex + 1) % 4 } else if yes { homeAction(homeIndex) }
+        case .home: if k == .up { homeIndex = (homeIndex + 3) % 4 } else if k == .down { homeIndex = (homeIndex + 1) % 4 } else if compact && k == .right { homeIndex = 0 } else if compact && k == .left && homeIndex == 0 { homeIndex = 1 } else if yes { homeAction(homeIndex) } // on a phone Race stands on the right, apart
         case .free: let n = freeRows.count; if drawing { if k == .back { closeDrawing() } else if yes { finishDrawing() }; break }
             switch k { case .up: freeIndex = (freeIndex + n - 1) % n; case .down: freeIndex = (freeIndex + 1) % n; case .left, .right: if freeRow != .start { freeStep(freeRow, k == .left ? -1 : 1) }; case .back: go(.home); default: if yes { freeConfirm() } }
         case .worlds: switch k { case .left: selectWorld(worldIndex - 1); case .right: selectWorld(worldIndex + 1); case .up: selectEvent(eventIndex - 1); case .down: selectEvent(eventIndex + 1); case .back: go(.home); default: if yes { startEvent() } }
@@ -497,7 +542,7 @@ struct Popup: Identifiable, Equatable {
         case .down: settingsIndex = (settingsIndex + 1) % n
         default:
             let flip = yes || k == .left || k == .right; guard flip else { return }
-            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .smooth: save.smooth.toggle(); case .look: setLook(look.id + (k == .left ? -1 : 1))
+            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .assist: setAssist(!assisted); case .look: setLook(look.id + (k == .left ? -1 : 1))
             case .controls: if yes || k == .right { setControls(true) }
             case .sandbox: if inRace { refuse() } else { setSandbox(!sandbox) }
             case .reset: if yes || k == .right { askReset() } }

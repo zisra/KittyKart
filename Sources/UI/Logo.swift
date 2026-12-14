@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import SwiftUI
 
 /// The home screen logo. Drawn from letter outlines so both words lock together into one solid, leaning shape:
@@ -6,6 +10,10 @@ import SwiftUI
 struct Logo: View { let tint: Color, tint2: Color; var width: CGFloat = 400
     private static let ink = Color(red: 0.15, green: 0.07, blue: 0.27)
     private static let art = Outlines()
+    /// The art's own empty margin each side, as a share of its width: taken off so the letters line up with what's under them.
+    static func margin(_ width: CGFloat) -> CGFloat { width*0.035 }
+    /// The width that makes the letters themselves span `w`.
+    static func spanning(_ w: CGFloat) -> CGFloat { w/(1 - 0.07) }
     private static let room: CGFloat = 36 // extra canvas for the soft shadow, which would otherwise end in a straight line
     var body: some View { let a = Logo.art, k = width/a.size.width
         Canvas { c, _ in
@@ -40,7 +48,12 @@ struct Logo: View { let tint: Color, tint2: Color; var width: CGFloat = 400
         func lean(_ p: Path) -> Path { let b = kartAxis; return p.applying(CGAffineTransform(a: 1, b: 0, c: -slant, d: 1, tx: slant*b.y, ty: 0)).applying(CGAffineTransform(translationX: b.x, y: b.y).rotated(by: tilt).translatedBy(x: -b.x, y: -b.y)) }
         private var kartAxis = CGPoint.zero
         private func word(_ s: String, cap: CGFloat, gap: CGFloat, fat: CGFloat) -> (CGPath, [CGRect]) {
-            let d = NSFont.systemFont(ofSize: 100, weight: .black).fontDescriptor.withDesign(.rounded)!, f0 = NSFont(descriptor: d, size: 100)!, f = NSFont(descriptor: d, size: 100*cap/f0.capHeight)! as CTFont
+            let d = NSFont.systemFont(ofSize: 100, weight: .black).fontDescriptor.withDesign(.rounded)!
+            #if os(macOS)
+            let f0 = NSFont(descriptor: d, size: 100)!, f = NSFont(descriptor: d, size: 100*cap/f0.capHeight)! as CTFont
+            #else
+            let f0 = NSFont(descriptor: d, size: 100), f = NSFont(descriptor: d, size: 100*cap/f0.capHeight) as CTFont
+            #endif
             var x: CGFloat = 0, out: CGPath = CGMutablePath(), boxes: [CGRect] = []
             for u in s.utf16 { var ch = u, g = CGGlyph(); CTFontGetGlyphsForCharacters(f, &ch, &g, 1); var flip = CGAffineTransform(scaleX: 1, y: -1); guard let raw = CTFontCreatePathForGlyph(f, g, &flip) else { continue }
                 let thick = raw.union(raw.copy(strokingWithWidth: fat, lineCap: .round, lineJoin: .round, miterLimit: 1)), r = thick.boundingBoxOfPath; var move = CGAffineTransform(translationX: x - r.minX, y: 0)

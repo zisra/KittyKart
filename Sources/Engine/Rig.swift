@@ -26,13 +26,14 @@ final class Rig {
     func apply(_ t: Theme) {
         let l = sun.light!; l.shadowColor = NSColor(white: 0, alpha: t.night ? 0.5 : 0.64)
         // Low suns still light the scene from a little higher, so shadows stay readable.
-        let d = simd_normalize(V3(t.sun.x, max(t.sun.y, 0.42), t.sun.z)); sun.simdLook(at: sun.simdPosition - d, up: V3(0,1,0), localFront: V3(0,0,-1))
+        let d = simd_normalize(V3(t.sun.x, max(t.sun.y, 0.42), t.sun.z)); sun.simdLook(at: sun.simdPosition - d, up: V3(0,1,0), localFront: V3(0,0,-1)); Toon.setSunward(d); Post.world(t)
         evening(t, 0.5); lens.exposureOffset = CGFloat(t.exposure); dress(t)
     }
     /// The world's grade and glow, with the look's on top.
     func dress(_ t: Theme) {
         let l = Toon.look; lens.bloomIntensity = CGFloat((t.night ? 1.15 : 0.6)*l.bloom); lens.bloomThreshold = t.night ? 0.7 : 1
         lens.saturation = CGFloat(1.18*l.saturation); lens.contrast = CGFloat(0.08 + l.contrast); lens.vignettingIntensity = CGFloat(l.vignette); lens.colorGrading.contents = Rig.grade(t, l)
+        let retro = l.style == .retro; sun.light!.shadowRadius = retro ? 0 : 3.5; sun.light!.shadowSampleCount = retro ? 1 : 8 // Retro 64: hard-edged shadows, as consoles of the time drew them
     }
     private static var grades: [Int: CGImage] = [:]
     /// The world's colour grade as a lookup table: 32 slices of red by green, side by side from no blue to full blue.

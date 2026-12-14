@@ -10,6 +10,8 @@ enum Drift {
     static let fill: Float = 0.2, fillStep: Float = 0.06   // tank per second while drifting, and extra per charge level
     static let scrub: Float = 0.06                         // top speed lost turning hard without drifting: enough to make drifting worth it, not enough to feel sluggish
     static let turn: Float = 0.95                          // how sharply a drift turns with the arrows centred; steering in adds, out takes away
+    static let push: (from: Float, to: Float) = (2, 5)     // top speed a drift adds while it's held through a bend, growing with its charge: a drift builds, though never like a boost (+14)
+    static let kick: (small: Float, big: Float) = (3, 5)   // speed a burst adds at once as it starts, so letting go feels like a launch
 }
 /// The PIT: your front into the back corner of a kart ahead, going faster and pointing the same way, swings its tail out.
 /// A fishtail, not a wreck: enough to get past, never enough to knock anyone out of a race. One place for all of it.
@@ -35,6 +37,7 @@ struct HUDState {
     struct Dot: Identifiable { let id: Int, x: Float, z: Float, isPlayer: Bool }
     var place = 0, field = 1, lap = 1, laps = 3, time: Float = 0, speed: Float = 0, tank: Float = 0, boosting = false, coins = 0, timeLeft: Float?
     var live = false   // the race is on: after GO, before the finish
+    var tankPaused = false   // a drift is on but Boost is held, so the drift isn't filling the tank
     var shield: Float = 0, magnet: Float = 0, driftLevel = 0, charge: Float = 0, drafting = false, wrongWay = false, dots: [Dot] = [], order: [Int] = []
 }
 enum GameEvent { case count(Int), go, popup(String, String), lap(Int, final: Bool), coin(Int), hit, finished(Outcome, ghost: [Float]), paused, lesson(LessonCard?) }
@@ -45,8 +48,11 @@ final class Kart {
     var s: Float = 0, lateral: Float = 0, pitch: Float = 0, roll: Float = 0
     var boost: Float = 0, stun: Float = 0, shield: Float = 0, magnet: Float = 0, tank: Float = 0.3, burning = false
     var afterBurn: Float = 0   // the moment a boost carries on after Space is let go, paid from the tank as it runs
+    var waiting = false        // boost held while a burst runs: the tank waits its turn, and doesn't fill either
     var driftDir: Float = 0, driftTime: Float = 0, slide: Float = 0, draft: Float = 0
+    var flare: Float = 0        // a burst just let go: a moment of spark spray
     var chargeRate: Float = 0   // how fast the drift is charging right now: faster steering into the bend, none off the road
+    var trickWant: Float = 0   // a Drift tap in the air, or just before take-off, still waiting to become a trick: a quick tap counts as much as a hold
     var hop = false   // in the air from the little hop into a drift: not a jump, so landing it earns nothing
     var fish: Float = 0, fishDir: Float = 0, pitCalm: Float = 0   // a fishtail from a PIT: time left, which way the nose swings (+ is left), and how long until another can land
     var finish: Float?, lane: Float = 0, laneTimer: Float = 0, skill: Float = 1, slot: Float = 0, nextBoost: Float = 6, cheer: Float = 0, sulk: Float = 0, gaze: Float = 0, wet: Float = 0, dry: Float = 0
@@ -67,7 +73,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private(set) var raceTime: Float = 0, tally = Tally(), frames = 0, lapTimes: [Float] = []
     private var focus: Float = 0, applause: Float = 0, marks: Marks
     var fullTank = false, calm = false   // a Sandbox tool, and Reduce Motion
+    /// Touch controls drive the kart forward by themselves once the race is on; the brake still slows it and reverses.
+    var autoGas = false
+    /// Steering assist, an option on touch screens: near the road's edge the kart is eased back on.
+    var steerAssist = false
     var shot = MenuShot.hero, autopilot = false, pilot = Pilot.skilled
+    /// Tests only: the skilled autopilot also holds boost through its drifts, besides boosting on the straights as it always does.
+    var boostThrough = false
     var onHUD: (HUDState) -> Void = { _ in }, onEvent: (GameEvent) -> Void = { _ in }
     var onRumble: (_ strength: Float, _ sharpness: Float, _ seconds: Double) -> Void = { _, _, _ in }
     let sound: Sound?
@@ -77,12 +89,12 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private var coins: [Pickup] = [], yarn: [YarnBall] = []
     private(set) var gifts: [Pickup] = []   // readable, so a test can set the boxes aside
     private var ghost: KartModel?, ghostPath: [Float] = [], recording: [Float] = [], recordClock: Float = 0
-    private var clock: Float = 0, count: Float = 0, last: TimeInterval = 0, hudClock: Float = 0, lap = 1, gasHeld: Float = 0, streak = 0, streakTime: Float = 0, shake: Float = 0, sinceFinish: Float = 0
+    private var clock: Float = 0, count: Float = 0, last: TimeInterval = 0, hudClock: Float = 0, lap = 1, gasHeld: Float = 0, streak = 0, streakTime: Float = 0, shake: Float = 0, punch: Float = 0, sinceFinish: Float = 0
     private var camHeading: Float = 0, camPos = V3(0, 10, 0), camLook = V3.zero, flyS: Float = 0, camReady = false, lastShot = MenuShot.hero, sweeping = false, lean: Float = 0, lookIn: Float = 0, dip: Float = 0, dipSpeed: Float = 0, scrape: Float = 0, buzz: Float = 0
 
     // Keys and commands arrive on the main thread, and the game runs on the render thread.
-    private let lock = NSLock(); private var held = Set<Key>(), stick = V2.zero, queue: [(Game) -> Void] = []
-    func press(_ k: Key) { lock.lock(); held.insert(k); lock.unlock() }
+    private let lock = NSLock(); private var held = Set<Key>(), tapped = false, stick = V2.zero, queue: [(Game) -> Void] = []
+    func press(_ k: Key) { lock.lock(); held.insert(k); if k == .drift { tapped = true }; lock.unlock() }   // a press is kept even if it's let go before the next frame
     func release(_ k: Key) { lock.lock(); held.remove(k); lock.unlock() }
     /// A controller's stick and triggers. Left is positive, like the keys.
     func axes(steer: Float, gas: Float) { lock.lock(); stick = V2(steer, gas); lock.unlock() }
@@ -142,7 +154,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     }
     private func reset(_ k: Kart, s: Float, lat: Float) {
         k.s = s; k.lateral = lat; k.pos = world.track.position(s, lateral: lat); k.heading = world.track.heading(s); k.speed = 0; k.steer = 0; k.vy = 0; k.grounded = true; k.air = 0; k.trick = 0; k.tricked = false
-        k.boost = 0; k.stun = 0; k.shield = 0; k.magnet = 0; k.tank = 0.3; k.afterBurn = 0; k.driftDir = 0; k.driftTime = 0; k.hop = false; k.fish = 0; k.fishDir = 0; k.pitCalm = 0; k.slide = 0; k.draft = 0; k.finish = nil; k.lane = lat; k.laneTimer = 0; k.cheer = 0; k.sulk = 0; k.gaze = 0; k.wave = 0; k.pout = 0; k.lastS = s; k.wet = 0; k.knock = .zero; k.squash = 0; k.squashSpeed = 0; k.dry = 0; k.burning = false; k.nextBoost = .random(in: 5...12)
+        k.boost = 0; k.stun = 0; k.shield = 0; k.magnet = 0; k.tank = 0.3; k.afterBurn = 0; k.driftDir = 0; k.driftTime = 0; k.hop = false; k.fish = 0; k.fishDir = 0; k.pitCalm = 0; k.slide = 0; k.draft = 0; k.finish = nil; k.lane = lat; k.laneTimer = 0; k.cheer = 0; k.sulk = 0; k.gaze = 0; k.wave = 0; k.pout = 0; k.lastS = s; k.wet = 0; k.knock = .zero; k.squash = 0; k.squashSpeed = 0; k.dry = 0; k.burning = false; k.waiting = false; k.nextBoost = .random(in: 5...12)
         k.model.sparks.birthRate = 0; k.model.trail.birthRate = 0; k.model.dust.birthRate = 0; k.model.wake.birthRate = 0; k.model.splash.birthRate = 0; pose(k, 1)
     }
     func start(_ e: EventSpec, on w: World, ghost g: [Float], teach: Bool = false) {
@@ -166,7 +178,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
 
     static func coinNode() -> SCNNode {
         let n = SCNNode(), gold = material(0xFFC93E, .chrome); gold.roughness.contents = NSNumber(value: 0.25); gold.emission.contents = rgb(0xFF9A1E); gold.emission.intensity = 0.4
-        let pale = material(0xFFE9A0, .chrome); pale.emission.contents = rgb(0xFFC04A); pale.emission.intensity = 0.6; edgeLight(gold, 0.35); edgeLight(pale, 0.35)
+        let pale = material(0xFFE9A0, .chrome); pale.emission.contents = rgb(0xFFC04A); pale.emission.intensity = 0.6; edgeLight(gold, 0.35, .metal); edgeLight(pale, 0.35, .metal)
         put(n, rod(0.72, 0.13, 32), gold, .zero, rot: V3(.pi/2,0,0)); put(n, hoop(0.7, 0.09), pale, .zero, rot: V3(.pi/2,0,0))
         put(n, rod(0.4, 0.2, 32), gold, .zero, rot: V3(.pi/2,0,0)); for z: Float in [-0.09, 0.09] { put(n, hoop(0.42, 0.04), pale, V3(0,0,z), rot: V3(.pi/2,0,0)) }
         let one = n.flattenedClone(); Toon.outline(one); return one // one shape, outlined after it is flattened: flattening would turn the outline back into SceneKit's default-sized cylinder
@@ -194,12 +206,16 @@ final class Game: NSObject, SCNSceneRendererDelegate {
 
     // MARK: Loop
 
+    /// The screen's width over its height. The hero and garage shots set the kart off to one side; a squarer screen (an iPad) sets it off less, so it isn't cut by the edge.
+    private var aspect: Float = 1.6
+    private var offCentre: Float { clamp((aspect - 1.0)/0.6, 0.6, 1) }   // 1 at 16:10 and wider, so the Mac and phones are as they were
     func renderer(_ r: SCNSceneRenderer, updateAtTime t: TimeInterval) {
+        let v = r.currentViewport; if v.height > 0 { aspect = Float(v.width/v.height) }
         frames += 1; let dt = last == 0 ? 1/60 : min(t - last, 0.1); last = t; SCNTransaction.animationDuration = 0
         KartModel.frame = Float(dt); let n = max(1, Int((dt*61).rounded(.up))); for _ in 0..<n { update(Float(dt)/Float(n)) }
     }
     func update(_ dt: Float) {
-        lock.lock(); let keys = held, axes = stick, jobs = queue; queue = []; lock.unlock(); jobs.forEach { $0(self) }
+        lock.lock(); let keys = held, axes = stick, jobs = queue, tap = tapped; queue = []; tapped = false; lock.unlock(); if tap { player.trickWant = 0.3 }; jobs.forEach { $0(self) }
         if paused { return }
         clock += dt
         if phase == .menu { menuCamera(dt); joy = max(0, joy - dt); player.cheer = joy > 0 ? min(1, player.cheer + dt*4) : max(0, player.cheer - dt*0.8); pose(player, dt); finishFrame(dt); return }
@@ -216,7 +232,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             var c = Controls()
             if phase != .countdown {
                 if k === player && phase == .racing && !autopilot {
-                    c.gas = clamp((keys.contains(.up) ? 1 : 0) - (keys.contains(.down) ? 1 : 0) + axes.y, -1, 1); c.steer = clamp((keys.contains(.left) ? 1 : 0) - (keys.contains(.right) ? 1 : 0) + axes.x, -1, 1); c.stick = axes.x != 0; c.drift = keys.contains(.drift); c.boost = keys.contains(.boost)
+                    c.gas = clamp((keys.contains(.up) || (autoGas && !keys.contains(.down)) ? 1 : 0) - (keys.contains(.down) ? 1 : 0) + axes.y, -1, 1); c.steer = clamp((keys.contains(.left) ? 1 : 0) - (keys.contains(.right) ? 1 : 0) + axes.x, -1, 1); c.stick = axes.x != 0; c.drift = keys.contains(.drift); c.boost = keys.contains(.boost)
+                    if steerAssist { assist(k, &c, dt) }
                 } else { c = think(k, dt) }
             }
             drive(k, c, dt); collect(k, dt)
@@ -256,7 +273,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private func popup(_ t: String, _ symbol: String) { emit(.popup(t, symbol)) }
     private func sendHUD() {
         var h = HUDState(); let order = standings
-        h.live = phase == .racing; h.place = order.firstIndex { $0 === player }!; h.field = karts.count; h.lap = lap; h.laps = spec.laps; h.time = player.finish ?? raceTime; h.speed = abs(player.speed)*3.1; h.tank = player.tank; h.boosting = player.boost > 0; h.coins = tally.coins
+        h.live = phase == .racing; h.place = order.firstIndex { $0 === player }!; h.field = karts.count; h.lap = lap; h.laps = spec.laps; h.time = player.finish ?? raceTime; h.speed = abs(player.speed)*3.1; h.tank = player.tank; h.boosting = player.boost > 0; h.tankPaused = player.driftDir != 0 && (player.burning || player.waiting || player.afterBurn > 0); h.coins = tally.coins
         if spec.kind == .rush { h.timeLeft = max(0, EventSpec.rushSeconds - raceTime) }
         h.shield = player.shield/8; h.magnet = player.magnet/8; h.driftLevel = player.driftLevel; h.charge = player.driftDir == 0 ? 0 : min(1, player.driftTime/Drift.pink); h.drafting = player.draft > 0.35
         h.wrongWay = phase == .racing && player.speed > 3 && simd_dot(player.forward, world.track.tangent(player.s)) < -0.35
@@ -282,6 +299,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         guard phase == .racing else { return }; let rivals = standings.filter { $0 !== player }
         for (i, k) in rivals.enumerated() { k.finish = i < place ? raceTime - 0.6*Float(place - i) : raceTime + 0.8*Float(i - place + 1) }; player.finish = raceTime; finish()
     }
+    /// For the tours: the race clock jumps ahead, to show the last seconds of a Coin Rush.
+    func jumpClock(to t: Float) { guard phase == .racing else { return }; raceTime = t }
     func finishNow(stars n: Int) {
         guard phase == .racing else { return }
         if spec.kind == .rush { tally.coins = n == 0 ? 5 : EventSpec.rushGoals[spec.world][n-1] } else { raceTime = n == 0 ? EventSpec.trialTimes[spec.world][0] + 9 : EventSpec.trialTimes[spec.world][n-1] - 0.5 }
@@ -317,7 +336,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let diff = wrapAngle(atan2(look.x, look.z) - k.heading)
         var c = Controls(gas: k.skill, steer: clamp(diff*2.8, -1, 1)); k.nextBoost -= dt
         if k === player && pilot != .skilled { c.gas = pilot == .beginner ? 0.9 : 1; c.boost = pilot == .average && phase == .racing && k.tank > (k.burning ? 0.01 : 0.5) && abs(ahead) < 0.012 }
-        else if k === player { c.gas = 1; c.boost = phase == .racing && k.tank > (k.burning ? 0.01 : 0.3) && abs(ahead) < 0.012; /* once boosting, it holds on, as a person would, rather than flicking Space */ c.drift = phase == .racing && abs(ahead) > 0.011 && abs(diff) > 0.1 && k.speed > 20; if k.driftDir != 0 { c.drift = abs(ahead) > 0.005 && c.steer*k.driftDir > -0.85 } /* into a bend, and through all of it while it still bends that way */; if phase == .finished { c.gas = 0.5; c.boost = false; c.drift = false } }
+        else if k === player { c.gas = 1; c.boost = phase == .racing && k.tank > (k.burning ? 0.01 : 0.3) && (abs(ahead) < 0.012 || (boostThrough && k.driftDir != 0)); /* once boosting, it holds on, as a person would, rather than flicking Space */ c.drift = phase == .racing && abs(ahead) > 0.011 && abs(diff) > 0.1 && k.speed > 20; if k.driftDir != 0 { c.drift = abs(ahead) > 0.005 && c.steer*k.driftDir > -0.85 } /* into a bend, and through all of it while it still bends that way */; if phase == .finished { c.gas = 0.5; c.boost = false; c.drift = false } }
         else {
             c.gas += adapt(k) - (coach == nil ? 0 : 0.05) // easier company while learning
             if phase == .finished && k.finish != nil { c.gas = 0.5; return c } // done, and in no hurry
@@ -334,16 +353,31 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if lead < bumper { let d = bumper - lead; return 0.1*clamp(d/50, 0, 1) + 0.16*clamp((d - 50)/130, 0, 1) }
         return 0
     }
+    /// Eases the kart back towards the road as it heads for the edge, more the closer it gets, and less in a drift, which may run wide on purpose.
+    /// It looks a moment ahead, so it starts before the kart is there. It only ever helps: steering further in than it would is left alone.
+    func assist(_ k: Kart, _ c: inout Controls, _ dt: Float) {
+        let t = world.track, inner = t.half - 3.2, rate = dt > 0 ? (k.lateral - assistLat)/dt : 0; assistLat = k.lateral
+        let ahead = k.lateral + clamp(rate, -30, 30)*0.45, out = max(abs(k.lateral), abs(ahead))
+        guard k.grounded, k.speed > 8, out > inner, abs(k.lateral) > 1 else { return }
+        func angle(to lat: Float) -> Float { let look = t.position(k.s + 8 + k.speed*0.3, lateral: lat) - k.pos; return wrapAngle(atan2(look.x, look.z) - k.heading) }
+        let want = clamp(angle(to: clamp(k.lateral, -(inner - 1.5), inner - 1.5))*2.8, -1, 1), inward: Float = angle(to: 0) >= angle(to: k.lateral) ? 1 : -1 // unclamped, so a kart pointing well off still knows which way is in
+        guard (c.steer - want)*inward < 0 else { return }
+        c.steer = mix(c.steer, want, smooth(inner, t.half - 0.3, out)*(k.driftDir != 0 ? 0.5 : 0.95))
+    }
+    private var assistLat: Float = 0
     private func drive(_ k: Kart, _ c: Controls, _ dt: Float) {
         let t = world.track, mine = k === player
         k.boost = max(0, k.boost - dt); k.stun = max(0, k.stun - dt); k.shield = max(0, k.shield - dt); k.magnet = max(0, k.magnet - dt)
-        k.burning = c.boost && k.tank > 0.14*0.46 && k.stun <= 0 && k.speed > 3 // only with enough left to pay for the boost's last moment too
+        let riding = k.boost > 0.14 // a burst from a drift, a trick, a pad or a jump is running: holding boost waits for it to run out instead of burning the tank for nothing, then takes over without a gap
+        k.burning = c.boost && !riding && k.tank > 0.14*0.46 && k.stun <= 0 && k.speed > 3 // only with enough left to pay for the boost's last moment too
+        k.waiting = c.boost && riding
         if !k.burning && k.afterBurn > 0 { let d = min(dt, k.afterBurn); k.afterBurn -= d; k.tank = max(0, k.tank - d*0.46) } // the boost's last moment is paid for too, so tapping Space costs what holding it does
         if k.burning { if k.boost <= 0 && mine { sound?.play(.boost); onRumble(0.55, 0.2, 0.22) }; k.tank = max(0, k.tank - dt*0.46); k.afterBurn = 0.14; k.boost = max(k.boost, 0.14); if mine { tally.boost += dt } }
         let offroad = k.grounded && abs(k.lateral) > t.half + 0.9 && k.boost <= 0 && k.shield <= 0
         var top: Float = 38; if offroad { top *= 0.52 }
         if k.grounded && k.driftDir == 0 { top *= 1 - Drift.scrub*smooth(0.45, 1, abs(k.steer))*smooth(22, 36, k.speed) } // turning hard without drifting scrubs a little speed; a drift keeps it
-        if k.boost > 0 { top += 14 }; if k.draft > 0.35 { top += 3.5 }
+        if k.boost > 0 { top += 14 } else if k.driftDir != 0 && k.grounded { top += (Drift.push.from + (Drift.push.to - Drift.push.from)*clamp(k.driftTime/Drift.pink, 0, 1))*smooth(0.004, 0.012, abs(t.bend(k.s))) } // never both: a boost outruns the push. Only in a bend: wiggling down a straight in drifts gains nothing
+        if k.draft > 0.35 { top += 3.5 }
         if k.fish > 0 { // the tail swings out and the kart is knocked off its line; steering against the swing catches it sooner
             let catching = clamp(-c.steer*k.fishDir, 0, 1); k.heading += k.fishDir*0.9*(k.fish/Pit.time)*dt; k.speed -= k.speed*0.3*dt; k.fish = max(0, k.fish - dt*(1 + 1.5*catching)) }
         k.pitCalm = max(0, k.pitCalm - dt)
@@ -355,13 +389,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if k.grounded {
             if k.driftDir == 0 && c.drift && abs(c.steer) > 0.3 && k.speed > 15 && k.stun <= 0 && k.fish <= 0 { k.driftDir = c.steer > 0 ? 1 : -1; k.driftTime = 0; if mine { k.vy = 3.4; k.grounded = false; k.pos.y += 0.05; k.air = 0; k.tricked = true; k.hop = true } } // a little hop, not a jump: no trick spin, and nothing for landing it, even where the road falls away beneath it
             if k.driftDir != 0 {
-                let was = k.driftLevel, into = clamp(k.steer*k.driftDir, -1, 1); k.chargeRate = (into >= 0 ? 1 + 0.6*into : max(0, 1 + 2*into))*(abs(k.lateral) > t.half + 0.9 ? 0 : 1); k.driftTime += dt*k.chargeRate /* steering into the bend charges faster; steering out widens it but charges slower, and not at all past halfway, so a drift held straight down a straight earns nothing; off the road, nothing either */; if !k.burning && k.afterBurn <= 0 { k.tank = min(1, k.tank + dt*(Drift.fill + Drift.fillStep*Float(was))*smooth(0, 0.35, k.driftTime)) } /* fills as the drift builds, but not while boosting, so the two can't run on each other */; if mine { tally.drift += dt; if k.driftLevel > was { sound?.play(.charge); onRumble(0.4, 0.9, 0.04) } }
-                if !c.drift || k.speed < 12 { if k.speed >= 12 && k.driftTime > Drift.blue { k.boost = max(k.boost, k.driftTime > Drift.pink ? Drift.big : Drift.small); if mine { sound?.play(.boost) } }; k.driftDir = 0; k.driftTime = 0 }
+                let was = k.driftLevel, into = clamp(k.steer*k.driftDir, -1, 1); k.chargeRate = (into >= 0 ? 1 + 0.6*into : max(0, 1 + 2*into))*(abs(k.lateral) > t.half + 0.9 ? 0 : 1); k.driftTime += dt*k.chargeRate /* steering into the bend charges faster; steering out widens it but charges slower, and not at all past halfway, so a drift held straight down a straight earns nothing; off the road, nothing either */; if !k.burning && !k.waiting && k.afterBurn <= 0 { k.tank = min(1, k.tank + dt*(Drift.fill + Drift.fillStep*Float(was))*smooth(0, 0.35, k.driftTime)) } /* fills as the drift builds, but not while boosting, so the two can't run on each other */; if mine { tally.drift += dt; if k.driftLevel > was { sound?.play(.charge); onRumble(0.4, 0.9, 0.04) } }
+                if !c.drift || k.speed < 12 { if k.speed >= 12 && k.driftTime > Drift.blue { let big = k.driftTime > Drift.pink; k.boost = max(k.boost, big ? Drift.big : Drift.small); k.speed = min(k.speed + (big ? Drift.kick.big : Drift.kick.small), 52); k.flare = big ? 0.3 : 0.2; if mine { sound?.play(.boost); onRumble(big ? 0.75 : 0.55, 0.35, 0.18); shake = max(shake, big ? 0.22 : 0.14); punch = big ? 1 : 0.7 } }; k.driftDir = 0; k.driftTime = 0 }
             }
-        } else if c.drift && !k.tricked && k.air > 0.16 { k.tricked = true; k.trick = 0.5; if mine { sound?.play(.trick) } }
+        } else if (c.drift || k.trickWant > 0) && !k.tricked && k.air > 0.16 { k.trickWant = 0; k.tricked = true; k.trick = 0.5; if mine { sound?.play(.trick) } }
         let turn = (k.driftDir != 0 ? k.driftDir*Drift.turn + k.steer*0.85 : k.steer*1.5)*(k.grounded ? 1 : 0.45)
         if k.stun <= 0 { k.heading += turn*clamp(k.speed/12, -1, 1)*dt }
-        k.slide += (k.driftDir*(0.42 + 0.14*k.steer*k.driftDir) - k.slide)*ease(8, dt); k.trick = max(0, k.trick - dt); k.pos += (k.forward*k.speed + k.knock)*dt; k.knock -= k.knock*ease(5, dt); k.touched = max(0, k.touched - dt); contain(k, dt)
+        k.slide += (k.driftDir*(0.42 + 0.14*k.steer*k.driftDir) - k.slide)*ease(8, dt); k.trick = max(0, k.trick - dt); k.trickWant = max(0, k.trickWant - dt); k.pos += (k.forward*k.speed + k.knock)*dt; k.knock -= k.knock*ease(5, dt); k.touched = max(0, k.touched - dt); contain(k, dt)
         if mine && phase == .racing { if offroad { shake = max(shake, 0.13*min(1, abs(k.speed)/18)) }; buzz -= dt; if buzz <= 0, abs(k.speed) > 6, offroad || scrape > 0 { buzz = 0.11; onRumble(offroad ? 0.28 : 0.4, offroad ? 0.1 : 0.7, 0.12) } }
 
         // Height: hug the road, fly off ramps and crests, land with a bump
@@ -479,8 +513,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let demo = phase == .menu && shot == .trail && k === player; m.stream(demo) // the garage shows a trail as if the kart were boosting
         m.animate(speed: demo ? 34 : k.speed, steer: k.steer, time: clock + Float(k.racer.id)*1.7, dt: dt, boosting: k.boost > 0 || demo, cheer: k.cheer, sulk: k.sulk, gaze: k.gaze, shock: k.stun > 0 || (!k.grounded && k.air > 0.3), wave: k.wave, pout: k.pout)
         m.bubble.isHidden = k.shield <= 0 || (k.shield < 1.5 && sin(k.shield*25) > 0); m.halo.opacity += ((k.magnet > 0 && phase == .racing ? CGFloat(k.fade) : 0) - m.halo.opacity)*CGFloat(ease(6, dt)); m.halo.isHidden = m.halo.opacity < 0.01
-        m.trail.birthRate = k.boost > 0 || demo ? 75 : 0; m.sparks.birthRate = k.driftDir != 0 && k.grounded ? 190 : 0
-        m.sparks.particleColor = rgb([0xFFFFFF, 0xFFE9C0, 0x3FE0FF, 0xFF5FB8][k.driftLevel]); m.dust.birthRate = k.grounded && abs(k.lateral) > t.half + 0.9 && abs(k.speed) > 6 ? 45 : 0; m.dust.particleColor = rgb(world.theme.low)
+        k.flare = max(0, k.flare - dt); m.trail.birthRate = k.boost > 0 || demo ? 75 : 0; m.sparks.birthRate = k.flare > 0 ? 700 : k.driftDir != 0 && k.grounded ? [0, 150, 230, 320][k.driftLevel] : 0 // the sparks thicken as the charge builds, and spray as a burst goes
+        if k.driftLevel > 0 { m.sparks.particleColor = rgb([0xFFFFFF, 0xFFE9C0, 0x3FE0FF, 0xFF5FB8][k.driftLevel]) } /* a burst's spray keeps its colour */; m.dust.birthRate = k.grounded && abs(k.lateral) > t.half + 0.9 && abs(k.speed) > 6 ? 45 : 0; m.dust.particleColor = rgb(world.theme.low)
         // What the ground does: petals and snow swirl up, puddles splash, tires leave marks
         let fast = k.grounded && abs(k.lateral) < t.half + 0.5 && k.speed > 13 && phase != .menu, slip = k.driftDir != 0, id = world.theme.id
         m.wake.birthRate = !fast || id == 1 ? 0 : CGFloat(clamp(k.speed/38, 0, 1.3))*[16, 0, 18, 46, 26][id]*(slip ? 2.2 : 1); m.splash.birthRate = k.wet > 0 ? 520 : 0
@@ -500,13 +534,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         case .flyby:
             flyS += dt*(calm ? 2.5 : 17); let s = flyS; p = t.position(s, lateral: sin(flyS*0.011)*7, up: 8.5 + sin(flyS*0.017)*3.5); look = t.position(s + 38, up: 4); fov = 66
         case .hero: // kart on the right, menu on the left
-            let a = k.heading + 0.62 + (calm ? 0 : sin(clock*0.22)*0.16), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.6 + V3(0,2.5 + (calm ? 0 : sin(clock*0.3)*0.25),0); look = k.pos + V3(0,1.95,0) - side*2.7; fov = 44
+            let a = k.heading + 0.62 + (calm ? 0 : sin(clock*0.22)*0.16), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.6 + V3(0,2.5 + (calm ? 0 : sin(clock*0.3)*0.25),0); look = k.pos + V3(0,1.95,0) - side*2.7*offCentre; fov = 44
         case .reveal: // closer, face on, with room on the left for the name
             let a = k.heading + 0.5 + (calm ? 0 : sin(clock*0.5)*0.1), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.2 + V3(0,2.1,0); look = k.pos + V3(0,1.7,0) - side*1.5; fov = 42
         case .trail: // from behind and to one side, so the trail streams past on the left
             let a = k.heading - 2.2 + (calm ? 0 : sin(clock*0.25)*0.12), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*12.5 + V3(0,4.2,0); look = k.pos - k.forward*1.6 + V3(0,1.3,0) + side*2.6; fov = 48
         case .garage: // turntable on the left, panel on the right
-            let a = k.heading + 0.5 + clock*(calm ? 0.06 : 0.3), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.4 + V3(0,3,0); look = k.pos + V3(0,1.55,0) + side*2.5; fov = 46
+            let a = k.heading + 0.5 + clock*(calm ? 0.06 : 0.3), d = V3(sin(a),0,cos(a)), side = V3(d.z,0,-d.x); p = k.pos + d*9.4 + V3(0,3,0); look = k.pos + V3(0,1.55,0) + side*2.5*offCentre; fov = 46
         }
         let g = t.hasGroundHeight(p) + 1.4; p.y = max(p.y, g)
         // Getting there: the sweep, or a short arc over the hills; any other long way is a cut (back from a race it happens behind the curtain). Never through a hill
@@ -515,8 +549,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         var floor = t.hasGroundHeight(camPos); if sweeping { for o in [V3(4,0,0), V3(-4,0,0), V3(0,0,4), V3(0,0,-4)] { floor = max(floor, t.hasGroundHeight(camPos + o)) } } // keep clear of the hillside too
         camPos.y = max(camPos.y, floor + 1.4); aim(camPos, camLook)
         c.fieldOfView += (fov - c.fieldOfView)*CGFloat(e); c.colorFringeStrength = 0
-        // In the garage only, a gentle blur behind the kart keeps the eye on it. The home screen, reveals and the fly-by stay sharp
-        c.wantsDepthOfField = shot == .garage || shot == .trail; c.focusDistance = CGFloat(simd_distance(camPos, k.pos + V3(0,1.4,0))); c.fStop = 0.12; c.focalBlurSampleCount = 16
+        // Menus stay sharp: the kart you're dressing is the point, and only the garage panel's glass blurs what's behind it. (A camera blur here softened the kart's own nose and tail, and cost a full-screen pass.)
+        c.wantsDepthOfField = false
     }
     private func chaseCamera(_ dt: Float) {
         let k = player, c = rig.lens, done = phase == .finished; if done { sinceFinish += dt }; c.wantsDepthOfField = false; lastShot = .flyby; sweeping = false // races stay sharp; back in the menus, no sweep
@@ -530,7 +564,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         dipSpeed += (-dip*150 - dipSpeed*17)*min(dt, 0.02); dip = clamp(dip + dipSpeed*min(dt, 0.02), -0.5, 0.3); let sink = V3(0, calm ? 0 : dip, 0)
         let look = k.pos + f*(done ? 0 : 7) + V3(0, done ? 1.9 : 1.7, 0) + (done ? -side*3.1 : side*lookIn); camLook += (look - camLook)*(phase == .racing ? ease(22, dt) : ease(3, dt))
         shake = max(0, shake - dt*2.2); let q = calm ? 0 : shake*0.22 + (boosting ? 0.018 : 0); aim(camPos + sink + V3(sin(clock*61), sin(clock*53 + 1), 0)*q, camLook + sink*0.6 + V3(sin(clock*47 + 2), sin(clock*59), 0)*q, up: simd_normalize(V3(0,1,0) + side*lean))
-        c.fieldOfView += (CGFloat(done ? 46 : boosting ? (calm ? 70 : 79) : 60 + min(8, abs(k.speed)*0.18)) - c.fieldOfView)*CGFloat(ease(done ? 2 : 5, dt)); c.colorFringeStrength += ((boosting && !done && !calm ? 0.3 : 0) - c.colorFringeStrength)*CGFloat(ease(6, dt)); streaks.birthRate = calm || done ? 0 : boosting ? 110 : k.draft > 0.35 ? 55 : 0
+        punch = max(0, punch - dt*2.5); c.fieldOfView += (CGFloat(done ? 46 : (boosting ? (calm ? 70 : 79) : 60 + min(8, abs(k.speed)*0.18)) + (calm ? 0 : punch*7)) - c.fieldOfView)*CGFloat(ease(done ? 2 : 5, dt)); /* a burst launches: the view widens a touch past a boost's for a moment */ c.colorFringeStrength += ((boosting && !done && !calm ? 0.3 : 0) - c.colorFringeStrength)*CGFloat(ease(6, dt)); streaks.birthRate = calm || done ? 0 : boosting ? 110 : k.draft > 0.35 ? 55 : 0
     }
 }
 extension Track { func hasGroundHeight(_ p: V3) -> Float { theme.hasGround ? max(terrain(p.x, p.z).height, theme.water ?? -999) : -999 } }

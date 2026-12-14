@@ -47,3 +47,11 @@ Drifts pay in bends: hold one through a corner, steering into it, and let go for
 ## Build it yourself
 
 With Xcode 26 or later, run `./build.sh`.
+
+### iPhone and iPad
+
+The same sources build an iOS app. `./build-ios.sh` builds it for a simulator, installs it and opens it there; name one to pick it, as in `./build-ios.sh "iPad Air 11-inch (M4)"`. To play on your own device, open `KittyKart.xcodeproj`, choose your team under Signing & Capabilities, and press Run. It is for your own devices only: nothing here signs for distribution.
+
+On a touchscreen the kart drives itself forward. Slide a thumb anywhere on the left half to steer; on the right, hold Drift, tap Boost (hold it through the countdown for a rocket start), or hold the small button below it to brake and reverse. Settings › Controls offers tilt steering (turn the phone like a wheel), a left-handed layout, button size, vibration and a steering assist that eases you back onto the road. A game controller or keyboard works too, and hides the touch controls until you touch the screen again.
+
+`iOS/tour.sh <simulator id> <folder>` races every world on autopilot and saves a screenshot at each stop; `CONSOLE=1 ./build-ios.sh "iPhone 17" --selftest` runs the iOS checks and prints the results.
