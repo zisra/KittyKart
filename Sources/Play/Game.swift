@@ -8,9 +8,16 @@ enum Drift {
     static let blue: Float = 0.75, pink: Float = 1.3       // charge (seconds, faster when steering into the bend) for the small and big burst
     static let small: Float = 0.8, big: Float = 1.5        // how long each burst lasts: long enough to feel the kick
     static let fill: Float = 0.2, fillStep: Float = 0.06   // tank per second while drifting, and extra per charge level
-    static let out: Float = 0.25                           // how long full steering the other way takes to end a drift, without its burst: shorter only widens it
+    static let out: Float = 0.3                            // how long full steering the other way takes to swap a drift to that side, without its burst: shorter only widens it
+    static let rest: Float = 0.45                          // how long a drift lasts on a straight with the arrows let go
+    static let lean: Float = 0.85                          // how much the arrows add to a drift's turn, or take away
     static let scrub: Float = 0.06                         // top speed lost turning hard without drifting: enough to make drifting worth it, not enough to feel sluggish
-    static let turn: Float = 0.95                          // how sharply a drift turns with the arrows centred; steering in adds, out takes away
+    static let turn: Float = 0.95                          // how sharply a drift turns steering in, before the arrows' own part, and the most it turns by itself
+    /// How fast a drift turns, towards its own side. Arrows let go, it follows the road and no more, so it never carries you off down a straight;
+    /// steering in tightens it, and steering out always beats it. `road` is how fast the road itself turns that way.
+    static func rate(_ into: Float, road: Float) -> Float { let own = clamp(road, 0, turn); return mix(own, turn, clamp(into, 0, 1)) + lean*into }
+    /// The steering that gives a drift this turn.
+    static func steer(for rate: Float, road: Float) -> Float { let own = clamp(road, 0, turn); return clamp(rate > own ? (rate - own)/(turn - own + lean) : (rate - own)/lean, -1, 1) }
     static let push: (from: Float, to: Float) = (2, 5)     // top speed a drift adds while it's held through a bend, growing with its charge: a drift builds, though never like a boost (+14)
     static let kick: (small: Float, big: Float) = (3, 5)   // speed a burst adds at once as it starts, so letting go feels like a launch
 }
@@ -51,7 +58,7 @@ final class Kart {
     var afterBurn: Float = 0   // the moment a boost carries on after Space is let go, paid from the tank as it runs
     var waiting = false        // boost held while a burst runs: the tank waits its turn, and doesn't fill either
     var driftDir: Float = 0, driftTime: Float = 0, slide: Float = 0, draft: Float = 0
-    var driftOut: Float = 0, driftSpent = false   // how long the drift has been steered hard against; and whether that ended it, so Shift has to be pressed again
+    var driftOut: Float = 0, driftRest: Float = 0   // how long the drift has been steered hard against, and how long left to itself on a straight
     var flare: Float = 0        // a burst just let go: a moment of spark spray
     var chargeRate: Float = 0   // how fast the drift is charging right now: faster steering into the bend, none off the road
     var trickWant: Float = 0   // a Drift tap in the air, or just before take-off, still waiting to become a trick: a quick tap counts as much as a hold
@@ -156,7 +163,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     }
     private func reset(_ k: Kart, s: Float, lat: Float) {
         k.s = s; k.lateral = lat; k.pos = world.track.position(s, lateral: lat); k.heading = world.track.heading(s); k.speed = 0; k.steer = 0; k.vy = 0; k.grounded = true; k.air = 0; k.trick = 0; k.tricked = false
-        k.boost = 0; k.stun = 0; k.shield = 0; k.magnet = 0; k.tank = 0.3; k.afterBurn = 0; k.driftDir = 0; k.driftTime = 0; k.driftOut = 0; k.driftSpent = false; k.hop = false; k.fish = 0; k.fishDir = 0; k.pitCalm = 0; k.slide = 0; k.draft = 0; k.finish = nil; k.lane = lat; k.laneTimer = 0; k.cheer = 0; k.sulk = 0; k.gaze = 0; k.wave = 0; k.pout = 0; k.lastS = s; k.wet = 0; k.knock = .zero; k.squash = 0; k.squashSpeed = 0; k.dry = 0; k.burning = false; k.waiting = false; k.nextBoost = .random(in: 5...12)
+        k.boost = 0; k.stun = 0; k.shield = 0; k.magnet = 0; k.tank = 0.3; k.afterBurn = 0; k.driftDir = 0; k.driftTime = 0; k.driftOut = 0; k.driftRest = 0; k.hop = false; k.fish = 0; k.fishDir = 0; k.pitCalm = 0; k.slide = 0; k.draft = 0; k.finish = nil; k.lane = lat; k.laneTimer = 0; k.cheer = 0; k.sulk = 0; k.gaze = 0; k.wave = 0; k.pout = 0; k.lastS = s; k.wet = 0; k.knock = .zero; k.squash = 0; k.squashSpeed = 0; k.dry = 0; k.burning = false; k.waiting = false; k.nextBoost = .random(in: 5...12)
         k.model.sparks.birthRate = 0; k.model.trail.birthRate = 0; k.model.dust.birthRate = 0; k.model.wake.birthRate = 0; k.model.splash.birthRate = 0; pose(k, 1)
     }
     func start(_ e: EventSpec, on w: World, ghost g: [Float], teach: Bool = false) {
@@ -397,16 +404,17 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         else if c.gas < 0 { k.speed = max(-10, k.speed + 46*c.gas*dt) } else { k.speed -= clamp(k.speed, -13*dt, 13*dt) }
 
         k.steer += (c.steer - k.steer)*ease(c.stick ? 18 : abs(c.steer) < abs(k.steer) || c.steer*k.steer < 0 ? 16 : 9, dt) // smooth into a turn, quick to straighten up
-        if !c.drift { k.driftSpent = false }
+        let road = t.bend(k.s)*k.speed, curve = max(t.bend(k.s)*k.driftDir, t.bend(k.s + 14)*k.driftDir), bendy = smooth(0.01, 0.018, curve) // how fast the road turns here, how much it bends the way the drift does, here or just ahead, and whether that is a real bend or only a gentle curve
         if k.grounded {
-            if k.driftDir == 0 && c.drift && !k.driftSpent && abs(c.steer) > 0.3 && k.speed > 15 && k.stun <= 0 && k.fish <= 0 { k.driftDir = c.steer > 0 ? 1 : -1; k.driftTime = 0; k.driftOut = 0; if mine { k.vy = 3.4; k.grounded = false; k.pos.y += 0.05; k.air = 0; k.tricked = true; k.hop = true } } // a little hop, not a jump: no trick spin, and nothing for landing it, even where the road falls away beneath it
+            if k.driftDir == 0 && c.drift && abs(c.steer) > 0.3 && k.speed > 15 && k.stun <= 0 && k.fish <= 0 { k.driftDir = c.steer > 0 ? 1 : -1; k.driftTime = 0; k.driftOut = 0; k.driftRest = 0; if mine { k.vy = 3.4; k.grounded = false; k.pos.y += 0.05; k.air = 0; k.tricked = true; k.hop = true } } // a little hop, not a jump: no trick spin, and nothing for landing it, even where the road falls away beneath it
             if k.driftDir != 0 {
-                let was = k.driftLevel, into = clamp(k.steer*k.driftDir, -1, 1); k.chargeRate = (into >= 0 ? 1 + 0.6*into : max(0, 1 + 2*into))*(abs(k.lateral) > t.half + 0.9 ? 0 : 1); k.driftTime += dt*k.chargeRate /* steering into the bend charges faster; steering out widens it but charges slower, and not at all past halfway, so a drift held straight down a straight earns nothing; off the road, nothing either */; if !k.burning && !k.waiting && k.afterBurn <= 0 { k.tank = min(1, k.tank + dt*(Drift.fill + Drift.fillStep*Float(was))*smooth(0, 0.35, k.driftTime)) } /* fills as the drift builds, but not while boosting, so the two can't run on each other */; if mine { tally.drift += dt; if k.driftLevel > was { sound?.play(.charge); onRumble(0.4, 0.9, 0.04) } }
-                k.driftOut = c.steer*k.driftDir < -0.85 ? k.driftOut + dt : 0; if k.driftOut > Drift.out { k.driftSpent = true } // steered hard the other way: the drift lets go, so it can never carry you off against your will
-                if !c.drift || k.driftSpent || k.speed < 12 { if !k.driftSpent && k.speed >= 12 && k.driftTime > Drift.blue { let big = k.driftTime > Drift.pink; k.boost = max(k.boost, big ? Drift.big : Drift.small); k.speed = min(k.speed + (big ? Drift.kick.big : Drift.kick.small), 52); k.flare = big ? 0.3 : 0.2; if mine { sound?.play(.boost); onRumble(big ? 0.75 : 0.55, 0.35, 0.18); shake = max(shake, big ? 0.22 : 0.14); punch = big ? 1 : 0.7 } }; k.driftDir = 0; k.driftTime = 0 }
+                let was = k.driftLevel, into = clamp(k.steer*k.driftDir, -1, 1); k.chargeRate = (into >= 0 ? mix(bendy, 1, smooth(0.5, 0.95, into))*(1 + 0.6*into) : bendy*max(0, 1 + 2*into))*(abs(k.lateral) > t.half + 0.9 ? 0 : 1); k.driftTime += dt*k.chargeRate /* steering into the bend charges faster; steering out widens it but charges slower, and not at all past halfway, and where the road doesn't bend its way only a hard turn charges it, so wiggling down a straight earns nothing; off the road, nothing either */; if !k.burning && !k.waiting && k.afterBurn <= 0 { k.tank = min(1, k.tank + dt*(Drift.fill + Drift.fillStep*Float(was))*smooth(0, 0.35, k.driftTime)) } /* fills as the drift builds, but not while boosting, so the two can't run on each other */; if mine { tally.drift += dt; if k.driftLevel > was { sound?.play(.charge); onRumble(0.4, 0.9, 0.04) } }
+                k.driftOut = c.steer*k.driftDir < -0.85 ? k.driftOut + dt : 0; k.driftRest = abs(c.steer) < 0.1 && curve < 0.004 ? k.driftRest + dt : 0
+                let swap = k.driftOut > Drift.out // steered hard the other way: this drift lets go, and the next one follows the arrow
+                if !c.drift || swap || k.driftRest > Drift.rest || k.speed < 12 { if !swap && k.speed >= 12 && k.driftTime > Drift.blue { let big = k.driftTime > Drift.pink; k.boost = max(k.boost, big ? Drift.big : Drift.small); k.speed = min(k.speed + (big ? Drift.kick.big : Drift.kick.small), 52); k.flare = big ? 0.3 : 0.2; if mine { sound?.play(.boost); onRumble(big ? 0.75 : 0.55, 0.35, 0.18); shake = max(shake, big ? 0.22 : 0.14); punch = big ? 1 : 0.7 } }; k.driftDir = 0; k.driftTime = 0 }
             }
         } else if (c.drift || k.trickWant > 0) && !k.tricked && k.air > 0.16 { k.trickWant = 0; k.tricked = true; k.trick = 0.5; if mine { sound?.play(.trick) } }
-        let turn = (k.driftDir != 0 ? k.driftDir*Drift.turn + k.steer*0.85 : k.steer*1.5)*(k.grounded ? 1 : 0.45)
+        let turn = (k.driftDir != 0 ? k.driftDir*Drift.rate(k.steer*k.driftDir, road: road*k.driftDir) : k.steer*1.5)*(k.grounded ? 1 : 0.45)
         if k.stun <= 0 { k.heading += turn*clamp(k.speed/12, -1, 1)*dt }
         k.slide += (k.driftDir*(0.42 + 0.14*k.steer*k.driftDir) - k.slide)*ease(8, dt); k.trick = max(0, k.trick - dt); k.trickWant = max(0, k.trickWant - dt); k.pos += (k.forward*k.speed + k.knock)*dt; k.knock -= k.knock*ease(5, dt); k.touched = max(0, k.touched - dt); contain(k, dt)
         if mine && phase == .racing { if offroad { shake = max(shake, 0.13*min(1, abs(k.speed)/18)) }; buzz -= dt; if buzz <= 0, abs(k.speed) > 6, offroad || scrape > 0 { buzz = 0.11; onRumble(offroad ? 0.28 : 0.4, offroad ? 0.1 : 0.7, 0.12) } }
@@ -420,8 +428,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         }
         if !k.grounded {
             k.air += dt; k.vy -= 27*dt; k.pos.y += k.vy*dt
-            if k.pos.y <= g { if k.hop && abs(c.steer) < 0.1 { k.driftDir = 0; k.driftTime = 0 } /* the arrow was only tapped: the drift takes hold as the hop lands, and only if you're still steering */
-                k.pos.y = g; k.grounded = true; let hit = clamp(-k.vy, 0, 16); k.squashSpeed -= hit*0.24; if mine { dipSpeed -= hit*0.16; if hit > 3 { onRumble(hit/16*0.8, 0.3, 0.1) } }
+            if k.pos.y <= g { k.pos.y = g; k.grounded = true; let hit = clamp(-k.vy, 0, 16); k.squashSpeed -= hit*0.24; if mine { dipSpeed -= hit*0.16; if hit > 3 { onRumble(hit/16*0.8, 0.3, 0.1) } }
                 if k.air > 0.35 && !k.hop { k.tank = min(1, k.tank + 0.1); if k.air > 0.5 { k.boost = max(k.boost, 0.5) } /* a real jump lands with a kick; a trick gives more */; if mine { sound?.play(.land); shake = max(shake, 0.35) }; if k.tricked { k.boost = max(k.boost, 1.25); k.tank = min(1, k.tank + 0.22); k.cheer = 1; if mine { applause = 1; tally.tricks += 1; popup("Trick landed", "sparkles"); sound?.play(.boost); sound?.voice(k.racer, happy: true) } } }
                 k.air = 0; k.tricked = false; k.hop = false; k.vy = 0 }
         }
