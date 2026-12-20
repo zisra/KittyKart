@@ -20,7 +20,7 @@ Needs macOS 26 or later and Apple silicon (M1 or newer).
 
 Five worlds, each with a race, a coin rush and a time trial. Every racer and kart drives the same, so getting better is down to you.
 
-**Free race** sets the laps and how fast the rivals are, with nothing to win or lose. Race the world's **Original track**, or **draw your own**: sketch one loop with the mouse, and the game checks it, adds a jump and a boost pad, and builds it in any world where it fits. Drawings are kept with their best laps, ready to race again.
+**Free race** sets the laps and the rivals, with nothing to win or lose. Gentle, Normal, Fast and Expert mean the same in every world, and on Expert nobody waits for you. Race the world's **Original track**, or **draw your own**: sketch one loop with the mouse, and the game checks it, adds a jump and a boost pad, and builds it in any world where it fits. Drawings are kept with their best laps, ready to race again.
 
 Choose how the game is drawn in Settings: Soft Plush, Cel Anime, Storybook, Clay Toy or Candy Pop.
 

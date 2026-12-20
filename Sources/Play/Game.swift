@@ -8,6 +8,7 @@ enum Drift {
     static let blue: Float = 0.75, pink: Float = 1.3       // charge (seconds, faster when steering into the bend) for the small and big burst
     static let small: Float = 0.8, big: Float = 1.5        // how long each burst lasts: long enough to feel the kick
     static let fill: Float = 0.2, fillStep: Float = 0.06   // tank per second while drifting, and extra per charge level
+    static let out: Float = 0.25                           // how long full steering the other way takes to end a drift, without its burst: shorter only widens it
     static let scrub: Float = 0.06                         // top speed lost turning hard without drifting: enough to make drifting worth it, not enough to feel sluggish
     static let turn: Float = 0.95                          // how sharply a drift turns with the arrows centred; steering in adds, out takes away
     static let push: (from: Float, to: Float) = (2, 5)     // top speed a drift adds while it's held through a bend, growing with its charge: a drift builds, though never like a boost (+14)
@@ -50,6 +51,7 @@ final class Kart {
     var afterBurn: Float = 0   // the moment a boost carries on after Space is let go, paid from the tank as it runs
     var waiting = false        // boost held while a burst runs: the tank waits its turn, and doesn't fill either
     var driftDir: Float = 0, driftTime: Float = 0, slide: Float = 0, draft: Float = 0
+    var driftOut: Float = 0, driftSpent = false   // how long the drift has been steered hard against; and whether that ended it, so Shift has to be pressed again
     var flare: Float = 0        // a burst just let go: a moment of spark spray
     var chargeRate: Float = 0   // how fast the drift is charging right now: faster steering into the bend, none off the road
     var trickWant: Float = 0   // a Drift tap in the air, or just before take-off, still waiting to become a trick: a quick tap counts as much as a hold
@@ -62,7 +64,7 @@ final class Kart {
     var driftLevel: Int { driftDir == 0 ? 0 : driftTime > Drift.pink ? 3 : driftTime > Drift.blue ? 2 : 1 }
     init(_ r: Racer, paint: Paint? = nil, trail: Trail = Trail.all[0], chassis: Chassis = Chassis.all[0]) { racer = r; model = KartModel(r, paint: paint, trail: trail, chassis: chassis) }
 }
-final class Pickup { let node: SCNNode, home: V3; var pos: V3, hidden: Float = 0; init(_ n: SCNNode, _ p: V3) { node = n; home = p; pos = p } }
+final class Pickup { let node: SCNNode, home: V3; var pos: V3, hidden: Float = 0, size: Float = 1; init(_ n: SCNNode, _ p: V3) { node = n; home = p; pos = p } }
 final class YarnBall { let node = SCNNode(), owner: Kart; var s: Float, lat: Float, life: Float = 5
     init(_ k: Kart) { owner = k; s = k.s + 4; lat = k.lateral; YarnBall.build(node) }
     static func build(_ n: SCNNode) { put(n, orb(0.9), material(0xFF6F9C, .fur), .zero); for i in 0..<7 { put(n, hoop(0.87, 0.075), material(i % 2 == 0 ? 0xFFA6C4 : 0xF0507F, .fur), .zero, rot: V3(Float(i)*0.6, 0, Float(i)*1.1)) }; Toon.outline(n) } }
@@ -150,11 +152,11 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         phase = .menu; paused = false; clearRace(); karts = [player]; actors.addChildNode(player.model.root); dress(player.model); player.model.root.addChildNode(headlight); reset(player, s: 15, lat: -2); sound?.engine(Sound.Drive())
     }
     private func clearRace() {
-        actors.childNodes.forEach { $0.removeFromParentNode() }; coins = []; gifts = []; yarn = []; ghost = nil; recording = []; ghostPath = []; streaks.birthRate = 0; marks.clear(); applause = 0
+        actors.childNodes.forEach { $0.removeFromParentNode() }; coins = []; gifts = []; yarn = []; ghost = nil; recording = []; ghostPath = []; streaks.birthRate = 0; marks.clear(); applause = 0; streamers?.removeFromParentNode(); streamers = nil
     }
     private func reset(_ k: Kart, s: Float, lat: Float) {
         k.s = s; k.lateral = lat; k.pos = world.track.position(s, lateral: lat); k.heading = world.track.heading(s); k.speed = 0; k.steer = 0; k.vy = 0; k.grounded = true; k.air = 0; k.trick = 0; k.tricked = false
-        k.boost = 0; k.stun = 0; k.shield = 0; k.magnet = 0; k.tank = 0.3; k.afterBurn = 0; k.driftDir = 0; k.driftTime = 0; k.hop = false; k.fish = 0; k.fishDir = 0; k.pitCalm = 0; k.slide = 0; k.draft = 0; k.finish = nil; k.lane = lat; k.laneTimer = 0; k.cheer = 0; k.sulk = 0; k.gaze = 0; k.wave = 0; k.pout = 0; k.lastS = s; k.wet = 0; k.knock = .zero; k.squash = 0; k.squashSpeed = 0; k.dry = 0; k.burning = false; k.waiting = false; k.nextBoost = .random(in: 5...12)
+        k.boost = 0; k.stun = 0; k.shield = 0; k.magnet = 0; k.tank = 0.3; k.afterBurn = 0; k.driftDir = 0; k.driftTime = 0; k.driftOut = 0; k.driftSpent = false; k.hop = false; k.fish = 0; k.fishDir = 0; k.pitCalm = 0; k.slide = 0; k.draft = 0; k.finish = nil; k.lane = lat; k.laneTimer = 0; k.cheer = 0; k.sulk = 0; k.gaze = 0; k.wave = 0; k.pout = 0; k.lastS = s; k.wet = 0; k.knock = .zero; k.squash = 0; k.squashSpeed = 0; k.dry = 0; k.burning = false; k.waiting = false; k.nextBoost = .random(in: 5...12)
         k.model.sparks.birthRate = 0; k.model.trail.birthRate = 0; k.model.dust.birthRate = 0; k.model.wake.birthRate = 0; k.model.splash.birthRate = 0; pose(k, 1)
     }
     func start(_ e: EventSpec, on w: World, ghost g: [Float], teach: Bool = false) {
@@ -164,8 +166,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let pace = e.free?.rivals ?? .normal
         if e.kind == .race || (e.kind == .free && pace != .off) {
             var paints = Paint.all.map(\.id).filter { $0 != paintID }.shuffled()
-            let rivals = Racer.all.filter { $0.id != player.racer.id }.shuffled()
-            for (i, r) in rivals.enumerated() { let k = Kart(r, paint: Paint.all[paints.removeFirst()], chassis: Chassis.all[Chassis.favorite[r.id]]); k.model.dissolvable(); k.skill = w.theme.rivalSkill + pace.skill + 0.018 - Float(i)*0.017; k.slot = [22, 2, -22, -38, -52][i] + (w.theme.rivalSkill - 1.02)*70; karts.insert(k, at: i) }
+            let rivals = Racer.all.filter { $0.id != player.racer.id }.shuffled(), base = e.kind == .free ? pace.skill + (w.theme.drawn ? 0 : FreeRace.trackSkill[w.theme.id]) : w.theme.rivalSkill
+            for (i, r) in rivals.enumerated() { let k = Kart(r, paint: Paint.all[paints.removeFirst()], chassis: Chassis.all[Chassis.favorite[r.id]]); k.model.dissolvable(); k.skill = base + 0.018 - Float(i)*0.017; k.slot = [22, 2, -22, -38, -52][i] + (base - 1.02)*70; karts.insert(k, at: i) }
         }
         for (i, k) in karts.enumerated() { actors.addChildNode(k.model.root); dress(k.model); reset(k, s: -5 - Float(i)*4.2, lat: karts.count == 1 ? 0 : i % 2 == 0 ? -3.6 : 3.6) }
         player.model.root.addChildNode(headlight); buildPickups()
@@ -246,7 +248,12 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if let c = coach { let was = c.card; if phase == .finished || !c.update(player, tally, dt) { endLesson() } else if c.card != was { if c.card.number != was.number { sound?.play(.star) }; emit(.lesson(c.card)) } }
         // After the flag, pickups shrink out of the way of the finish camera.
         func clear(_ p: V3) -> Float { phase == .finished ? clamp((simd_distance(p, rig.camera.simdPosition) - 11)/5, 0.01, 1) : 1 }
-        for (i, p) in coins.enumerated() { p.hidden = max(0, p.hidden - dt); p.node.isHidden = p.hidden > 0; p.node.simdScale = V3(repeating: clear(p.pos)); if p.hidden > 0 { p.pos = p.home }; p.node.simdPosition = p.pos; p.node.simdEulerAngles.y = clock*2.6 + Float(i)*0.3 }
+        // Coins sway to and fro, always showing their face: spinning right round, a far one thinned to a sliver twice a turn and seemed to blink. One coming back grows in, like a gift.
+        let eye = rig.camera.simdPosition
+        for (i, p) in coins.enumerated() { let was = p.hidden; p.hidden = max(0, p.hidden - dt); if p.hidden > 0 { if !p.node.isHidden { p.node.isHidden = true }; p.pos = p.home; continue }
+            if was > 0 { p.node.isHidden = false; p.size = 0.01 }; let want = clear(p.pos)
+            p.size = abs(want - p.size) < 0.005 ? want : p.size + (want - p.size)*ease(8, dt)
+            p.node.simdTransform = simd_float4x4(translation: p.pos, yaw: atan2(eye.x - p.pos.x, eye.z - p.pos.z) + 0.85*sin(clock*2.6 + Float(i)*0.3), scale: p.size) } // set in one go: cheaper than position, turn and size apart
         for (i, p) in gifts.enumerated() { let was = p.hidden; p.hidden = max(0, p.hidden - dt); p.node.isHidden = p.hidden > 0; if was > 0 && p.hidden == 0 { p.node.simdScale = V3(repeating: 0.01) }; p.node.simdScale += (V3(repeating: clear(p.home)) - p.node.simdScale)*ease(8, dt); p.node.simdPosition = p.home + V3(0, sin(clock*2.2 + Float(i))*0.25, 0); p.node.simdEulerAngles = V3(sin(clock + Float(i))*0.15, clock*1.1 + Float(i), 0) }
         streakTime -= dt; if streakTime <= 0 { streak = 0 }
         overtakes(dt); karts.forEach { pose($0, dt) }; chaseCamera(dt); finishFrame(dt)
@@ -306,11 +313,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if spec.kind == .rush { tally.coins = n == 0 ? 5 : EventSpec.rushGoals[spec.world][n-1] } else { raceTime = n == 0 ? EventSpec.trialTimes[spec.world][0] + 9 : EventSpec.trialTimes[spec.world][n-1] - 0.5 }
         player.finish = raceTime; finish()
     }
+    /// The confetti in the air. It hangs on the kart, so it has to go with the race: left there, it would burst again as the next one starts.
+    private var streamers: SCNNode?
     private func party(behind: Bool = false) {
         confetti.particleImage = drawImage(16, 24) { $0.setFillColor(.white); $0.fill(CGRect(x: 2, y: 2, width: 12, height: 20)) }
         confetti.birthRate = 260; confetti.emissionDuration = 1.2; confetti.loops = false; confetti.particleLifeSpan = 5; confetti.particleSize = 0.16; confetti.particleVelocity = 13; confetti.particleVelocityVariation = 6; confetti.spreadingAngle = 60; confetti.emittingDirection = SCNVector3(0,1,0)
         confetti.acceleration = SCNVector3(0,-5,0); confetti.dampingFactor = 0.8; confetti.particleAngleVariation = 360; confetti.particleAngularVelocity = 320; confetti.particleAngularVelocityVariation = 200; confetti.particleColor = rgb(0xFF6F9C); confetti.particleColorVariation = SCNVector4(1, 0.15, 0, 0); confetti.isLightingEnabled = false; confetti.blendMode = .alpha; if behind { confetti.birthRate = 170; confetti.particleSize = 0.12 }
-        let n = SCNNode(); n.addParticleSystem(confetti); n.simdPosition = behind ? V3(0,1.5,-4.5) : V3(0,1,0); player.model.root.addChildNode(n); n.runAction(.sequence([.wait(duration: 7), .removeFromParentNode()]))
+        streamers?.removeFromParentNode(); let n = SCNNode(); streamers = n; n.addParticleSystem(confetti); n.simdPosition = behind ? V3(0,1.5,-4.5) : V3(0,1,0); player.model.root.addChildNode(n); n.runAction(.sequence([.wait(duration: 7), .removeFromParentNode()]))
     }
     private func record(_ dt: Float) {
         guard spec.kind == .trial, phase == .racing else { return }
@@ -338,12 +347,14 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if k === player && pilot != .skilled { c.gas = pilot == .beginner ? 0.9 : 1; c.boost = pilot == .average && phase == .racing && k.tank > (k.burning ? 0.01 : 0.5) && abs(ahead) < 0.012 }
         else if k === player { c.gas = 1; c.boost = phase == .racing && k.tank > (k.burning ? 0.01 : 0.3) && (abs(ahead) < 0.012 || (boostThrough && k.driftDir != 0)); /* once boosting, it holds on, as a person would, rather than flicking Space */ c.drift = phase == .racing && abs(ahead) > 0.011 && abs(diff) > 0.1 && k.speed > 20; if k.driftDir != 0 { c.drift = abs(ahead) > 0.005 && c.steer*k.driftDir > -0.85 } /* into a bend, and through all of it while it still bends that way */; if phase == .finished { c.gas = 0.5; c.boost = false; c.drift = false } }
         else {
-            c.gas += adapt(k) - (coach == nil ? 0 : 0.05) // easier company while learning
+            c.gas += (expert ? 0 : adapt(k)) - (coach == nil ? 0 : 0.05) // easier company while learning
             if phase == .finished && k.finish != nil { c.gas = 0.5; return c } // done, and in no hurry
-            if k.nextBoost < 0 && abs(ahead) < 0.01 && k.s - player.s < k.slot + 12 { k.nextBoost = .random(in: 9...16); k.boost = 1.1 }
+            if k.nextBoost < 0 && abs(ahead) < 0.01 && (expert || k.s - player.s < k.slot + 12) { k.nextBoost = .random(in: 9...16); k.boost = 1.1 }
         }
         return c
     }
+    /// On Expert nobody waits for you or chases you: everyone simply drives their own race.
+    private var expert: Bool { spec.free?.rivals == .expert }
     /// Keeps races close. Each rival has a slot, a distance ahead of or behind the player it is happy with.
     /// Past its slot it eases off, so a struggling player always has someone to overtake. Far behind, it pushes, but
     /// only as far as the player's bumper: from there it has to pass on its own skill, so a lead is never stolen.
@@ -386,11 +397,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         else if c.gas < 0 { k.speed = max(-10, k.speed + 46*c.gas*dt) } else { k.speed -= clamp(k.speed, -13*dt, 13*dt) }
 
         k.steer += (c.steer - k.steer)*ease(c.stick ? 18 : abs(c.steer) < abs(k.steer) || c.steer*k.steer < 0 ? 16 : 9, dt) // smooth into a turn, quick to straighten up
+        if !c.drift { k.driftSpent = false }
         if k.grounded {
-            if k.driftDir == 0 && c.drift && abs(c.steer) > 0.3 && k.speed > 15 && k.stun <= 0 && k.fish <= 0 { k.driftDir = c.steer > 0 ? 1 : -1; k.driftTime = 0; if mine { k.vy = 3.4; k.grounded = false; k.pos.y += 0.05; k.air = 0; k.tricked = true; k.hop = true } } // a little hop, not a jump: no trick spin, and nothing for landing it, even where the road falls away beneath it
+            if k.driftDir == 0 && c.drift && !k.driftSpent && abs(c.steer) > 0.3 && k.speed > 15 && k.stun <= 0 && k.fish <= 0 { k.driftDir = c.steer > 0 ? 1 : -1; k.driftTime = 0; k.driftOut = 0; if mine { k.vy = 3.4; k.grounded = false; k.pos.y += 0.05; k.air = 0; k.tricked = true; k.hop = true } } // a little hop, not a jump: no trick spin, and nothing for landing it, even where the road falls away beneath it
             if k.driftDir != 0 {
                 let was = k.driftLevel, into = clamp(k.steer*k.driftDir, -1, 1); k.chargeRate = (into >= 0 ? 1 + 0.6*into : max(0, 1 + 2*into))*(abs(k.lateral) > t.half + 0.9 ? 0 : 1); k.driftTime += dt*k.chargeRate /* steering into the bend charges faster; steering out widens it but charges slower, and not at all past halfway, so a drift held straight down a straight earns nothing; off the road, nothing either */; if !k.burning && !k.waiting && k.afterBurn <= 0 { k.tank = min(1, k.tank + dt*(Drift.fill + Drift.fillStep*Float(was))*smooth(0, 0.35, k.driftTime)) } /* fills as the drift builds, but not while boosting, so the two can't run on each other */; if mine { tally.drift += dt; if k.driftLevel > was { sound?.play(.charge); onRumble(0.4, 0.9, 0.04) } }
-                if !c.drift || k.speed < 12 { if k.speed >= 12 && k.driftTime > Drift.blue { let big = k.driftTime > Drift.pink; k.boost = max(k.boost, big ? Drift.big : Drift.small); k.speed = min(k.speed + (big ? Drift.kick.big : Drift.kick.small), 52); k.flare = big ? 0.3 : 0.2; if mine { sound?.play(.boost); onRumble(big ? 0.75 : 0.55, 0.35, 0.18); shake = max(shake, big ? 0.22 : 0.14); punch = big ? 1 : 0.7 } }; k.driftDir = 0; k.driftTime = 0 }
+                k.driftOut = c.steer*k.driftDir < -0.85 ? k.driftOut + dt : 0; if k.driftOut > Drift.out { k.driftSpent = true } // steered hard the other way: the drift lets go, so it can never carry you off against your will
+                if !c.drift || k.driftSpent || k.speed < 12 { if !k.driftSpent && k.speed >= 12 && k.driftTime > Drift.blue { let big = k.driftTime > Drift.pink; k.boost = max(k.boost, big ? Drift.big : Drift.small); k.speed = min(k.speed + (big ? Drift.kick.big : Drift.kick.small), 52); k.flare = big ? 0.3 : 0.2; if mine { sound?.play(.boost); onRumble(big ? 0.75 : 0.55, 0.35, 0.18); shake = max(shake, big ? 0.22 : 0.14); punch = big ? 1 : 0.7 } }; k.driftDir = 0; k.driftTime = 0 }
             }
         } else if (c.drift || k.trickWant > 0) && !k.tricked && k.air > 0.16 { k.trickWant = 0; k.tricked = true; k.trick = 0.5; if mine { sound?.play(.trick) } }
         let turn = (k.driftDir != 0 ? k.driftDir*Drift.turn + k.steer*0.85 : k.steer*1.5)*(k.grounded ? 1 : 0.45)
@@ -407,7 +420,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         }
         if !k.grounded {
             k.air += dt; k.vy -= 27*dt; k.pos.y += k.vy*dt
-            if k.pos.y <= g { k.pos.y = g; k.grounded = true; let hit = clamp(-k.vy, 0, 16); k.squashSpeed -= hit*0.24; if mine { dipSpeed -= hit*0.16; if hit > 3 { onRumble(hit/16*0.8, 0.3, 0.1) } }
+            if k.pos.y <= g { if k.hop && abs(c.steer) < 0.1 { k.driftDir = 0; k.driftTime = 0 } /* the arrow was only tapped: the drift takes hold as the hop lands, and only if you're still steering */
+                k.pos.y = g; k.grounded = true; let hit = clamp(-k.vy, 0, 16); k.squashSpeed -= hit*0.24; if mine { dipSpeed -= hit*0.16; if hit > 3 { onRumble(hit/16*0.8, 0.3, 0.1) } }
                 if k.air > 0.35 && !k.hop { k.tank = min(1, k.tank + 0.1); if k.air > 0.5 { k.boost = max(k.boost, 0.5) } /* a real jump lands with a kick; a trick gives more */; if mine { sound?.play(.land); shake = max(shake, 0.35) }; if k.tricked { k.boost = max(k.boost, 1.25); k.tank = min(1, k.tank + 0.22); k.cheer = 1; if mine { applause = 1; tally.tricks += 1; popup("Trick landed", "sparkles"); sound?.play(.boost); sound?.voice(k.racer, happy: true) } } }
                 k.air = 0; k.tricked = false; k.hop = false; k.vy = 0 }
         }
@@ -568,3 +582,6 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     }
 }
 extension Track { func hasGroundHeight(_ p: V3) -> Float { theme.hasGround ? max(terrain(p.x, p.z).height, theme.water ?? -999) : -999 } }
+private extension simd_float4x4 {
+    init(translation p: V3, yaw a: Float, scale k: Float) { let c = cos(a)*k, s = sin(a)*k; self.init(columns: (V4(c,0,-s,0), V4(0,k,0,0), V4(s,0,c,0), V4(p, 1))) }
+}
