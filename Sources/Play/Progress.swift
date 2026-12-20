@@ -8,11 +8,13 @@ enum EventKind: Int, CaseIterable, Codable { case race, rush, trial, free
 }
 /// A free race, set up by the player: no stars, prizes or missions, only lap times.
 struct FreeRace: Equatable, Codable {
-    enum Rivals: Int, CaseIterable, Codable { case off, gentle, normal, fast
-        var title: String { ["No rivals", "Gentle", "Normal", "Fast"][rawValue] }
-        /// Added to the world's own rival skill.
-        var skill: Float { [0, -0.07, 0, 0.045][rawValue] }
+    enum Rivals: Int, CaseIterable, Codable { case off, gentle, normal, fast, expert
+        var title: String { ["No rivals", "Gentle", "Normal", "Fast", "Expert"][rawValue] }
+        /// How good the rivals are, the same in every world: the worlds' own rivals get better as the main game goes on, but here you choose.
+        var skill: Float { [0, 0.93, 1, 1.06, 1.12][rawValue] }
     }
+    /// A little more or less in each world, for how hard its own track is to drive.
+    static let trackSkill: [Float] = [0.01, -0.015, 0.015, 0.025, -0.035]
     var laps = 3, rivals = Rivals.normal
     var draw = false        // the world's original track, or one the player drew
     var drawn: UUID? = nil  // which drawing

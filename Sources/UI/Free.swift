@@ -89,7 +89,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
             .accessibilityElement(children: .contain).accessibilityLabel("Laps").accessibilityValue("\(f.laps)")
             VStack(alignment: .leading, spacing: 6) { Label("Rivals", systemImage: "person.3.fill").font(.round(15, .bold)).opacity(0.85)
                 HStack(spacing: 6) { ForEach(FreeRace.Rivals.allCases, id: \.rawValue) { r in let on = r == f.rivals
-                    Button { if !on { app.freeStep(.rivals, r.rawValue - f.rivals.rawValue) } } label: { VStack(spacing: 6) { Image(systemName: ["person.slash.fill", "tortoise.fill", "figure.run", "hare.fill"][r.rawValue]).font(.system(size: 20, weight: .bold)).frame(height: 24); Text(r.title).font(.round(13, .bold)).lineLimit(1).minimumScaleFactor(0.8) }
+                    Button { if !on { app.freeStep(.rivals, r.rawValue - f.rivals.rawValue) } } label: { VStack(spacing: 6) { Image(systemName: ["person.slash.fill", "tortoise.fill", "figure.run", "hare.fill", "crown.fill"][r.rawValue]).font(.system(size: 20, weight: .bold)).frame(height: 24); Text(r.title).font(.round(13, .bold)).lineLimit(1).minimumScaleFactor(0.8) }
                         .frame(maxWidth: .infinity, maxHeight: .infinity).background(on ? AnyShapeStyle(app.tint.opacity(0.85)) : AnyShapeStyle(.white.opacity(0.08)), in: .rect(cornerRadius: 16)).contentShape(.rect(cornerRadius: 16)) }
                     .buttonStyle(.plain).modifier(HoverLight()).accessibilityAddTraits(on ? .isSelected : []) } }
             }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(focus && app.freeRow == .rivals ? 0.16 : 0.07), in: .rect(cornerRadius: 20))
