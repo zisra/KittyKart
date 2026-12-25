@@ -38,10 +38,12 @@ Apple explains this in [Open a Mac app from an unknown developer](https://suppor
 
 ## Controls
 
-|            |       Steer        | Drive  | Brake  | Drift, or trick in the air | Boost    | Pause |
-| :--------- | :----------------: | :----: | :----: | :------------------------: | :------: | :---: |
-| Keyboard   | ← → or A D         | ↑ or W | ↓ or S | Shift                      | Space    | Esc   |
-| Controller | Left stick, D-pad  | A      | B      | RT or RB                   | LT or LB | Menu  |
+|            |       Steer        | Drive  | Brake  | Drift, or trick in the air | Boost    | Look behind | Pause |
+| :--------- | :----------------: | :----: | :----: | :------------------------: | :------: | :---------: | :---: |
+| Keyboard   | ← → or A D         | ↑ or W | ↓ or S | Shift                      | Space    | C           | Esc   |
+| Controller | Left stick, D-pad  | A      | B      | RT or RB                   | LT or LB | X           | Menu  |
+
+With a controller connected, **Settings > Drive with** can put the pedals on the triggers instead: RT drives, LT brakes, A boosts, and B, LB or RB drifts.
 
 In menus, the arrows or the stick move, Return or A chooses, Esc or B goes back, and Q and E or LB and RB change tabs.
 

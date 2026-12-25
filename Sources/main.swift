@@ -26,9 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { withAnimation(.easeOut(duration: 0.8)) { self.model.curtain = false } }
         if let tour { switch CommandLine.arguments[1] { case "--keys": DevTools.keys(self, tour); case "--sizes": DevTools.sizes(self, tour); case "--audit": DevTools.audit(self, tour); case "--tank": DevTools.tank(self, tour); default: DevTools.tour(self, tour) } }
     }
-    static let keys: [UInt16: Key] = [126: .up, 13: .up, 125: .down, 1: .down, 123: .left, 0: .left, 124: .right, 2: .right, 49: .boost, 36: .confirm, 76: .confirm, 53: .back, 15: .restart, 46: .mute, 12: .prev, 14: .next]
+    static let keys: [UInt16: Key] = [126: .up, 13: .up, 125: .down, 1: .down, 123: .left, 0: .left, 124: .right, 2: .right, 49: .boost, 36: .confirm, 76: .confirm, 53: .back, 15: .restart, 46: .mute, 12: .prev, 14: .next, 8: .look]
     /// The keys a race can pick up again after a pause. Shift counts as a key here.
-    static let driving: [UInt16: Key] = { var d = keys.filter { [.up, .down, .left, .right, .boost].contains($0.value) }; d[56] = .drift; d[60] = .drift; return d }()
+    static let driving: [UInt16: Key] = { var d = keys.filter { [.up, .down, .left, .right, .boost, .look].contains($0.value) }; d[56] = .drift; d[60] = .drift; return d }()
     private func recheckKeys() {
         for c in down where !CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(c)) { down.remove(c); model.pressed.remove(c); if let k = AppDelegate.driving[c] { model.game.release(k) } }
     }

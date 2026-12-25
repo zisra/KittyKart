@@ -36,10 +36,10 @@ struct UnlockView: View { let u: Unlock; @Environment(AppModel.self) var app; @E
 }
 
 /// The key or controller button for something, whichever the player is using.
-struct Hint: View { enum Act { case drive, brake, steer, drift, boost, pause, mute, confirm, back, skip, restart, prev, next }
+struct Hint: View { enum Act { case drive, brake, steer, drift, boost, pause, mute, confirm, back, skip, restart, prev, next, look }
     let act: Act; var size: CGFloat = 1, ink = Color.white; init(_ a: Act, size: CGFloat = 1, ink: Color = .white) { act = a; self.size = size; self.ink = ink }   // ink: dark on a white button
     @Environment(AppModel.self) var app
-    private var keys: [String] { switch act { case .drive: ["↑"]; case .brake: ["↓"]; case .steer: ["←","→"]; case .drift: ["shift"]; case .boost: ["space"]; case .pause, .back: ["esc"]; case .mute: ["M"]; case .confirm, .skip: ["return"]; case .restart: ["R"]; case .prev: ["Q"]; case .next: ["E"] } }
+    private var keys: [String] { switch act { case .drive: ["↑"]; case .brake: ["↓"]; case .steer: ["←","→"]; case .drift: ["shift"]; case .boost: ["space"]; case .pause, .back: ["esc"]; case .mute: ["M"]; case .confirm, .skip: ["return"]; case .restart: ["R"]; case .prev: ["Q"]; case .next: ["E"]; case .look: ["C"] } }
     var body: some View { Group { if let s = app.padSymbol(act) { Image(systemName: s).font(.system(size: 20, weight: .semibold)) }
         else if app.touchActive { if let s = touch { Image(systemName: s).font(.system(size: 13, weight: .heavy)).foregroundStyle(.white).frame(width: 28, height: 28).background(.white.opacity(0.18), in: .circle).overlay { Circle().strokeBorder(.white.opacity(0.4), lineWidth: 1) } } } // the touch controls' own pictures; buttons on screen need no hint
         else { HStack(spacing: 5) { ForEach(keys, id: \.self) { Keycap($0, ink: ink) } } } }.scaleEffect(size).fixedSize() }

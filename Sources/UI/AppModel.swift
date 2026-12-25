@@ -110,6 +110,11 @@ struct Popup: Identifiable, Equatable {
     private func syncTouch() { let on = touchActive, help = assisted; game.run { $0.autoGas = on; $0.steerAssist = help } }
     /// Steering assist: on by default where steering is by thumb.
     var assisted: Bool { save.assist ?? Device.touch }
+    /// A controller's pedals: A and B, or the triggers.
+    var padTriggers: Bool { save.padTriggers ?? false }
+    func setPadTriggers(_ on: Bool) { guard on != padTriggers else { return }; save.padTriggers = on; onPadLayout?(); store() }
+    /// Set by the controller code: names the buttons again.
+    @ObservationIgnored var onPadLayout: (() -> Void)?
     func setAssist(_ on: Bool) { save.assist = on; syncTouch(); store() }
     /// The touch controls' options, and a way to change them that redraws the controls and saves.
     var touchPrefs: TouchPrefs { save.touch ?? TouchPrefs() }
@@ -308,7 +313,7 @@ struct Popup: Identifiable, Equatable {
     func cancelReset() { pointing = false; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { askingReset = false } }
     /// Erases all progress. Sound and control settings stay, because they belong to the device rather than the game being played.
     func resetGame() {
-        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.muted = save.muted; s.assist = save.assist; s.touch = save.touch; s.fillMissions()
+        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.muted = save.muted; s.assist = save.assist; s.padTriggers = save.padTriggers; s.touch = save.touch; s.fillMissions()
         save = s; store(); newWorld = nil; teachNext = false; tab = .racers; homeIndex = 0; worldIndex = 0; eventIndex = 0; wearSaved(); go(.home); browse()
     }
     func point(reset i: Int) { guard pointing, askingReset, resetIndex != i else { return }; resetIndex = i }
@@ -561,16 +566,18 @@ struct Popup: Identifiable, Equatable {
         if settings, k == .left || k == .right, ![SettingsRow.music, .effects].contains(SettingsRow(rawValue: settingsIndex)!) { return }
         lastRepeat = CACurrentMediaTime(); _ = key(k, down: true)
     }
+    /// The rows showing: the controller's own only while one is connected.
+    var settingsRows: [SettingsRow] { SettingsRow.allCases.filter { $0 != .pedals || padName != nil } }
     private func settingsKey(_ k: Key, _ yes: Bool) {
-        let n = SettingsRow.allCases.count, r = SettingsRow(rawValue: settingsIndex)!
+        let rows = settingsRows, n = rows.count, r = SettingsRow(rawValue: settingsIndex)!, at = rows.firstIndex(of: r) ?? 0
         func slide(_ p: WritableKeyPath<Save, Double>) { let d = k == .left ? -0.1 : k == .right ? 0.1 : 0; if d != 0 { save[keyPath: p] = min(1, max(0, save[keyPath: p] + d)); if p == \.effects { sound?.play(.click) } } }
         switch k {
         case .back: setSettings(false)
-        case .up: settingsIndex = (settingsIndex + n - 1) % n
-        case .down: settingsIndex = (settingsIndex + 1) % n
+        case .up: settingsIndex = rows[(at + n - 1) % n].rawValue
+        case .down: settingsIndex = rows[(at + 1) % n].rawValue
         default:
             let flip = yes || k == .left || k == .right; guard flip else { return }
-            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .assist: setAssist(!assisted); case .look: setLook(look.id + (k == .left ? -1 : 1))
+            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .pedals: if padName != nil { setPadTriggers(!padTriggers) }; case .assist: setAssist(!assisted); case .look: setLook(look.id + (k == .left ? -1 : 1))
             case .controls: if yes || k == .right { setControls(true) }
             case .sandbox: if inRace { refuse() } else { setSandbox(!sandbox) }
             case .reset: if yes || k == .right { askReset() } }
