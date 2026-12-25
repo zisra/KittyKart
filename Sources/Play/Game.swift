@@ -1,6 +1,6 @@
 import SceneKit
 
-enum Key: Hashable { case up, down, left, right, drift, boost, confirm, back, restart, mute }
+enum Key: Hashable { case up, down, left, right, drift, boost, confirm, back, restart, mute, prev, next }   // prev and next: the tab, page or world beside this one
 /// How well the autopilot drives in tests: a beginner lifts off, a casual driver never boosts, an average one boosts but never drifts.
 /// How drifting pays: the charge a drift needs for each burst, how long the bursts last, how fast it fills the tank,
 /// and how much speed turning hard without drifting costs. One place, so the game, the dial and the lesson agree.

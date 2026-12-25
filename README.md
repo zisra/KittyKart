@@ -38,9 +38,12 @@ Apple explains this in [Open a Mac app from an unknown developer](https://suppor
 
 ## Controls
 
-|       Drive        | Drift, or trick in the air | Boost | Pause |
-| :----------------: | :------------------------: | :---: | :---: |
-| Arrow keys or WASD |           Shift            | Space |  Esc  |
+|            |       Steer        | Drive  | Brake  | Drift, or trick in the air | Boost    | Pause |
+| :--------- | :----------------: | :----: | :----: | :------------------------: | :------: | :---: |
+| Keyboard   | ← → or A D         | ↑ or W | ↓ or S | Shift                      | Space    | Esc   |
+| Controller | Left stick, D-pad  | A      | B      | RT or RB                   | LT or LB | Menu  |
+
+In menus, the arrows or the stick move, Return or A chooses, Esc or B goes back, and Q and E or LB and RB change tabs.
 
 Drifts pay in bends: hold one through a corner, steering into it, and let go for a burst. Come up faster behind a rival and steer your nose into a back corner to fishtail them. They can do it to you too: steer the other way to catch it.
 

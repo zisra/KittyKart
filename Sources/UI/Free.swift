@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Free race: pick a world's original track or one you drew, the laps and the rivals, and just drive. Nothing is won or lost.
-enum FreeRow: Int, CaseIterable { case world, layout, drawing, laps, rivals, start }
+enum FreeRow: Int, CaseIterable { case laps, rivals }
 enum FreePage: Int, CaseIterable { case world, track, race; var title: String { ["World", "Track", "Race"][rawValue] } }
 
 struct FreeView: View { @Environment(AppModel.self) var app
@@ -20,7 +20,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
                 Spacer(minLength: Bar.bottom(app) + 8)
                 panel
             }.padding(.horizontal, Bar.side(c)).padding(.bottom, c ? 12 : 30).safe(app, top: false)
-            TopBar(back: { app.go(.home) }, title: "Free race", pills: false)
+            TopBar(back: { app.freeBack() }, title: "Free race", pills: false)
             if app.drawing { DrawView().arrive(.opacity.combined(with: .scale(scale: 0.96))) }
         }
         .onChange(of: renaming) { app.typing = renaming != nil } // while a name is typed, the keys are the box's, not the game's
@@ -62,63 +62,69 @@ struct FreeView: View { @Environment(AppModel.self) var app
     private func caption(_ t: String, _ note: String? = nil, lock: Bool = false) -> some View {
         HStack(spacing: 5) { if lock { Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold)) }; VStack(alignment: .leading, spacing: 0) { Text(t).font(.round(14, .bold)).lineLimit(1).minimumScaleFactor(0.7); if let note { Text(note).font(.round(11, .medium)).opacity(0.75).lineLimit(1).minimumScaleFactor(0.8) } }; Spacer(minLength: 0) }.padding(.horizontal, 10).frame(height: capH)
     }
-    private func strip<V: View>(@ViewBuilder _ v: () -> V) -> some View { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { v() }.padding(.horizontal, 2) }.scrollClipDisabled() }
-    private var worlds: some View { strip { ForEach(Theme.all, id: \.id) { w in let open = app.save.worldOpen(w.id)
+    /// A line of cards that follows the lit one, however it was chosen. A click lights a card and leaves the page at once, and scrolling a page that is leaving freezes the panel, so it waits a moment and checks.
+    private func strip<V: View>(_ page: FreePage, _ lit: String, @ViewBuilder _ v: () -> V) -> some View {
+        let cards = v()
+        return ScrollViewReader { r in ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { cards }.padding(.horizontal, 2) }.clipShape(.rect(cornerRadius: 20)) // a long line is cut at the panel's margin, not over its edge
+            .onAppear { r.scrollTo(lit, anchor: .center) }.onChange(of: lit) { DispatchQueue.main.async { if app.freePage == page { withAnimation(Motion.of(.easeOut(duration: 0.2))) { r.scrollTo(lit, anchor: .center) } } } } }
+    }
+    private var worlds: some View { strip(.world, "\(app.worldIndex)") { ForEach(Theme.all, id: \.id) { w in let open = app.save.worldOpen(w.id)
         card(w.id == app.worldIndex, label: open ? w.name : "\(w.name), locked", dim: !open, { app.freeWorld(w.id) }) { VStack(spacing: 0) {
             Art.image("world-\(w.id)").resizable().interpolation(.high).scaledToFill().frame(width: cw, height: ch - capH).clipped().saturation(open ? 1 : 0.15)
-            caption(w.name, open ? nil : "Earn \(w.stars) stars", lock: !open) } } } } }
+            caption(w.name, open ? nil : "Earn \(w.stars) stars", lock: !open) } }.id("\(w.id)") } } }
     private var tracks: some View { let w = app.worldIndex
-        return strip {
-            card(!app.free.draw, label: "Original track", { app.freeTrack(nil) }) { VStack(spacing: 0) { Art.image("world-\(w)").resizable().interpolation(.high).scaledToFill().frame(width: cw, height: ch - capH).clipped(); caption("Original track", app.theme.name) } }
+        return strip(.track, !app.free.draw ? "original" : app.drawingChosen?.id.uuidString ?? "new") {
+            card(!app.free.draw, label: "Original track", { app.freeTrack(nil) }) { VStack(spacing: 0) { Art.image("world-\(w)").resizable().interpolation(.high).scaledToFill().frame(width: cw, height: ch - capH).clipped(); caption("Original track", app.theme.name) } }.id("original")
             ForEach(app.drawings) { d in let fit = app.fit(d.id, w)
                 card(app.free.draw && app.free.drawn == d.id, label: d.name, dim: fit != .fits && fit != .checking, { app.freeTrack(d.id) }) { VStack(spacing: 0) { Outline(points: d.points, tint: app.tint).frame(height: ch - capH); caption(d.name, { if case .no = fit { return "Doesn't fit here" }; return d.best(in: w).map { "Best lap \(timeText($0))" } ?? "No laps here yet" }()) } }
                     .contextMenu { edits(d) } // a long press or a right click
                     .overlay(alignment: .topTrailing) { Menu { edits(d) } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .heavy)).foregroundStyle(.white).frame(width: 34, height: 34).background(Color(hex: 0x1C1638).opacity(0.6), in: .circle).padding(6).contentShape(.rect) }
-                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Rename or delete").accessibilityLabel("Rename or delete \(d.name)") }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Rename or delete").accessibilityLabel("Rename or delete \(d.name)") }.id(d.id.uuidString)
             }
-            card(false, label: "Draw a new track", { app.openDrawing() }) { VStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 26, weight: .bold)).frame(width: 52, height: 52).background(.white.opacity(0.14), in: .circle); Text("Draw a track").font(.round(14, .bold)) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
+            card(app.freeDrawNew, label: "Draw a new track", { app.openDrawing() }) { VStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 26, weight: .bold)).frame(width: 52, height: 52).background(.white.opacity(0.14), in: .circle); Text("Draw a track").font(.round(14, .bold)) }.frame(maxWidth: .infinity, maxHeight: .infinity) }.id("new")
         }
     }
-    private var race: some View { let f = app.free, focus = app.focusShown
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) { Label("Laps", systemImage: "flag.checkered").font(.round(15, .bold)).opacity(0.85)
-                HStack(spacing: 0) { stepper("minus", "Fewer laps", f.laps > FreeRace.lapRange.lowerBound) { app.freeStep(.laps, -1) }
-                    Text("\(f.laps)").font(.round(c ? 40 : 48, .black).monospacedDigit()).contentTransition(.numericText(value: Double(f.laps))).frame(maxWidth: .infinity)
-                    stepper("plus", "More laps", f.laps < FreeRace.lapRange.upperBound) { app.freeStep(.laps, 1) } }.frame(maxHeight: .infinity)
-            }.padding(12).frame(width: c ? 250 : 290).frame(maxHeight: .infinity).background(.white.opacity(focus && app.freeRow == .laps ? 0.16 : 0.07), in: .rect(cornerRadius: 20))
-            .accessibilityElement(children: .contain).accessibilityLabel("Laps").accessibilityValue("\(f.laps)")
-            VStack(alignment: .leading, spacing: 6) { Label("Rivals", systemImage: "person.3.fill").font(.round(15, .bold)).opacity(0.85)
-                HStack(spacing: 6) { ForEach(FreeRace.Rivals.allCases, id: \.rawValue) { r in let on = r == f.rivals
-                    Button { if !on { app.freeStep(.rivals, r.rawValue - f.rivals.rawValue) } } label: { VStack(spacing: 6) { Image(systemName: ["person.slash.fill", "tortoise.fill", "figure.run", "hare.fill", "crown.fill"][r.rawValue]).font(.system(size: 20, weight: .bold)).frame(height: 24); Text(r.title).font(.round(13, .bold)).lineLimit(1).minimumScaleFactor(0.8) }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity).background(on ? AnyShapeStyle(app.tint.opacity(0.85)) : AnyShapeStyle(.white.opacity(0.08)), in: .rect(cornerRadius: 16)).contentShape(.rect(cornerRadius: 16)) }
-                    .buttonStyle(.plain).modifier(HoverLight()).accessibilityAddTraits(on ? .isSelected : []) } }
-            }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(focus && app.freeRow == .rivals ? 0.16 : 0.07), in: .rect(cornerRadius: 20))
+    /// Two rows, one over the other, so up and down pick the row and left and right change it. Every choice shows, and any can be clicked.
+    private var race: some View { let f = app.free
+        return VStack(spacing: 10) {
+            row(.laps, "Laps", "flag.checkered") { ForEach(FreeRace.lapRange, id: \.self) { n in
+                choice(n == f.laps, n == 1 ? "1 lap" : "\(n) laps", { app.freeStep(.laps, n - f.laps) }) { Text("\(n)").font(.round(c ? 18 : 21, .black).monospacedDigit()) } } }
+            row(.rivals, "Rivals", "person.3.fill") { ForEach(FreeRace.Rivals.allCases, id: \.rawValue) { r in
+                choice(r == f.rivals, r.title, { app.freeStep(.rivals, r.rawValue - f.rivals.rawValue) }) { HStack(spacing: 7) { Image(systemName: ["person.slash.fill", "tortoise.fill", "figure.run", "hare.fill", "crown.fill"][r.rawValue]).font(.system(size: c ? 14 : 17, weight: .bold)); Text(r.title).font(.round(c ? 13 : 15, .bold)).lineLimit(1).minimumScaleFactor(0.7) }.padding(.horizontal, 6) } } }
         }
     }
-    private func stepper(_ s: String, _ label: String, _ ok: Bool, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Image(systemName: s).font(.system(size: 20, weight: .heavy)).frame(width: c ? 52 : 56, height: c ? 52 : 56).background(.white.opacity(0.14), in: .circle).contentShape(.circle) }.buttonStyle(.plain).modifier(HoverLight()).disabled(!ok).opacity(ok ? 1 : 0.35).accessibilityLabel(label)
+    private func row<V: View>(_ r: FreeRow, _ t: String, _ s: String, @ViewBuilder _ v: () -> V) -> some View { let on = app.focusShown && app.freeRow == r
+        return HStack(spacing: 6) { Label(t, systemImage: s).font(.round(15, .bold)).opacity(on ? 1 : 0.8).frame(width: c ? 96 : 118, alignment: .leading).padding(.leading, 8); v() }
+            .padding(5).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(on ? 0.14 : 0.06), in: .rect(cornerRadius: 20)).overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(on ? 0.95 : 0), lineWidth: 3) }
+            .contentShape(.rect(cornerRadius: 20)).onContinuousHover { if case .active = $0 { app.point(free: r) } }.accessibilityElement(children: .contain).accessibilityLabel(t)
     }
-    /// Next and Start, beside the steps. A drawing's own Rename and Delete are on its card.
-    private var actions: some View { let p = app.freePage, needsDrawing = app.free.draw && app.drawingChosen == nil
+    private func choice<V: View>(_ on: Bool, _ label: String, _ act: @escaping () -> Void, @ViewBuilder _ v: () -> V) -> some View {
+        Button(action: act) { v().frame(maxWidth: .infinity, maxHeight: .infinity).background(on ? AnyShapeStyle(app.tint.opacity(0.9)) : AnyShapeStyle(.white.opacity(0.08)), in: .rect(cornerRadius: 15)).contentShape(.rect(cornerRadius: 15)) }
+            .buttonStyle(.plain).modifier(HoverLight()).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
+    }
+    /// The coloured button is always the one Return or A presses, and carries its key: Next, then Start. Start is there on every page for a click.
+    private var actions: some View { let p = app.freePage, new = app.freeDrawNew
         return HStack(spacing: 10) {
-            if p != .race { Button { app.showFreePage(FreePage(rawValue: p.rawValue + 1)!) } label: { Label("Next", systemImage: "arrow.right").labelStyle(TrailingIcon()).font(.round(17, .heavy)).padding(.horizontal, 22).frame(height: tap(46)).background(.white.opacity(0.16), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight()) }
-            Button { app.startFree() } label: { Label(needsDrawing ? "Draw a track" : "Start", systemImage: needsDrawing ? "scribble" : "flag.checkered").font(.round(18, .heavy)).padding(.horizontal, 26).frame(height: tap(46)).background(app.tint, in: .capsule)
-                .overlay { Capsule().strokeBorder(.white, lineWidth: app.focusShown && app.freeRow == .start ? 3 : 0) }.opacity(blocked ? 0.5 : 1).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight())
-                .onContinuousHover { if case .active = $0 { app.point(free: .start) } }
+            if p == .race || !(p == .track && new) { button(new ? "Draw a track" : "Start", new ? "scribble" : "flag.checkered", main: p == .race, dim: blocked) { app.startFree() } }
+            if p != .race { button(p == .track && new ? "Draw a track" : "Next", p == .track && new ? "scribble" : "arrow.right", main: true, dim: p == .track && misfit) { app.freeConfirm() } }
         }.fixedSize()
+    }
+    private func button(_ t: String, _ s: String, main: Bool, dim: Bool, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { HStack(spacing: 9) { Image(systemName: s); Text(t); if main && app.focusShown { Hint(.confirm, size: 0.85) } }.font(.round(17, .heavy)).padding(.horizontal, main ? 20 : 18).frame(height: tap(46)).background(main ? AnyShapeStyle(app.tint) : AnyShapeStyle(.white.opacity(0.16)), in: .capsule).opacity(dim ? 0.5 : 1).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight())
     }
     @ViewBuilder private func edits(_ d: DrawnTrack) -> some View {
         Button { naming = d.name; renaming = d.id } label: { Label("Rename", systemImage: "pencil") }
         Button(role: .destructive) { deleting = d } label: { Label("Delete", systemImage: "trash") }
     }
     private var blocked: Bool { guard app.free.draw, let d = app.drawingChosen else { return false }; return app.fit(d.id, app.worldIndex) != .fits }
+    /// The chosen drawing can't be raced here at all, rather than still being checked.
+    private var misfit: Bool { guard app.free.draw, let d = app.drawingChosen, case .no = app.fit(d.id, app.worldIndex) else { return false }; return true }
     /// Why the chosen drawing can't be raced in this world, if it can't.
     private var worldNote: String? {
         guard app.free.draw, let d = app.drawingChosen else { return nil }
         switch app.fit(d.id, app.worldIndex) { case .fits: return nil; case .checking: return "Fitting your track to this world…"; case .no(let why): return "Doesn't fit \(app.theme.name): \(why.prefix(1).lowercased() + why.dropFirst())" }
     }
 }
-struct TrailingIcon: LabelStyle { func makeBody(configuration: Configuration) -> some View { HStack(spacing: 8) { configuration.title; configuration.icon } } }
 /// A drawing's loop, fitted to its card.
 struct Outline: View { let points: [SIMD2<Float>], tint: Color
     var body: some View { Canvas { g, size in
@@ -206,8 +212,8 @@ struct FreeResultsView: View { let o: Outcome; @Environment(AppModel.self) var a
                             .font(.round(18, .semibold)).padding(.horizontal, 14).frame(height: 40).background(.white.opacity(i == best && (laps.count > 1 || record) ? 0.14 : 0.06), in: .rect(cornerRadius: 14)) } }
                     HStack { Text("Total").font(.round(18)); Spacer(); Text(timeText(o.time ?? laps.reduce(0, +))).font(.round(26, .black).monospacedDigit()) }.padding(.horizontal, 14)
                     HStack(spacing: 12) {
-                        Button { app.leaveRace() } label: { Text("Done").font(.round(17, .bold)).frame(maxWidth: .infinity).frame(height: tap(48)).background(.white.opacity(0.14), in: .capsule) }.buttonStyle(.plain)
-                        Button { app.playNext() } label: { Label("Race again", systemImage: "arrow.clockwise").font(.round(17, .heavy)).frame(maxWidth: .infinity).frame(height: tap(48)).background(app.tint, in: .capsule) }.buttonStyle(.plain)
+                        Button { app.leaveRace() } label: { HStack(spacing: 8) { Text("Done"); if app.focusShown { Hint(.back) } }.font(.round(17, .bold)).frame(maxWidth: .infinity).frame(height: tap(48)).background(.white.opacity(0.14), in: .capsule) }.buttonStyle(.plain)
+                        Button { app.playNext() } label: { HStack(spacing: 8) { Text("Race again"); if app.focusShown { Hint(.confirm) } else { Image(systemName: "arrow.clockwise") } }.font(.round(17, .heavy)).frame(maxWidth: .infinity).frame(height: tap(48)).background(app.tint, in: .capsule) }.buttonStyle(.plain)
                     }
                 }.foregroundStyle(.white).padding(24).frame(width: 420).panel(34).measured("free-results-panel").padding(.trailing, Bar.side(app.compact)).safeEven(app)
             }

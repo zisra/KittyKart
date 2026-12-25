@@ -28,8 +28,8 @@ struct CoinIcon: View { var size: CGFloat = 22; var body: some View { Art.image(
 struct StarRow: View { let filled: Int; var size: CGFloat = 16
     var body: some View { HStack(spacing: size*0.16) { ForEach(0..<3, id: \.self) { i in Image(systemName: "star.fill").font(.system(size: size, weight: .bold)).foregroundStyle(i < filled ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0xFFF0A0), Color(hex: 0xFFB52E)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(.white.opacity(0.22))).shadow(color: i < filled ? Color(hex: 0xFFB52E).opacity(0.6) : .clear, radius: size*0.25) } } .accessibilityElement().accessibilityLabel("\(filled) of 3 stars") } }
 
-struct Keycap: View { let label: String; init(_ l: String) { label = l }
-    var body: some View { Text(label).font(.round(12, .semibold)).foregroundStyle(.white).padding(.horizontal, 8).frame(minWidth: 26, minHeight: 24).background(.white.opacity(0.16), in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.35), lineWidth: 1) } } }
+struct Keycap: View { let label: String, ink: Color; init(_ l: String, ink: Color = .white) { label = l; self.ink = ink }
+    var body: some View { Text(label).font(.round(12, .semibold)).foregroundStyle(ink).padding(.horizontal, 8).frame(minWidth: 26, minHeight: 24).background(ink.opacity(0.16), in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(ink.opacity(0.35), lineWidth: 1) } } }
 
 /// A side to side wobble each time `n` goes up by one. `on` only scales it, so moving the selection from one row to another never plays it.
 struct Shake: GeometryEffect { var n: CGFloat; var on = true; var animatableData: CGFloat { get { n } set { n = newValue } }

@@ -4,6 +4,7 @@ import SceneKit
 enum Screen { case home, worlds, garage, race, results, free }
 enum GarageTab: Int, CaseIterable { case racers, karts, paint, trails
     var title: String { ["Racers", "Karts", "Paint", "Trails"][rawValue] }
+    var columns: Int { [3, 4, 4, 3][rawValue] }   // of its grid, on screen and under the arrows
     var symbol: String { ["person.2.fill", "car.side.fill", "paintbrush.fill", "sparkles"][rawValue] } }
 struct Popup: Identifiable, Equatable {
     let id: UUID
@@ -210,7 +211,7 @@ struct Popup: Identifiable, Equatable {
         withAnimation(Motion.of(.spring(duration: 0.32, bounce: 0.12))) { screen = s; settings = false }
         if leaving == .garage { unlock = nil; wearSaved() }
         if s == .worlds { eventIndex = save.nextEvent(in: worldIndex) }
-        if s == .free { if !save.worldOpen(worldIndex) { worldIndex = save.world }; freeIndex = 0; if free.drawn.map({ id in !drawings.contains { $0.id == id } }) == true { free.drawn = drawings.last?.id }; showFree() }
+        if s == .free { if !save.worldOpen(worldIndex) { worldIndex = save.world }; freePage = .world; freeRow = .laps; if free.drawn.map({ id in !drawings.contains { $0.id == id } }) == true { free.drawn = drawings.last?.id }; showFree() }
         let shot: MenuShot = s == .garage ? garageShot : s == .worlds || s == .free ? .flyby : .hero; game.run { $0.shot = shot }; syncTint()
     }
     func selectWorld(_ i: Int) { guard i != worldIndex, Theme.all.indices.contains(i) else { return }; withAnimation(Motion.of(.spring(duration: 0.26, bounce: 0.15))) { worldIndex = i; eventIndex = save.nextEvent(in: i) }; browse() }
@@ -335,6 +336,15 @@ struct Popup: Identifiable, Equatable {
     private func wearSaved() { picks = [save.racer, save.kart ?? 0, save.paint, save.trail]; equip(); syncTint() }
     func pick(_ i: Int) { let n = [Racer.all.count, Chassis.all.count, Paint.all.count, Trail.all.count][tab.rawValue]; let j = (i + n) % n; guard j != picks[tab.rawValue] else { return }; withAnimation(Motion.of(.spring(duration: 0.14, bounce: 0.15))) { picks[tab.rawValue] = j }
         if owned { confirmPick() }; equip(); syncTint() }
+    /// The arrows and the stick move through the grid as it's drawn, and stop at its edges. A short last row is reached from any column.
+    func pickMove(_ k: Key) {
+        let n = [Racer.all.count, Chassis.all.count, Paint.all.count, Trail.all.count][tab.rawValue], i = picks[tab.rawValue], c = tab.columns
+        switch k { case .left: if i > 0 { pick(i - 1) }; case .right: if i + 1 < n { pick(i + 1) }; case .up: if i >= c { pick(i - c) }; case .down: if i/c < (n - 1)/c { pick(min(n - 1, i + c)) }; default: break }
+    }
+    /// Q and E, or the shoulder buttons: the tab, page or world beside this one.
+    func turn(_ d: Int) {
+        switch screen { case .garage: setTab(GarageTab(rawValue: (tab.rawValue + d + 4) % 4)!); case .free: if !drawing, let p = FreePage(rawValue: freePage.rawValue + d) { showFreePage(p) }; case .worlds: selectWorld(worldIndex + d); default: break }
+    }
     func setTab(_ t: GarageTab) { guard t != tab else { return }; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.15))) { tab = t }; let shot = garageShot; game.run { $0.shot = shot } }
     /// Trails are shown from behind, streaming. Everything else goes on the turntable.
     private var garageShot: MenuShot { tab == .trails ? .trail : .garage }
@@ -374,41 +384,56 @@ struct Popup: Identifiable, Equatable {
     // MARK: Free race
 
     var free = FreeRace()
-    var freeIndex = 0
-    /// The rows on the Free race screen, in order: the drawing row only when drawing.
-    var freeRows: [FreeRow] { FreeRow.allCases.filter { $0 != .drawing || free.draw } }
-    var freeRow: FreeRow { freeRows[min(freeIndex, freeRows.count - 1)] }
+    /// Free race comes in three pages: the world, then the track, then the laps and rivals. Confirm goes on to the next, back goes to the one before.
+    private(set) var freePage = FreePage.world
+    /// The row the arrows change on the last page. The other pages are one line of cards, where the lit card is the choice.
+    var freeRow = FreeRow.laps
     /// True while a drawing's name is being typed, so letters go to the box and not to the game.
     var typing = false
     /// Worlds you've opened: free races come only in these.
     var openWorlds: [Int] { Theme.all.indices.filter(save.worldOpen) }
     var drawings: [DrawnTrack] { save.drawn ?? [] }
     var drawingChosen: DrawnTrack? { free.drawn.flatMap { id in drawings.first { $0.id == id } } }
-    func freeStep(_ r: FreeRow, _ d: Int) {
-        switch r {
-        case .world: let o = openWorlds, i = o.firstIndex(of: worldIndex) ?? 0; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = o[(i + d + o.count) % o.count] }
-        case .layout: withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.draw.toggle(); if free.draw && free.drawn == nil { free.drawn = drawings.last?.id } }
-        case .drawing: let ids: [UUID?] = drawings.map(\.id) + [nil], i = ids.firstIndex(of: free.drawn) ?? 0; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.drawn = ids[(i + d + ids.count) % ids.count] }
-        case .laps: free.laps = min(FreeRace.lapRange.upperBound, max(FreeRace.lapRange.lowerBound, free.laps + d))
-        case .rivals: let n = FreeRace.Rivals.allCases.count; free.rivals = FreeRace.Rivals(rawValue: (free.rivals.rawValue + d + n) % n)!
-        case .start: return
+    /// Left and right on the worlds and tracks: the next card along, chosen at once and shown behind. The last track card is a new drawing.
+    func freeMove(_ d: Int) {
+        func next(_ i: Int, _ n: Int) -> Int { min(n - 1, max(0, i + d)) } // a line of cards stops at its ends, as on the worlds screen
+        switch freePage {
+        case .world: let o = openWorlds, w = o[next(o.firstIndex(of: worldIndex) ?? 0, o.count)]; guard w != worldIndex else { return }; withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = w }
+        case .track: let ids: [UUID?] = drawings.map(\.id) + [nil], n = ids.count + 1, was = free.draw ? 1 + (ids.firstIndex(of: free.drawn) ?? 0) : 0, i = next(was, n); guard i != was else { return }
+            withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.draw = i > 0; if i > 0 { free.drawn = ids[i - 1] } }
+        case .race: freeStep(freeRow, d); return
         }
         sound?.play(.click); showFree()
     }
-    /// Free race comes in three pages: the world, then the track, then the laps and rivals. The page shown is the one holding the chosen row,
-    /// so arrows and a controller still step row by row, and a finger moves page by page.
-    var freePage: FreePage { switch freeRow { case .world: return .world; case .layout, .drawing: return .track; default: return .race } }
-    func showFreePage(_ p: FreePage) { let r: FreeRow = p == .world ? .world : p == .track ? (free.draw ? .drawing : .layout) : .laps
-        guard let i = freeRows.firstIndex(of: r), i != freeIndex else { return }; withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.12))) { freeIndex = i } }
+    /// More or less of a row on the last page. Both rows show every choice, so they stop at their ends.
+    func freeStep(_ r: FreeRow, _ d: Int) {
+        let was = free
+        switch r {
+        case .laps: free.laps = min(FreeRace.lapRange.upperBound, max(FreeRace.lapRange.lowerBound, free.laps + d))
+        case .rivals: free.rivals = FreeRace.Rivals(rawValue: min(FreeRace.Rivals.allCases.count - 1, max(0, free.rivals.rawValue + d)))!
+        }
+        if free != was { sound?.play(.click) }
+    }
+    func showFreePage(_ p: FreePage) { guard p != freePage else { return }; withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.12))) { freePage = p } }
+    /// Esc, B and the back button: the page before, and from the first one, home.
+    func freeBack() { if let p = FreePage(rawValue: freePage.rawValue - 1) { showFreePage(p) } else { go(.home) } }
+    /// The new drawing's card is the one lit.
+    var freeDrawNew: Bool { free.draw && drawingChosen == nil }
     /// A world's card: picks it and goes on to the tracks.
     func freeWorld(_ w: Int) { guard save.worldOpen(w) else { refuse(); return }
         if w != worldIndex { withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { worldIndex = w }; sound?.play(.click); showFree() }; showFreePage(.track) }
     /// A track's card: the world's own (nil) or a drawing. Goes on to the laps and rivals, unless the drawing doesn't fit this world.
     func freeTrack(_ d: UUID?) {
         if (d == nil && free.draw) || (d != nil && (!free.draw || free.drawn != d)) { withAnimation(Motion.of(.spring(duration: 0.2, bounce: 0.1))) { free.draw = d != nil; if let d { free.drawn = d } }; sound?.play(.click); showFree() }
-        if let d, case .no = fit(d, worldIndex) { freeIndex = freeRows.firstIndex(of: .drawing) ?? freeIndex; return }; showFreePage(.race) }
-    /// Return or A on the Free race screen.
-    func freeConfirm() { if freeRow == .drawing && free.drawn == nil { openDrawing() } else { startFree() } }
+        if let d, case .no = fit(d, worldIndex) { return }; showFreePage(.race) }
+    /// Return, Space or A on the Free race screen: on to the next page, and from the last one, the race.
+    func freeConfirm() {
+        switch freePage {
+        case .world: showFreePage(.track)
+        case .track: if freeDrawNew { openDrawing() } else if let d = drawingChosen, free.draw, case .no = fit(d.id, worldIndex) { refuse() } else { showFreePage(.race) }
+        case .race: startFree()
+        }
+    }
     func startFree() {
         guard !curtain, save.worldOpen(worldIndex) else { refuse(); return }
         if free.draw { guard let d = drawingChosen else { openDrawing(); return }; guard case .fits = fit(d.id, worldIndex) else { refuse(); return } }
@@ -477,7 +502,7 @@ struct Popup: Identifiable, Equatable {
                 let d = DrawnTrack(name: "My track \(n)", points: pts); self.save.drawn = self.drawings + [d]; self.store()
                 for (w, r) in found { let k = "\(d.id) \(w)"; switch r { case .success(let t): self.fitted[k] = t; self.fits[k] = .fits; case .failure(let p): self.fits[k] = .no(p.text) } }
                 withAnimation(Motion.of(.spring(duration: 0.3, bounce: 0.15))) { self.free.draw = true; self.free.drawn = d.id; if self.fit(d.id, here) != .fits { self.worldIndex = ok.0 } }
-                self.sound?.play(.buy); self.closeDrawing(); self.freeIndex = self.freeRows.firstIndex(of: self.fit(d.id, self.worldIndex) == .fits ? .laps : .drawing) ?? 0; self.showFree() // drawn: on to the laps and rivals
+                self.sound?.play(.buy); self.closeDrawing(); self.freeRow = .laps; self.showFreePage(self.fit(d.id, self.worldIndex) == .fits ? .race : .track); self.showFree() // drawn: on to the laps and rivals
             }
         }
     }
@@ -508,6 +533,7 @@ struct Popup: Identifiable, Equatable {
         if screen == .race && !paused && outcome == nil {
             if k == .back { if down { setPaused(true) }; return true }
             if k == .confirm, lesson != nil { if down { skipLesson() }; return true }
+            if k == .prev || k == .next { return true }
             if k == .restart { down ? holdRestart() : cancelRestart(); return true }
             down ? game.press(k) : game.release(k); return true
         }
@@ -517,12 +543,13 @@ struct Popup: Identifiable, Equatable {
         if askingReset { switch k { case .left, .right, .up, .down: resetIndex = 1 - resetIndex; case .back: cancelReset(); default: if yes { resetIndex == 1 ? resetGame() : cancelReset() } }; return true }
         if settings { settingsKey(k, yes); return true }
         if paused { switch k { case .up: pauseIndex = (pauseIndex + 3) % 4; case .down: pauseIndex = (pauseIndex + 1) % 4; case .back: setPaused(false); case .restart: restart(); default: if yes { pauseAction(pauseIndex) } }; return true }
+        if k == .prev || k == .next { turn(k == .next ? 1 : -1); return true }
         switch screen {
         case .home: if k == .up { homeIndex = (homeIndex + 3) % 4 } else if k == .down { homeIndex = (homeIndex + 1) % 4 } else if compact && k == .right { homeIndex = 0 } else if compact && k == .left && homeIndex == 0 { homeIndex = 1 } else if yes { homeAction(homeIndex) } // on a phone Race stands on the right, apart
-        case .free: let n = freeRows.count; if drawing { if k == .back { closeDrawing() } else if yes { finishDrawing() }; break }
-            switch k { case .up: freeIndex = (freeIndex + n - 1) % n; case .down: freeIndex = (freeIndex + 1) % n; case .left, .right: if freeRow != .start { freeStep(freeRow, k == .left ? -1 : 1) }; case .back: go(.home); default: if yes { freeConfirm() } }
+        case .free: if drawing { if k == .back { closeDrawing() } else if yes { finishDrawing() }; break }
+            switch k { case .up: freeRow = .laps; case .down: if freePage == .race { freeRow = .rivals }; case .left, .right: freeMove(k == .left ? -1 : 1); case .back: freeBack(); default: if yes { freeConfirm() } }
         case .worlds: switch k { case .left: selectWorld(worldIndex - 1); case .right: selectWorld(worldIndex + 1); case .up: selectEvent(eventIndex - 1); case .down: selectEvent(eventIndex + 1); case .back: go(.home); default: if yes { startEvent() } }
-        case .garage: switch k { case .left: pick(picks[tab.rawValue] - 1); case .right: pick(picks[tab.rawValue] + 1); case .up: setTab(GarageTab(rawValue: (tab.rawValue + 3) % 4)!); case .down: setTab(GarageTab(rawValue: (tab.rawValue + 1) % 4)!); case .back: go(.home); default: if yes { confirmPick() } }
+        case .garage: switch k { case .left, .right, .up, .down: pickMove(k); case .back: go(.home); default: if yes { confirmPick() } }
         case .results: if yes { playNext() } else if k == .restart { startEvent() } else if k == .back { leaveRace() }
         case .race: break
         }
@@ -552,7 +579,7 @@ struct Popup: Identifiable, Equatable {
     func point(settings i: Int) { guard pointing, settings, !controls, !askingReset, settingsIndex != i else { return }; settingsIndex = i }
     func homeAction(_ i: Int) { homeIndex = i; switch i { case 0: go(.worlds); case 1: go(.free); case 2: go(.garage); default: setSettings(true) } }
     /// Pointing at a menu row moves the same highlight the arrow keys do.
-    func point(free r: FreeRow) { guard pointing, screen == .free, !settings, !curtain, !drawing, let i = freeRows.firstIndex(of: r), freeIndex != i else { return }; freeIndex = i }
+    func point(free r: FreeRow) { guard pointing, screen == .free, !settings, !curtain, !drawing, freeRow != r else { return }; freeRow = r }
     func point(home i: Int) { guard pointing, screen == .home, !settings, !curtain, homeIndex != i else { return }; homeIndex = i }
     func point(pause i: Int) { guard pointing, paused, !settings, !curtain, pauseIndex != i else { return }; pauseIndex = i }
     func pauseAction(_ i: Int) { pauseIndex = i; switch i { case 0: setPaused(false); case 1: restart(); case 2: setSettings(true); default: leaveRace() } }

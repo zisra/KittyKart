@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { withAnimation(.easeOut(duration: 0.8)) { self.model.curtain = false } }
         if let tour { switch CommandLine.arguments[1] { case "--keys": DevTools.keys(self, tour); case "--sizes": DevTools.sizes(self, tour); case "--audit": DevTools.audit(self, tour); case "--tank": DevTools.tank(self, tour); default: DevTools.tour(self, tour) } }
     }
-    static let keys: [UInt16: Key] = [126: .up, 13: .up, 125: .down, 1: .down, 123: .left, 0: .left, 124: .right, 2: .right, 49: .boost, 36: .confirm, 76: .confirm, 53: .back, 15: .restart, 46: .mute]
+    static let keys: [UInt16: Key] = [126: .up, 13: .up, 125: .down, 1: .down, 123: .left, 0: .left, 124: .right, 2: .right, 49: .boost, 36: .confirm, 76: .confirm, 53: .back, 15: .restart, 46: .mute, 12: .prev, 14: .next]
     /// The keys a race can pick up again after a pause. Shift counts as a key here.
     static let driving: [UInt16: Key] = { var d = keys.filter { [.up, .down, .left, .right, .boost].contains($0.value) }; d[56] = .drift; d[60] = .drift; return d }()
     private func recheckKeys() {
@@ -40,7 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if model.controls { model.pressed = down } else if !model.pressed.isEmpty { model.pressed = [] }
     }
     private func key(_ e: NSEvent) -> Bool {
-        guard window.isKeyWindow, !model.typing else { return false }; track(e); // while a drawing's name is typed, every key is the text box's if e.type == .keyDown, model.padActive { model.padActive = false }
+        guard window.isKeyWindow, !model.typing else { return false }; track(e) // while a drawing's name is typed, every key is the text box's
+        if e.type == .keyDown, model.padActive { model.padActive = false }
         if e.type == .flagsChanged { if e.keyCode == 56 || e.keyCode == 60 { _ = model.key(.drift, down: e.modifierFlags.contains(.shift)) }; return false }
         if e.modifierFlags.contains(.command) || e.modifierFlags.contains(.control) { return false }
         // Globe+F, the standard Mac shortcut. Handled and swallowed here, so the menu can't toggle it a second time.

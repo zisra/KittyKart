@@ -4,9 +4,11 @@ import GameController
 import IOKit.pwr_mgt
 #endif
 
-/// Game controllers: analog steering and pedals, every menu, rumble, and the right button pictures. The game follows whichever was used last, controller or keyboard.
+/// Game controllers: steering, every menu, rumble, and the right button pictures.
+/// Laid out as kart games are, so everything that's held has a finger of its own: the left thumb steers, the right thumb holds A to drive (B brakes),
+/// the right index finger drifts and the left one boosts, on the trigger or the shoulder button, whichever it rests on. The game follows whichever was used last, controller or keyboard.
 final class Pad {
-    enum Button: CaseIterable { case a, b, x, lb, rb, menu, up, down, left, right }
+    enum Button: CaseIterable { case a, b, x, lb, rb, lt, rt, menu, up, down, left, right }
     private unowned let model: AppModel
     private var watching: [NSObjectProtocol] = [], current: GCController?, held: Set<Button> = [], repeats = 0, lastAwake = Date.distantPast
     private let queue = DispatchQueue(label: "rumble"); private var engine: CHHapticEngine?, motor: GCDeviceHaptics?   // both only touched on that queue
@@ -29,35 +31,36 @@ final class Pad {
         current = c; model.padName = c.vendorName ?? "Controller"; let h = c.haptics; queue.async { self.engine = nil; self.motor = h }
         // The controller's own names for its buttons, so a PlayStation one shows a cross and an Xbox one an A
         func s(_ e: GCControllerElement, _ other: String) -> String { e.sfSymbolsName ?? other }
-        model.padSymbols = [.drive: s(g.rightTrigger, "rt.rectangle.roundedtop"), .brake: s(g.leftTrigger, "lt.rectangle.roundedtop"), .steer: s(g.leftThumbstick, "l.joystick"), .drift: s(g.rightShoulder, "rb.rectangle.roundedbottom"), .boost: s(g.buttonA, "a.circle"), .confirm: s(g.buttonA, "a.circle"), .back: s(g.buttonB, "b.circle"), .skip: s(g.buttonX, "x.circle"), .restart: s(g.buttonX, "x.circle"), .pause: s(g.buttonMenu, "line.3.horizontal.circle")]
+        model.padSymbols = [.drive: s(g.buttonA, "a.circle"), .brake: s(g.buttonB, "b.circle"), .steer: s(g.leftThumbstick, "l.joystick"), .drift: s(g.rightTrigger, "rt.rectangle.roundedtop"), .boost: s(g.leftTrigger, "lt.rectangle.roundedtop"), .prev: s(g.leftShoulder, "lb.rectangle.roundedbottom"), .next: s(g.rightShoulder, "rb.rectangle.roundedbottom"), .confirm: s(g.buttonA, "a.circle"), .back: s(g.buttonB, "b.circle"), .skip: s(g.buttonX, "x.circle"), .restart: s(g.buttonX, "x.circle"), .pause: s(g.buttonMenu, "line.3.horizontal.circle")]
     }
     func lose(_ c: GCController) {
-        guard c === current else { return }; held = []; repeats += 1; model.game.axes(steer: 0, gas: 0); for k in [Key.boost, .drift] { model.game.release(k) }
+        guard c === current else { return }; held = []; repeats += 1; model.game.axes(steer: 0, gas: 0); for k in [Key.up, .down, .boost, .drift] { model.game.release(k) }
         let used = model.padActive; current = nil; model.padName = nil; model.padActive = false; if let o = GCController.controllers().first(where: { $0 !== c && $0.extendedGamepad != nil }) { use(o, o.extendedGamepad!) }
         if used { model.setPaused(true) }   // a flat battery shouldn't cost a race
     }
 
     private var racing: Bool { model.screen == .race && !model.paused && model.outcome == nil }
-    private static func driving(_ b: Button) -> Key? { switch b { case .a: .boost; case .b, .lb, .rb: .drift; default: nil } }
-    /// Drifting carries on through a pause if the button is still down. Boost doesn't, because the same button chooses Resume.
-    var stillHeld: Set<Key> { Set(held.compactMap(Pad.driving)).subtracting([.boost]) }
+    private static func driving(_ b: Button) -> Key? { switch b { case .a: .up; case .b: .down; case .rt, .rb: .drift; case .lt, .lb: .boost; default: nil } }
+    /// What's still held when a pause ends carries on: A chooses Resume, and keeping it down drives off. The brake doesn't, because B closes the menu too.
+    var stillHeld: Set<Key> { Set(held.compactMap(Pad.driving)).subtracting([.down]) }
 
     func read(_ g: GCExtendedGamepad, from c: GCController) {
         let x = g.leftThumbstick.xAxis.value, y = g.leftThumbstick.yAxis.value, dx = g.dpad.xAxis.value, dy = g.dpad.yAxis.value
         func curve(_ v: Float) -> Float { let a = clamp((abs(v) - 0.12)/0.82, 0, 1); return pow(a, 1.35)*(v < 0 ? -1 : 1) } // a small dead zone, then gentle near the middle
-        let steer = abs(dx) > 0.5 ? (dx > 0 ? -1 : 1) : -curve(x), gas = clamp(g.rightTrigger.value*1.15 - 0.08, 0, 1) - clamp(g.leftTrigger.value*1.15 - 0.08, 0, 1)
+        let steer = abs(dx) > 0.5 ? (dx > 0 ? -1 : 1) : -curve(x)
         var now: Set<Button> = []; func on(_ b: Button, _ v: Bool) { if v { now.insert(b) } }; func past(_ b: Button, _ v: Float) -> Bool { v > (held.contains(b) ? 0.35 : 0.6) }
         on(.a, g.buttonA.isPressed); on(.b, g.buttonB.isPressed); on(.x, g.buttonX.isPressed); on(.lb, g.leftShoulder.isPressed); on(.rb, g.rightShoulder.isPressed); on(.menu, g.buttonMenu.isPressed)
+        func pulled(_ b: Button, _ v: Float) -> Bool { v > (held.contains(b) ? 0.15 : 0.3) }; on(.lt, pulled(.lt, g.leftTrigger.value)); on(.rt, pulled(.rt, g.rightTrigger.value)) // a trigger answers early in its pull, and doesn't flicker
         let flat = abs(x) > abs(y); on(.left, past(.left, max(-dx, flat ? -x : 0))); on(.right, past(.right, max(dx, flat ? x : 0))); on(.up, past(.up, max(dy, flat ? 0 : y))); on(.down, past(.down, max(-dy, flat ? 0 : -y)))
         let pressed = now.subtracting(held), let_go = held.subtracting(now); held = now
-        if !pressed.isEmpty || abs(steer) > 0.1 || abs(gas) > 0.1 {
+        if !pressed.isEmpty || abs(steer) > 0.1 {
             if c !== current { use(c, g) }; if !model.padActive { model.padActive = true }
             // macOS doesn't count a controller as someone using the Mac, so the screen would go to sleep mid-race
             #if os(macOS)
             if Date().timeIntervalSince(lastAwake) > 20 { lastAwake = Date(); var id = IOPMAssertionID(0); IOPMAssertionDeclareUserActivity("Playing with a controller" as CFString, kIOPMUserActiveLocal, &id) }
             #endif
         }
-        model.game.axes(steer: steer, gas: gas)
+        model.game.axes(steer: steer, gas: 0)
         for b in let_go { if let k = Pad.driving(b), !held.contains(where: { Pad.driving($0) == k }) { model.game.release(k) } }
         for b in pressed { press(b) }
         if held.isDisjoint(with: [.up, .down, .left, .right]) { repeats += 1 }
@@ -67,7 +70,8 @@ final class Pad {
         switch b {
         case .a: _ = model.key(.confirm, down: true); case .b: _ = model.key(.back, down: true); case .menu: if model.paused { _ = model.key(.back, down: true) }
         case .x: if model.screen == .results { _ = model.key(.restart, down: true) }
-        case .lb, .rb: if model.screen == .garage, !model.settings { _ = model.key(b == .lb ? .up : .down, down: true) }
+        case .lb, .rb: _ = model.key(b == .lb ? .prev : .next, down: true)
+        case .lt, .rt: break
         default: move(b)
         }
     }

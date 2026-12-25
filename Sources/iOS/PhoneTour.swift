@@ -112,7 +112,7 @@ import GameController
             await snap("pad-home"); m.homeIndex = 0; await press(g.buttonA); check(m.screen == .worlds, "A opens the worlds"); await snap("pad-worlds")
             await press(g.buttonB); check(m.screen == .home, "B goes back"); m.homeIndex = 0; await press(g.buttonA)
             await press(g.buttonA); await wait(7); check(m.screen == .race && m.game.phase == .racing, "A starts the race")
-            g.rightTrigger.setValue(1); read(); await wait(2); check(m.hud.speed > 20, "the trigger drives"); await snap("pad-race")
+            g.buttonA.setValue(1); read(); await wait(2); check(m.hud.speed > 20, "A drives"); await snap("pad-race"); g.buttonA.setValue(0); read()
             m.setPaused(true); await wait(0.8); await snap("pad-paused"); check(m.padSymbol(.boost) != nil, "the hints show the controller's buttons"); await press(g.buttonA); check(!m.paused, "A resumes")
             await wait(1); c.pad.lose(vc); await wait(1)
             check(m.paused && !m.padActive && m.touchActive, "losing it mid-race pauses, and the touch controls come back"); await snap("pad-unplugged")
