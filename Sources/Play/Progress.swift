@@ -84,6 +84,8 @@ struct Save: Codable {
     var look: Int?   // which Look; nil is the first, Soft Plush
     var drawn: [DrawnTrack]?   // tracks the player drew, for Free race; nil in saves from before drawing
     var assist: Bool?          // steering assist; nil is on for touch screens, off elsewhere
+    var padTriggers: Bool?     // a controller drives with its triggers, as realistic racers do; nil is A, as kart games do
+    var discord: Bool?         // show the race on the player's Discord profile; nil is off, so nobody shares without choosing to
     var touch: TouchPrefs?     // the touch controls' own options, on iPhone and iPad
 
     var kart: Int?, karts: Set<Int>?, taught: Bool?   // `taught`: the first race's lesson is over

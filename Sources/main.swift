@@ -4,7 +4,7 @@ import SceneKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    var window: NSWindow!, model: AppModel!, tour: String?, menus: MenuBar!, pad: Pad!
+    var window: NSWindow!, model: AppModel!, tour: String?, menus: MenuBar!, pad: Pad!, discord: Discord?
     private var down: Set<UInt16> = []   // keys the player is physically holding
     func applicationDidFinishLaunching(_ n: Notification) {
         let save = tour == nil ? Save.load() : DevTools.tourSave()
@@ -19,16 +19,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.acceptsMouseMovedEvents = true; NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] e in if let self, e.window === self.window { self.model.pointerMoved(e.locationInWindow) }; return e }
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] e in self?.key(e) == true ? nil : e }
         menus = MenuBar(self); NSApp.mainMenu = menus.bar
-        pad = Pad(model, live: tour == nil); model.stillHeld = { [weak self] in Set((self?.down ?? []).compactMap { AppDelegate.driving[$0] }).union(self?.pad.stillHeld ?? []) }
+        pad = Pad(model, live: tour == nil); if tour == nil { discord = Discord(model) }; model.stillHeld = { [weak self] in Set((self?.down ?? []).compactMap { AppDelegate.driving[$0] }).union(self?.pad.stillHeld ?? []) }
         func motion() { model.calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }; motion(); NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { _ in motion() }
         // While a menu is open, or another window is in front, key releases go elsewhere. Afterwards, ask the keyboard itself.
         NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in self?.recheckKeys() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { withAnimation(.easeOut(duration: 0.8)) { self.model.curtain = false } }
         if let tour { switch CommandLine.arguments[1] { case "--keys": DevTools.keys(self, tour); case "--sizes": DevTools.sizes(self, tour); case "--audit": DevTools.audit(self, tour); case "--tank": DevTools.tank(self, tour); default: DevTools.tour(self, tour) } }
     }
-    static let keys: [UInt16: Key] = [126: .up, 13: .up, 125: .down, 1: .down, 123: .left, 0: .left, 124: .right, 2: .right, 49: .boost, 36: .confirm, 76: .confirm, 53: .back, 15: .restart, 46: .mute]
+    static let keys: [UInt16: Key] = [126: .up, 13: .up, 125: .down, 1: .down, 123: .left, 0: .left, 124: .right, 2: .right, 49: .boost, 36: .confirm, 76: .confirm, 53: .back, 15: .restart, 46: .mute, 12: .prev, 14: .next, 8: .look]
     /// The keys a race can pick up again after a pause. Shift counts as a key here.
-    static let driving: [UInt16: Key] = { var d = keys.filter { [.up, .down, .left, .right, .boost].contains($0.value) }; d[56] = .drift; d[60] = .drift; return d }()
+    static let driving: [UInt16: Key] = { var d = keys.filter { [.up, .down, .left, .right, .boost, .look].contains($0.value) }; d[56] = .drift; d[60] = .drift; return d }()
     private func recheckKeys() {
         for c in down where !CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(c)) { down.remove(c); model.pressed.remove(c); if let k = AppDelegate.driving[c] { model.game.release(k) } }
     }
@@ -40,7 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if model.controls { model.pressed = down } else if !model.pressed.isEmpty { model.pressed = [] }
     }
     private func key(_ e: NSEvent) -> Bool {
-        guard window.isKeyWindow, !model.typing else { return false }; track(e); // while a drawing's name is typed, every key is the text box's if e.type == .keyDown, model.padActive { model.padActive = false }
+        guard window.isKeyWindow, !model.typing else { return false }; track(e) // while a drawing's name is typed, every key is the text box's
+        if e.type == .keyDown, model.padActive { model.padActive = false }
         if e.type == .flagsChanged { if e.keyCode == 56 || e.keyCode == 60 { _ = model.key(.drift, down: e.modifierFlags.contains(.shift)) }; return false }
         if e.modifierFlags.contains(.command) || e.modifierFlags.contains(.control) { return false }
         // Globe+F, the standard Mac shortcut. Handled and swallowed here, so the menu can't toggle it a second time.
@@ -63,6 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 let app = NSApplication.shared, args = CommandLine.arguments
 if args.count > 2, ["--assets", "--selftest"].contains(args[1]) { args[1] == "--assets" ? DevTools.assets(args[2]) : DevTools.selftest(args[2]); exit(0) }
 if args.count > 1, args[1] == "--uitest" { var bad = 0; DevTools.interface { print($0 ? "PASS" : "FAIL", $1); if !$0 { bad += 1 } }; print(bad == 0 ? "ALL PASS" : "\(bad) FAILED"); exit(bad == 0 ? 0 : 1) }
+if args.count > 2, args[1] == "--discord" { MainActor.assumeIsolated { DevTools.discordArt(args[2]) }; exit(0) }
+if args.count > 1, args[1] == "--discordtest" { var bad = 0; DevTools.discord { print($0 ? "PASS" : "FAIL", $1); if !$0 { bad += 1 } }; print(bad == 0 ? "ALL PASS" : "\(bad) FAILED"); exit(bad == 0 ? 0 : 1) }
 if args.count > 2, args[1] == "--karts" { DevTools.karts(args[2]); exit(0) }
 if args.count > 2, args[1] == "--dmg" { DevTools.dmg(args[2]); exit(0) }
 if args.count > 2, args[1] == "--sounds" { DevTools.sounds(args[2]); exit(0) }

@@ -29,20 +29,20 @@ struct UnlockView: View { let u: Unlock; @Environment(AppModel.self) var app; @E
                 VStack(spacing: 6) { Text(u.name).font(.round(app.compact ? 42 : 54, .black)); Text(u.detail).font(.round(17, .medium)).opacity(0.85) }.foregroundStyle(.white).scaleEffect(open || calm ? 1 : 0.7).opacity(open ? 1 : 0)
                 HStack(spacing: 12) {
                     Button { app.dismissUnlock() } label: { HStack(spacing: 8) { Text("Later"); Hint(.back) }.font(.round(17)).foregroundStyle(.white).padding(.leading, 22).padding(.trailing, 14).frame(height: tap(52)).background(.white.opacity(0.16), in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight())
-                    Button { app.visit(u.id) } label: { HStack(spacing: 8) { Text("Go there"); Image(systemName: "arrow.right") }.font(.round(17)).foregroundStyle(Color(hex: 0x2A1E44)).padding(.horizontal, 28).frame(height: tap(52)).background(.white, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight(dark: true))
+                    Button { app.visit(u.id) } label: { HStack(spacing: 8) { Text("Go there"); Image(systemName: "arrow.right"); if app.padActive { Hint(.confirm, ink: Color(hex: 0x2A1E44)) } }.font(.round(17)).foregroundStyle(Color(hex: 0x2A1E44)).padding(.horizontal, 28).frame(height: tap(52)).background(.white, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight(dark: true))
                 }.opacity(open ? 1 : 0).padding(.top, 4)
             }.measured("unlock-card")
         }.contentShape(.rect).ignoresSafeArea().onAppear { withAnimation(Motion.of(.spring(duration: 0.9, bounce: 0.2))) { open = true } } }
 }
 
 /// The key or controller button for something, whichever the player is using.
-struct Hint: View { enum Act { case drive, brake, steer, drift, boost, pause, mute, confirm, back, skip, restart }
-    let act: Act; var size: CGFloat = 1; init(_ a: Act, size: CGFloat = 1) { act = a; self.size = size }
+struct Hint: View { enum Act { case drive, brake, steer, drift, boost, pause, mute, confirm, back, skip, restart, prev, next, look }
+    let act: Act; var size: CGFloat = 1, ink = Color.white; init(_ a: Act, size: CGFloat = 1, ink: Color = .white) { act = a; self.size = size; self.ink = ink }   // ink: dark on a white button
     @Environment(AppModel.self) var app
-    private var keys: [String] { switch act { case .drive: ["↑"]; case .brake: ["↓"]; case .steer: ["←","→"]; case .drift: ["shift"]; case .boost: ["space"]; case .pause, .back: ["esc"]; case .mute: ["M"]; case .confirm, .skip: ["return"]; case .restart: ["R"] } }
+    private var keys: [String] { switch act { case .drive: ["↑"]; case .brake: ["↓"]; case .steer: ["←","→"]; case .drift: ["shift"]; case .boost: ["space"]; case .pause, .back: ["esc"]; case .mute: ["M"]; case .confirm, .skip: ["return"]; case .restart: ["R"]; case .prev: ["Q"]; case .next: ["E"]; case .look: ["C"] } }
     var body: some View { Group { if let s = app.padSymbol(act) { Image(systemName: s).font(.system(size: 20, weight: .semibold)) }
         else if app.touchActive { if let s = touch { Image(systemName: s).font(.system(size: 13, weight: .heavy)).foregroundStyle(.white).frame(width: 28, height: 28).background(.white.opacity(0.18), in: .circle).overlay { Circle().strokeBorder(.white.opacity(0.4), lineWidth: 1) } } } // the touch controls' own pictures; buttons on screen need no hint
-        else { HStack(spacing: 5) { ForEach(keys, id: \.self) { Keycap($0) } } } }.scaleEffect(size).fixedSize() }
+        else { HStack(spacing: 5) { ForEach(keys, id: \.self) { Keycap($0, ink: ink) } } } }.scaleEffect(size).fixedSize() }
     /// The picture on the touch control that does this, as drawn in the race.
     private var touch: String? { switch act { case .drive: "arrow.up"; case .brake: "chevron.down"; case .steer: "arrow.left.and.right"; case .drift: "sparkles"; case .boost: "flame.fill"; default: nil } } }
 extension LessonCard {

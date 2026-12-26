@@ -11,15 +11,15 @@ extension View { func arrive(_ t: AnyTransition) -> some View { transition(Motio
 /// One key on the keyboard screen. `codes` are the physical keys that light it up.
 struct KeySpec: Hashable { let label: String; var symbol: String? = nil; let codes: [UInt16]; var width: CGFloat = 40
     static let up = KeySpec(label: "Up arrow", symbol: "arrow.up", codes: [126]), down = KeySpec(label: "Down arrow", symbol: "arrow.down", codes: [125]), left = KeySpec(label: "Left arrow", symbol: "arrow.left", codes: [123]), right = KeySpec(label: "Right arrow", symbol: "arrow.right", codes: [124])
-    static let w = KeySpec(label: "W", codes: [13]), a = KeySpec(label: "A", codes: [0]), s = KeySpec(label: "S", codes: [1]), d = KeySpec(label: "D", codes: [2]), r = KeySpec(label: "R", codes: [15]), m = KeySpec(label: "M", codes: [46]), f = KeySpec(label: "F", codes: [3]), h = KeySpec(label: "H", codes: [4]), q = KeySpec(label: "Q", codes: [12])
+    static let w = KeySpec(label: "W", codes: [13]), a = KeySpec(label: "A", codes: [0]), s = KeySpec(label: "S", codes: [1]), d = KeySpec(label: "D", codes: [2]), r = KeySpec(label: "R", codes: [15]), m = KeySpec(label: "M", codes: [46]), f = KeySpec(label: "F", codes: [3]), h = KeySpec(label: "H", codes: [4]), c = KeySpec(label: "C", codes: [8]), q = KeySpec(label: "Q", codes: [12]), e = KeySpec(label: "E", codes: [14])
     static let shift = KeySpec(label: "shift", codes: [56, 60], width: 72), space = KeySpec(label: "space", codes: [49], width: 120), esc = KeySpec(label: "esc", codes: [53], width: 50), enter = KeySpec(label: "return", codes: [36, 76], width: 72)
     static let command = KeySpec(label: "Command", symbol: "command", codes: [54, 55]), control = KeySpec(label: "Control", symbol: "control", codes: [59, 62]), globe = KeySpec(label: "Globe", symbol: "globe", codes: [63]), option = KeySpec(label: "Option", symbol: "option", codes: [58, 61]), comma = KeySpec(label: ",", codes: [43]), question = KeySpec(label: "?", codes: [44])
     static func digit(_ n: Int) -> KeySpec { KeySpec(label: "\(n)", codes: [[18, 19, 20, 21][n - 1]]) }
 }
 /// Every shortcut in the game. The self-test checks this list against the key handling and the menu bar, so it can't go stale.
 struct Shortcut: Identifiable { let keys: [KeySpec], title: String; var note: String? = nil, covers: [String] = []; var id: String { title }   // covers: the menu items this row stands for
-    static let driving = [Shortcut(keys: [.shift], title: "Drift", note: "Hold through a bend, steering into it. In the air, a trick"), Shortcut(keys: [.space], title: "Boost", note: "Drifts, tricks and coins fill the tank"), Shortcut(keys: [.esc], title: "Pause", covers: ["Pause"]), Shortcut(keys: [.r], title: "Restart", note: "Hold for half a second")]
-    static let menus = [Shortcut(keys: [.enter, KeySpec(label: "space", codes: [49], width: 84)], title: "Choose"), Shortcut(keys: [.esc], title: "Back"), Shortcut(keys: [.r], title: "Race again")]
+    static let driving = [Shortcut(keys: [.shift], title: "Drift", note: "Hold through a bend, steering into it. In the air, a trick"), Shortcut(keys: [.space], title: "Boost", note: "Drifts, tricks and coins fill the tank"), Shortcut(keys: [.c], title: "Look behind"), Shortcut(keys: [.esc], title: "Pause", covers: ["Pause"]), Shortcut(keys: [.r], title: "Restart", note: "Hold for half a second")]
+    static let menus = [Shortcut(keys: [.enter, KeySpec(label: "space", codes: [49], width: 84)], title: "Choose"), Shortcut(keys: [.esc], title: "Back"), Shortcut(keys: [.q, .e], title: "Previous or next tab", note: "In the garage, Free race and worlds"), Shortcut(keys: [.r], title: "Race again")]
     static let app = [Shortcut(keys: [.m], title: "Mute", covers: ["Mute"]), Shortcut(keys: [.globe, .f], title: "Full screen", note: "Or Control-Command-F", covers: ["Enter Full Screen"]), Shortcut(keys: [.command, .comma], title: "Settings", covers: ["Settings…"]), Shortcut(keys: [.command, .question], title: "This screen", covers: ["Kitty Kart Controls"]), Shortcut(keys: [.command, .r], title: "Restart now", covers: ["Restart"]), Shortcut(keys: [.command, .h], title: "Hide", note: "Add Option to hide others", covers: ["Hide Kitty Kart", "Hide Others"]), Shortcut(keys: [.command, .m], title: "Minimize", covers: ["Minimize"]), Shortcut(keys: [.command, .w], title: "Close", covers: ["Close"]), Shortcut(keys: [.command, .q], title: "Quit", covers: ["Quit Kitty Kart"])]
     static let sandbox = [Shortcut(keys: (1...4).map(KeySpec.digit), title: "Open a gift", note: "Full tank, shield, magnet, yarn")]
 }
@@ -34,7 +34,12 @@ struct BigKey: View { let k: KeySpec; @Environment(AppModel.self) var app; @Envi
 
 /// All the keys, drawn as a keyboard. Press any of them to see it light up; nothing else happens while this is open.
 struct ControlsView: View { @Environment(AppModel.self) var app; @State private var picked: GuideTab?
-    var body: some View { if Device.touch { touch } else { keyboard } }
+    var body: some View { if Device.touch { touch } else if app.padActive { controller } else { keyboard } }
+    /// On the Mac, with a controller in hand: its buttons. Touching the keyboard shows the keys instead.
+    private var controller: some View { VStack(alignment: .leading, spacing: 20) {
+        HStack(spacing: 0) { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }; Text("Controls").font(.round(28, .black)).padding(.leading, 14); Spacer(); if let p = app.padName { Label(p, systemImage: "gamecontroller.fill").font(.round(15)).opacity(0.8).lineLimit(1) } }
+        PadGuide()
+    }.foregroundStyle(.white).padding(26).frame(width: 860).panel(34).measured("controls-panel") }
     /// iPhone and iPad: touch always; the keyboard's keys only with a keyboard attached, the controller's buttons only with one connected. It opens on whatever is in use.
     enum GuideTab: String, CaseIterable { case touch = "Touch", keyboard = "Keyboard", controller = "Controller" }
     private var tabs: [GuideTab] { [.touch] + (app.keyboardAttached ? [.keyboard] : []) + (app.padName != nil ? [.controller] : []) }
@@ -57,15 +62,15 @@ struct ControlsView: View { @Environment(AppModel.self) var app; @State private 
     private var menus: some View { group("Menus", "list.bullet") { HStack(spacing: 10) { HStack(spacing: 4) { ForEach([KeySpec.left, .up, .down, .right], id: \.self) { BigKey(k: $0) } }; Text("Move").font(.round(14, .semibold)) }; ForEach(Shortcut.menus) { row($0) } } }
     private var keyboard: some View { ZStack {
         VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 0) { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }; Text(app.padName == nil ? "Keyboard controls" : "Controls").font(.round(28, .black)).padding(.leading, 14); Spacer() }
+            HStack(spacing: 0) { IconButton(symbol: "chevron.left", label: "Back") { app.setControls(false) }; Text("Controls").font(.round(28, .black)).padding(.leading, 14); Spacer() }
             HStack(alignment: .top, spacing: 16) {
                 driving.frame(width: 380)
                 VStack(spacing: 16) { menus }.frame(width: 290)
                 group("App", "macwindow") { ForEach(Shortcut.app) { row($0, tight: true) } }.frame(width: 284)
             }
-            if let p = app.padName { HStack(spacing: 22) { Label(p, systemImage: "gamecontroller.fill").font(.round(16)).foregroundStyle(.white.opacity(0.85)).lineLimit(1); ForEach(ControlsView.pad, id: \.1) { a, t in HStack(spacing: 7) { if let s = app.padSymbols[a] { Image(systemName: s).font(.system(size: 21, weight: .semibold)) }; Text(t).font(.round(14, .semibold)) }.fixedSize() }; Spacer(minLength: 0) }.padding(.horizontal, 18).frame(width: 986, height: 52).background(.white.opacity(0.07), in: .capsule) }
+            if let p = app.padName { HStack(spacing: 15) { Label(p, systemImage: "gamecontroller.fill").font(.round(14)).foregroundStyle(.white.opacity(0.85)).lineLimit(1); ForEach(ControlsView.pad, id: \.1) { a, t in HStack(spacing: 7) { if let s = app.padSymbols[a] { Image(systemName: s).font(.system(size: 21, weight: .semibold)) }; Text(t).font(.round(14, .semibold)) }.fixedSize() }; Spacer(minLength: 0) }.padding(.horizontal, 18).frame(width: 986, height: 52).background(.white.opacity(0.07), in: .capsule) }
         }.foregroundStyle(.white).padding(26).fixedSize().panel(34).measured("controls-panel").scaleEffect(app.compact ? 0.84 : 1) }.ignoresSafeArea() }
-    static let pad: [(Hint.Act, String)] = [(.steer, "Steer"), (.drive, "Accelerate"), (.brake, "Brake"), (.drift, "Drift and tricks"), (.boost, "Boost"), (.pause, "Pause")]
+    static let pad: [(Hint.Act, String)] = [(.steer, "Steer"), (.drive, "Accelerate"), (.brake, "Brake"), (.drift, "Drift and tricks"), (.boost, "Boost"), (.look, "Look behind"), (.pause, "Pause")]
     private func group<V: View>(_ t: String, _ s: String, @ViewBuilder _ v: () -> V) -> some View { VStack(alignment: .leading, spacing: 12) { Label(t, systemImage: s).font(.round(16)).foregroundStyle(.white.opacity(0.85)); v() }.padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(.white.opacity(0.07), in: .rect(cornerRadius: 24)) } // boxes side by side grow to the same height
     private func cluster(_ u: KeySpec, _ l: KeySpec, _ d: KeySpec, _ r: KeySpec) -> some View { VStack(spacing: 6) { BigKey(k: u); HStack(spacing: 6) { BigKey(k: l); BigKey(k: d); BigKey(k: r) } } }
     private func row(_ s: Shortcut, tight: Bool = false) -> some View { HStack(spacing: 12) { HStack(spacing: 4) { ForEach(s.keys, id: \.self) { BigKey(k: $0) } }; VStack(alignment: .leading, spacing: 1) { Text(s.title).font(.round(14, .semibold)); if let n = s.note { Text(n).font(.round(12, .medium)).opacity(0.7) } }.fixedSize(horizontal: false, vertical: true) } } // a long note wraps inside its box instead of pushing it wider
@@ -109,7 +114,7 @@ struct PadGuide: View { @Environment(AppModel.self) var app
     var body: some View { let c = app.compact
         HStack(alignment: .top, spacing: 14) {
             group("Racing", "flag.checkered") { LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: c ? 10 : 14) { ForEach(ControlsView.pad, id: \.1) { a, t in item(a, t) } } }
-            group("Menus", "list.bullet") { VStack(alignment: .leading, spacing: c ? 10 : 14) { item(.steer, "Move, or the D-pad"); item(.confirm, "Choose"); item(.back, "Back"); item(.pause, "Pause and resume") } }.frame(width: c ? 270 : 300)
+            group("Menus", "list.bullet") { VStack(alignment: .leading, spacing: c ? 10 : 14) { item(.steer, "Move, or the D-pad"); item(.confirm, "Choose"); item(.back, "Back"); HStack(spacing: 6) { item(.prev, ""); item(.next, "Change tab") }; item(.restart, "Try again"); item(.pause, "Pause and resume") } }.frame(width: c ? 270 : 300)
         }.fixedSize(horizontal: false, vertical: true) }
     private func item(_ a: Hint.Act, _ t: String) -> some View { HStack(spacing: 12) { Image(systemName: app.padSymbols[a] ?? "gamecontroller.fill").font(.system(size: 24, weight: .semibold)).frame(width: 34); Text(t).font(.round(15, .semibold)).lineLimit(1).minimumScaleFactor(0.8) }.frame(minHeight: 34) }
     private func group<V: View>(_ t: String, _ s: String, @ViewBuilder _ v: () -> V) -> some View { VStack(alignment: .leading, spacing: 12) { Label(t, systemImage: s).font(.round(16)).foregroundStyle(.white.opacity(0.85)); v() }.padding(app.compact ? 14 : 18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(.white.opacity(0.07), in: .rect(cornerRadius: 24)) }
@@ -117,7 +122,7 @@ struct PadGuide: View { @Environment(AppModel.self) var app
 
 // MARK: Settings
 
-enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, assist, look, sandbox, reset }
+enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, pedals, assist, look, discord, sandbox, reset }
 struct SettingsView: View { @Environment(AppModel.self) var app
     var body: some View { @Bindable var app = app
         ZStack {
@@ -132,12 +137,15 @@ struct SettingsView: View { @Environment(AppModel.self) var app
         return VStack(alignment: .leading, spacing: 4) {
                 line(.mute, "Mute", nil, "speaker.slash.fill") { toggle(Binding(get: { app.muted }, set: { app.setMuted($0) })) }
                 Group { line(.music, "Music", nil, "music.note") { Slider(value: $app.save.music).tint(app.tint).frame(width: 220).accessibilityLabel("Music") }; line(.effects, "Effects", nil, "speaker.wave.2.fill") { Slider(value: $app.save.effects).tint(app.tint).frame(width: 220).accessibilityLabel("Effects") } }.opacity(app.muted ? 0.5 : 1)
-                Button { app.setControls(true) } label: { line(.controls, Device.touch ? "Controls" : "Keyboard controls", nil, Device.touch ? "hand.tap.fill" : "keyboard.fill") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain)
+                Button { app.setControls(true) } label: { line(.controls, "Controls", nil, Device.touch ? "hand.tap.fill" : app.padActive ? "gamecontroller.fill" : "keyboard.fill") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain)
+                if app.padName != nil { line(.pedals, "Drive with", app.padTriggers ? "Shoulder buttons drift" : "Triggers drift and boost", "gamecontroller.fill") {
+                    Picker("Drive with", selection: Binding(get: { app.padTriggers }, set: { app.setPadTriggers($0) })) { Text("Buttons").tag(false); Text("Triggers").tag(true) }.pickerStyle(.segmented).labelsHidden().frame(width: 180) } }
                 line(.assist, "Steering assist", "Eases you back onto the road near its edge", "steeringwheel") { toggle(Binding(get: { app.assisted }, set: { app.setAssist($0) })) }
                 line(.look, "Look", nil, "paintpalette.fill") { HStack(spacing: 10) {
                     IconButton(symbol: "chevron.left", label: "Previous look") { app.setLook(app.look.id - 1) }
                     LookSwatch(look: app.look).frame(width: 30, height: 30); Text(app.look.name).frame(width: 96).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity)
                     IconButton(symbol: "chevron.right", label: "Next look") { app.setLook(app.look.id + 1) } }.accessibilityElement(children: .contain).accessibilityValue(app.look.name) }
+                if app.discordReady { line(.discord, "Show on Discord", app.discord.note, "person.2.wave.2.fill") { toggle(Binding(get: { app.discordOn }, set: { app.setDiscord($0) })) } }
                 line(.sandbox, "Sandbox", app.inRace ? "Leave the race to change this" : "Try everything for free. Nothing here is saved.", "shippingbox.fill") { toggle(Binding(get: { app.sandbox }, set: { app.setSandbox($0) })).disabled(app.inRace) }.opacity(app.inRace ? 0.6 : 1)
                 Button { app.askReset() } label: { line(.reset, "Reset game", app.inRace ? "Leave the race to do this" : app.sandbox ? "Turn off Sandbox to do this" : "Erase all progress and start again", "arrow.counterclockwise") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain).disabled(!app.canReset).opacity(app.canReset ? 1 : 0.6)
         }
@@ -151,7 +159,7 @@ struct SettingsView: View { @Environment(AppModel.self) var app
 /// Asks before erasing anything. Cancel is highlighted first, so a stray Return changes nothing.
 struct ResetView: View { @Environment(AppModel.self) var app
     var body: some View { ZStack {
-        VStack(spacing: 14) { Text("Reset the game?").font(.round(28, .black)).panelTitle(28); Text("This erases your coins, stars, unlocks and records. Sound and control settings stay as they are.").font(.round(15, .medium)).opacity(0.85); Text("You can't undo this.").font(.round(15)); HStack(spacing: 12) { choice(0, "Cancel", app.tint) { app.cancelReset() }; choice(1, "Reset game", Color(hex: 0xE0405A)) { app.resetGame() } }.padding(.top, 8) }
+        VStack(spacing: 14) { Text("Reset the game?").font(.round(28, .black)).panelTitle(28); Text("This erases your coins, stars, unlocks and records. Your settings stay as they are.").font(.round(15, .medium)).opacity(0.85); Text("You can't undo this.").font(.round(15)); HStack(spacing: 12) { choice(0, "Cancel", app.tint) { app.cancelReset() }; choice(1, "Reset game", Color(hex: 0xE0405A)) { app.resetGame() } }.padding(.top, 8) }
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).foregroundStyle(.white).padding(28).frame(width: 440).panel(34).measured("reset-panel").accessibilityAddTraits(.isModal) }.ignoresSafeArea() }
     private func choice(_ i: Int, _ t: String, _ c: Color, _ f: @escaping () -> Void) -> some View { let on = app.focusShown ? app.resetIndex == i : i == 1 // with a finger: Reset is red, as iOS shows a destructive button, and Cancel plain
         return Button(action: f) { Text(t).font(.round(17)).frame(maxWidth: .infinity).frame(height: 50).background { Capsule().fill(.white.opacity(0.13)); Capsule().fill(c.opacity(0.9)).opacity(on ? 1 : 0) }.contentShape(.capsule) }.buttonStyle(.plain).onContinuousHover { if case .active = $0 { app.point(reset: i) } }.animation(Motion.of(.easeOut(duration: 0.15)), value: on) } }

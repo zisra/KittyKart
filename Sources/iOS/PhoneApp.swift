@@ -178,9 +178,9 @@ final class KeyboardInput {
     weak var model: AppModel?
     private var down: Set<UInt16> = [], repeating: (UInt16, Int)?
     /// USB keyboard usages to the Mac's virtual key codes.
-    static let codes: [UIKeyboardHIDUsage: UInt16] = [.keyboardUpArrow: 126, .keyboardDownArrow: 125, .keyboardLeftArrow: 123, .keyboardRightArrow: 124, .keyboardW: 13, .keyboardA: 0, .keyboardS: 1, .keyboardD: 2, .keyboardSpacebar: 49, .keyboardReturnOrEnter: 36, .keypadEnter: 76, .keyboardEscape: 53, .keyboardR: 15, .keyboardM: 46, .keyboardLeftShift: 56, .keyboardRightShift: 60, .keyboard1: 18, .keyboard2: 19, .keyboard3: 20, .keyboard4: 21, .keyboardF: 3, .keyboardH: 4, .keyboardQ: 12]
-    static let keys: [UInt16: Key] = [126: .up, 13: .up, 125: .down, 1: .down, 123: .left, 0: .left, 124: .right, 2: .right, 49: .boost, 36: .confirm, 76: .confirm, 53: .back, 15: .restart, 46: .mute]
-    static let driving: [UInt16: Key] = { var d = keys.filter { [.up, .down, .left, .right, .boost].contains($0.value) }; d[56] = .drift; d[60] = .drift; return d }()
+    static let codes: [UIKeyboardHIDUsage: UInt16] = [.keyboardUpArrow: 126, .keyboardDownArrow: 125, .keyboardLeftArrow: 123, .keyboardRightArrow: 124, .keyboardW: 13, .keyboardA: 0, .keyboardS: 1, .keyboardD: 2, .keyboardSpacebar: 49, .keyboardReturnOrEnter: 36, .keypadEnter: 76, .keyboardEscape: 53, .keyboardR: 15, .keyboardM: 46, .keyboardLeftShift: 56, .keyboardRightShift: 60, .keyboard1: 18, .keyboard2: 19, .keyboard3: 20, .keyboard4: 21, .keyboardF: 3, .keyboardH: 4, .keyboardQ: 12, .keyboardE: 14, .keyboardC: 8]
+    static let keys: [UInt16: Key] = [126: .up, 13: .up, 125: .down, 1: .down, 123: .left, 0: .left, 124: .right, 2: .right, 49: .boost, 36: .confirm, 76: .confirm, 53: .back, 15: .restart, 46: .mute, 12: .prev, 14: .next, 8: .look]
+    static let driving: [UInt16: Key] = { var d = keys.filter { [.up, .down, .left, .right, .boost, .look].contains($0.value) }; d[56] = .drift; d[60] = .drift; return d }()
     var stillHeld: Set<Key> { Set(down.compactMap { KeyboardInput.driving[$0] }) }
 
     /// Returns true when the game used every press.

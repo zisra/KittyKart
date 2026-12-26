@@ -1,6 +1,6 @@
 import SceneKit
 
-enum Key: Hashable { case up, down, left, right, drift, boost, confirm, back, restart, mute }
+enum Key: Hashable { case up, down, left, right, drift, boost, confirm, back, restart, mute, prev, next, look }   // prev and next: the tab, page or world beside this one
 /// How well the autopilot drives in tests: a beginner lifts off, a casual driver never boosts, an average one boosts but never drifts.
 /// How drifting pays: the charge a drift needs for each burst, how long the bursts last, how fast it fills the tank,
 /// and how much speed turning hard without drifting costs. One place, so the game, the dial and the lesson agree.
@@ -99,6 +99,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     private(set) var gifts: [Pickup] = []   // readable, so a test can set the boxes aside
     private var ghost: KartModel?, ghostPath: [Float] = [], recording: [Float] = [], recordClock: Float = 0
     private var clock: Float = 0, count: Float = 0, last: TimeInterval = 0, hudClock: Float = 0, lap = 1, gasHeld: Float = 0, streak = 0, streakTime: Float = 0, shake: Float = 0, punch: Float = 0, sinceFinish: Float = 0
+    private var behind = false   // looking back over the kart, for as long as it's held
     private var camHeading: Float = 0, camPos = V3(0, 10, 0), camLook = V3.zero, flyS: Float = 0, camReady = false, lastShot = MenuShot.hero, sweeping = false, lean: Float = 0, lookIn: Float = 0, dip: Float = 0, dipSpeed: Float = 0, scrape: Float = 0, buzz: Float = 0
 
     // Keys and commands arrive on the main thread, and the game runs on the render thread.
@@ -224,7 +225,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         KartModel.frame = Float(dt); let n = max(1, Int((dt*61).rounded(.up))); for _ in 0..<n { update(Float(dt)/Float(n)) }
     }
     func update(_ dt: Float) {
-        lock.lock(); let keys = held, axes = stick, jobs = queue, tap = tapped; queue = []; tapped = false; lock.unlock(); if tap { player.trickWant = 0.3 }; jobs.forEach { $0(self) }
+        lock.lock(); let keys = held, axes = stick, jobs = queue, tap = tapped; queue = []; tapped = false; lock.unlock(); behind = keys.contains(.look); if tap { player.trickWant = 0.3 }; jobs.forEach { $0(self) }
         if paused { return }
         clock += dt
         if phase == .menu { menuCamera(dt); joy = max(0, joy - dt); player.cheer = joy > 0 ? min(1, player.cheer + dt*4) : max(0, player.cheer - dt*0.8); pose(player, dt); finishFrame(dt); return }
@@ -586,6 +587,9 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let look = k.pos + f*(done ? 0 : 7) + V3(0, done ? 1.9 : 1.7, 0) + (done ? -side*3.1 : side*lookIn); camLook += (look - camLook)*(phase == .racing ? ease(22, dt) : ease(3, dt))
         shake = max(0, shake - dt*2.2); let q = calm ? 0 : shake*0.22 + (boosting ? 0.018 : 0); aim(camPos + sink + V3(sin(clock*61), sin(clock*53 + 1), 0)*q, camLook + sink*0.6 + V3(sin(clock*47 + 2), sin(clock*59), 0)*q, up: simd_normalize(V3(0,1,0) + side*lean))
         punch = max(0, punch - dt*2.5); c.fieldOfView += (CGFloat(done ? 46 : (boosting ? (calm ? 70 : 79) : 60 + min(8, abs(k.speed)*0.18)) + (calm ? 0 : punch*7)) - c.fieldOfView)*CGFloat(ease(done ? 2 : 5, dt)); /* a burst launches: the view widens a touch past a boost's for a moment */ c.colorFringeStrength += ((boosting && !done && !calm ? 0.3 : 0) - c.colorFringeStrength)*CGFloat(ease(6, dt)); streaks.birthRate = calm || done ? 0 : boosting ? 110 : k.draft > 0.35 ? 55 : 0
+        // Looking behind: straight round to the front of the kart and back, with no swing. The usual camera carries on underneath, so letting go is back where it was.
+        // Steering stays the kart's own, as in other kart games. The speed streaks fly the wrong way from here, so they rest.
+        if behind && !done { let ahead = V3(sin(k.heading), 0, cos(k.heading)); var p = k.pos + ahead*8.8 + V3(0, 4.5, 0); p.y = max(p.y, world.track.hasGroundHeight(p) + 1.3); aim(p, k.pos - ahead*7 + V3(0, 1.7, 0)); streaks.birthRate = 0 }
     }
 }
 extension Track { func hasGroundHeight(_ p: V3) -> Float { theme.hasGround ? max(terrain(p.x, p.z).height, theme.water ?? -999) : -999 } }

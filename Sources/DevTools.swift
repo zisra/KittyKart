@@ -322,11 +322,18 @@ enum DevTools {
             func draw(_ kind: String) { m.openDrawing(); for (i, p) in shape(kind).enumerated() { m.stroke(p, new: i == 0) }; m.finishDrawing(); until(20) { !m.drawBusy } }
             let before = (m.save.stars, m.save.coins, m.save.missions.map(\.progress)); m.curtain = false; m.go(.free); m.game.update(1/60)
             check(m.screen == .free && m.game.shot == .flyby && !m.free.draw, "Free race opens on the original track")
-            m.free.laps = 1; m.free.rivals = .gentle; let a = race(1)
+            m.free.laps = 1; m.free.rivals = .gentle; m.showFreePage(.race); let a = race(1)
             check(!m.game.world.theme.drawn && m.game.world.theme.id == m.worldIndex && m.game.karts.count == 6 && a?.laps.count == 1, "a race on the original track, with rivals, gives a lap time")
             check((m.save.stars, m.save.coins, m.save.missions.map(\.progress)) == before, "and stars, coins and missions are untouched")
             m.leaveRace(); until(3) { m.screen == .free && !m.curtain }; m.game.update(1/60); check(m.screen == .free, "leaving goes back to Free race")
-            m.freeStep(.layout, 1); check(m.free.draw && m.free.drawn == nil && m.freeRows.contains(.drawing), "Draw shows the drawing row, starting on a new drawing")
+            check(m.freePage == .race, "on the page it was started from")
+            func tap(_ k: Key) { _ = m.key(k, down: true); _ = m.key(k, down: false) }
+            tap(.back); let one = m.freePage; tap(.back); check(one == .track && m.freePage == .world && m.screen == .free, "back goes one page at a time"); tap(.back); check(m.screen == .home, "and from the first page, home")
+            m.go(.free); let w0 = m.worldIndex; tap(.right); let moved = m.worldIndex; tap(.left); check(m.worldIndex == w0 && (moved != w0 || m.openWorlds.count == 1) && m.freePage == .world, "left and right move along the worlds")
+            tap(.down); tap(.up); check(m.freePage == .world, "up and down never change the page"); tap(.confirm); check(m.freePage == .track && m.screen == .free, "Return goes on to the tracks, not into a race")
+            tap(.right); check(m.freeDrawNew, "right of the original is a new drawing"); tap(.confirm); check(m.drawing, "Return on it opens the canvas"); tap(.back); check(!m.drawing && m.freePage == .track, "and Esc closes only the canvas")
+            tap(.left); check(!m.free.draw, "left goes back to the original"); tap(.confirm); let l0 = m.free.laps; tap(.right); check(m.freePage == .race && m.free.laps == l0 + 1, "then the laps"); tap(.down); let r0 = m.free.rivals.rawValue; tap(.right); check(m.freeRow == .rivals && m.free.rivals.rawValue == r0 + 1, "and the rivals")
+            for _ in 0..<9 { tap(.right) }; check(m.free.rivals == FreeRace.Rivals.allCases.last, "which stop at the end")
             let n0 = m.drawings.count
             draw("figure8"); check(m.drawProblem?.text.contains("crosses") == true && m.drawProblem?.at != nil && m.drawings.count == n0, "a figure 8 is refused, and the crossing is circled")
             draw("tiny"); check(m.drawProblem?.text.contains("bigger") == true && m.drawings.count == n0, "a tiny loop is refused")
@@ -425,7 +432,75 @@ enum DevTools {
         print(fails == 0 ? "ALL PASS" : "\(fails) FAILED"); if fails > 0 { exit(1) }
     }
     /// Settings, Sandbox, shortcuts and the window. Saves go to a temporary folder. `--uitest` runs just these.
+    /// A stand-in for the Discord app: it answers like the real one, and keeps what it was told.
+    final class FakeDiscord {
+        let path: String; private var lis: Int32 = -1, con: Int32 = -1; private let lock = NSLock(); private var kept: [[String: Any]] = []; var accepts = true
+        var got: [[String: Any]] { lock.withLock { kept } }
+        init(_ folder: String) { path = folder + "/discord-ipc-3"; start() }
+        func start() {
+            unlink(path); lis = socket(AF_UNIX, SOCK_STREAM, 0); var a = sockaddr_un(); a.sun_family = sa_family_t(AF_UNIX); withUnsafeMutableBytes(of: &a.sun_path) { $0.copyBytes(from: Array(path.utf8)) }
+            let ok = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(lis, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }; precondition(ok == 0 && listen(lis, 4) == 0); let l = lis
+            Thread.detachNewThread { [self] in while true { let c = accept(l, nil, nil); guard c >= 0 else { return }; var one: Int32 = 1; setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, 4); con = c; serve(c) } }
+        }
+        func quit() { shutdown(con, SHUT_RDWR); shutdown(lis, SHUT_RDWR); Darwin.close(lis); unlink(path) }
+        private func serve(_ c: Int32) {
+            func take(_ n: Int) -> Data? { var d = Data(); while d.count < n { var b = [UInt8](repeating: 0, count: n - d.count); let k = recv(c, &b, b.count, 0); guard k > 0 else { return nil }; d.append(contentsOf: b[0..<k]) }; return d }
+            func put(_ kind: UInt32, _ j: [String: Any]) { let d = DiscordSocket.frame(kind, try! JSONSerialization.data(withJSONObject: j)); for part in [d.prefix(5), d.dropFirst(5)] { _ = Array(part).withUnsafeBytes { Darwin.send(c, $0.baseAddress!, $0.count, 0) }; usleep(2000) } } // in two pieces, as a socket may
+            defer { Darwin.close(c) }
+            while let h = take(8) { let b = [UInt8](h), n = Int(b[4]) | Int(b[5]) << 8 | Int(b[6]) << 16; guard let d = take(n), var j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
+                j["kind"] = Int(b[0]); lock.withLock { kept.append(j) }
+                if b[0] == 0 { if accepts { put(1, ["cmd": "DISPATCH", "evt": "READY", "data": [:]]) } else { put(2, ["code": 4000, "message": "Invalid Client ID"]); return } }
+                else if b[0] == 1 { put(3, ["ping": 1]); put(1, ["cmd": "SET_ACTIVITY", "nonce": j["nonce"]!, "data": [:]]) } }
+        }
+    }
+    static func discord(_ check: (Bool, String) -> Void) {
+        func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        let dir = NSTemporaryDirectory() + "kd-\(getpid())"; try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(atPath: dir) }
+        let now = Date(), m = AppModel(save: tourSave(), sound: nil, persist: false); m.curtain = false; func p() -> Presence { Presence(m, opened: now, now: now) }
+        var seen: [Presence] = []; func note() { seen.append(p()) }
+        note(); check(p().state?.hasSuffix(" of 45 stars") == true, "the menus show the stars earned"); for t in GarageTab.allCases { m.screen = .garage; m.tab = t; note() }; m.screen = .free; note(); m.drawing = true; note(); check(p().details == "Drawing a track", "drawing a track says so"); m.drawing = false; m.screen = .worlds; note()
+        m.screen = .race; m.racing = EventSpec(world: 1, kind: .race); m.hud.time = 0; note(); check(p().state == "On the starting line" && p().since == nil, "no clock before the start")
+        m.hud.time = 42; m.hud.place = 1; m.hud.field = 6; m.hud.lap = 2; m.hud.laps = 3; note(); check(p().details == "Grand Prix in Mochi Bay" && p().state == "2nd of 6, lap 2 of 3" && p().since == now.addingTimeInterval(-42) && p().largeText == "Mochi Bay", "a race shows the world, place, lap and time")
+        let was = p(); m.hud.time = 43; check(Presence(m, opened: now, now: now.addingTimeInterval(1)) == was, "time passing alone sends nothing"); m.paused = true; note(); check(p().state == "Paused" && p().since == nil, "a pause stops the clock"); m.paused = false
+        m.racing = EventSpec(world: 0, kind: .rush); m.hud.coins = 34; m.hud.timeLeft = 20; note(); check(p().state == "34 coins" && p().until == now.addingTimeInterval(20), "a coin rush counts down")
+        m.racing = EventSpec(world: 0, kind: .trial); m.hud.field = 1; note(); check(p().state == "Lap 2 of 3", "a time trial has no place")
+        m.save.drawn = [DrawnTrack(name: "My secret name", points: [])]; m.racing = EventSpec(world: 2, kind: .free, free: FreeRace(rivals: .fast, draw: true, drawn: m.save.drawn![0].id)); m.hud.field = 6; note(); check(p().smallText == "A hand-drawn track, fast rivals" && !"\(p().activity)".contains("secret"), "a drawing's name stays private")
+        m.racing = EventSpec(world: 0, kind: .race); m.screen = .results; m.outcome = Outcome(spec: m.racing, place: 0, time: 92.4, tally: Tally(), rows: [], stars: 3); note(); check(p().state == "Won, 1:32.40, 3 stars", "the result, time and stars (\(p().state ?? ""))")
+        m.outcome = nil; m.screen = .home; m.sandbox = true; note(); check(p().details.contains("Sandbox") && p().state == nil, "Sandbox is never passed off as progress"); m.sandbox = false
+        let sizes = seen.map { try! JSONSerialization.data(withJSONObject: $0.activity).count }; check(sizes.max()! < 400 && seen.allSatisfy { $0.details.count <= 128 && ($0.state?.count ?? 2) >= 2 }, "every update is small: \(sizes.max()!) bytes at most")
+        check([1, 2, 3, 4, 11, 12, 13, 21].map(Presence.ordinal) == ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st"], "places read properly")
+
+        let f = FakeDiscord(dir), d = Discord(m, id: "123", folders: [dir + "/none", dir + "/"], pace: (0.3, 0.8, 0.4), every: 0.05); defer { _ = d }
+        func acts() -> [[String: Any]] { f.got.filter { $0["kind"] as? Int == 1 }.map { $0["args"] as! [String: Any] } }; func last(_ k: String) -> String? { (acts().last?["activity"] as? [String: Any])?[k] as? String }
+        wait(0.6); check(f.got.isEmpty && m.discord == .off, "off by default: Discord isn't even contacted")
+        m.setDiscord(true); wait(0.6); check(m.discord == .on && f.got.first?["client_id"] as? String == "123" && last("details") == "In the menus", "switched on, it connects and says what you're doing"); check(acts().first?["pid"] as? Int == Int(getpid()), "and which program it is")
+        var n = acts().count; wait(1); check(acts().count == n, "nothing changed, nothing sent"); check(f.got.contains { $0["kind"] as? Int == 4 }, "it answers Discord's pings")
+        m.screen = .race; m.hud.time = 10; for i in 0..<20 { m.hud.place = i % 6; wait(0.05) }; n = acts().count - n; check(n >= 1 && n <= 3, "a place that keeps changing is sent now and then (\(n) for 20 changes)")
+        f.quit(); wait(1); check(m.discord == .looking, "Discord quitting is noticed"); let before = acts().count; f.start(); wait(1); check(m.discord == .on && acts().count > before, "and it comes back when Discord does")
+        m.setDiscord(false); wait(0.5); check(acts().last?["activity"] is NSNull && m.discord == .off, "switched off, the profile is cleared")
+        f.accepts = false; m.setDiscord(true); wait(0.5); let tries = f.got.count; wait(1); check(m.discord == .refused && f.got.count == tries, "a wrong application ID is reported, not retried"); f.quit()
+    }
+    /// The pictures for Discord: the logo on a square, and a badge for each event. Upload them to the application under their file names. `--discord docs/discord`
+    @MainActor static func discordArt(_ dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let r = Racer.all[0], art = ImageRenderer(content: Logo(tint: Color(hex: r.tint), tint2: Color(hex: r.tint2), width: 470).frame(width: 512, height: 512).background(LinearGradient(colors: [Color(hex: 0xFFD9E8), Color(hex: 0xC9B8FF)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        art.scale = 2; write(art.nsImage!, "\(dir)/logo.png")
+        func col(_ h: Int) -> CGColor { CGColor(srgbRed: CGFloat(h >> 16 & 255)/255, green: CGFloat(h >> 8 & 255)/255, blue: CGFloat(h & 255)/255, alpha: 1) }
+        for (n, tint) in zip(Presence.badges, [0xFF6F9C, 0xF2A93B, 0x37B8D8, 0xA98BFF]) {
+            write(NSImage(cgImage: drawImage(1024, 1024) { c in
+                c.setFillColor(col(tint)); c.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024)); c.setFillColor(.white); c.setStrokeColor(.white); c.setLineCap(.round); c.setLineJoin(.round); c.setLineWidth(64)
+                func disc(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> CGRect { CGRect(x: x - r, y: y - r, width: r*2, height: r*2) }
+                switch n {
+                case "race": for y in 0..<4 { for x in 0..<4 where (x + y) % 2 == 0 { c.fill(CGRect(x: 272 + x*120, y: 272 + y*120, width: 120, height: 120)) } }; c.setLineWidth(36); c.stroke(CGRect(x: 272, y: 272, width: 480, height: 480))
+                case "rush": c.fillEllipse(in: disc(512, 512, 270)); c.setStrokeColor(col(tint)); c.setLineWidth(34); c.strokeEllipse(in: disc(512, 512, 205)); c.setLineWidth(70); c.move(to: CGPoint(x: 512, y: 420)); c.addLine(to: CGPoint(x: 512, y: 604)); c.strokePath()
+                case "trial": c.strokeEllipse(in: disc(512, 480, 240)); c.move(to: CGPoint(x: 512, y: 480)); c.addLine(to: CGPoint(x: 600, y: 580)); c.move(to: CGPoint(x: 440, y: 810)); c.addLine(to: CGPoint(x: 584, y: 810)); c.strokePath()
+                default: c.setLineWidth(110); c.addEllipse(in: CGRect(x: 262, y: 342, width: 500, height: 340)); c.strokePath(); c.setStrokeColor(col(tint)); c.setLineWidth(16); c.setLineDash(phase: 0, lengths: [40, 48]); c.addEllipse(in: CGRect(x: 262, y: 342, width: 500, height: 340)); c.strokePath() // a loop of road
+                }
+            }, size: NSSize(width: 1024, height: 1024)), "\(dir)/\(n).png")
+        }
+    }
     static func interface(_ check: (Bool, String) -> Void) {
+        discord(check)
         func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
         func tap(_ m: AppModel, _ k: Key) { _ = m.key(k, down: true); _ = m.key(k, down: false) }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kk-\(UUID())"); try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); Save.testFolder = dir; defer { Save.testFolder = nil; try? FileManager.default.removeItem(at: dir) }
@@ -472,12 +547,20 @@ enum DevTools {
         do { // a simulated controller, read exactly like a real one
             let n = AppModel(save: s, sound: nil, persist: false), p = Pad(n, live: false), c = GCController.withExtendedGamepad(), g = c.extendedGamepad!; n.curtain = false; var shakes = 0; let buzz = n.game.onRumble; n.game.onRumble = { shakes += 1; buzz($0, $1, $2) }
             func press(_ b: GCControllerButtonInput) { b.setValue(1); p.read(g, from: c); b.setValue(0); p.read(g, from: c) }; func stick(_ x: Float, _ y: Float) { g.leftThumbstick.setValueForXAxis(x, yAxis: y); p.read(g, from: c) }; func run(_ t: Float) { for _ in 0..<Int(t*60) { n.game.update(1/60) } }
-            check(!n.padActive && n.padSymbol(.boost) == nil, "hints start with the keyboard"); stick(0, -1); stick(0, 0); check(n.homeIndex == 1 && n.padActive, "the stick moves through the menu"); check([Hint.Act.drive, .brake, .steer, .drift, .boost, .pause, .confirm, .back, .skip].allSatisfy { a in n.padSymbol(a).map { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil } == true }, "every hint has a button picture")
-            stick(0, -1); stick(0, 0); press(g.buttonA); check(n.screen == .garage, "A chooses"); press(g.rightShoulder); check(n.tab == .karts, "the shoulder buttons change tabs"); press(g.buttonB); check(n.screen == .home, "B goes back"); stick(0, -1); wait(0.95); stick(0, 0); check(n.homeIndex != 2, "holding a direction keeps moving"); n.homeIndex = 3; press(g.buttonA); check(n.settings, "Settings opens"); let v = n.save.music; stick(0, -1); stick(0, 0); stick(-1, 0); stick(0, 0); check(abs(n.save.music - v + 0.1) < 0.01, "and its sliders move"); press(g.buttonB)
-            n.worldIndex = 0; n.eventIndex = 0; n.go(.worlds); n.eventIndex = 0; press(g.buttonA); for _ in 0..<100 where n.screen != .race { wait(0.1) }; n.curtain = false; run(4.1); g.rightTrigger.setValue(1); p.read(g, from: c); run(3); let k = n.game.player; check(k.speed > 25, "the right trigger accelerates"); g.rightTrigger.setValue(0.5); p.read(g, from: c); run(1.5); check(k.speed > 8 && k.speed < 25, "and half a press is half the speed"); g.rightTrigger.setValue(1); p.read(g, from: c); run(2)
+            check(!n.padActive && n.padSymbol(.boost) == nil, "hints start with the keyboard"); stick(0, -1); stick(0, 0); check(n.homeIndex == 1 && n.padActive, "the stick moves through the menu"); check([Hint.Act.drive, .brake, .steer, .drift, .boost, .pause, .confirm, .back, .skip, .prev, .next].allSatisfy { a in n.padSymbol(a).map { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil } == true }, "every hint has a button picture")
+            stick(0, -1); stick(0, 0); press(g.buttonA); check(n.screen == .garage, "A chooses"); press(g.rightShoulder); check(n.tab == .karts, "the shoulder buttons change tabs"); n.picks[1] = 0; stick(0, -1); stick(0, 0); let under = n.picks[1]; stick(1, 0); stick(0, 0); let beside = n.picks[1]; stick(0, 1); stick(0, 0); stick(0, 1); stick(0, 0); check(under == 4 && beside == 5 && n.picks[1] == 1 && n.tab == .karts, "the stick moves through the grid as it looks, and never changes the tab"); press(g.buttonB); check(n.screen == .home, "B goes back")
+            n.go(.free); press(g.rightShoulder); let on = n.freePage; press(g.leftShoulder); check(on == .track && n.freePage == .world, "the shoulder buttons turn Free race's pages"); press(g.buttonA); press(g.buttonA); check(n.freePage == .race && n.screen == .free, "A goes on, page by page"); stick(0, -1); stick(0, 0); check(n.freeRow == .rivals, "the stick picks the row"); for _ in 0..<3 { press(g.buttonB) }; check(n.screen == .home, "B goes back page by page, then home"); n.homeIndex = 2
+            stick(0, -1); wait(0.95); stick(0, 0); check(n.homeIndex != 2, "holding a direction keeps moving"); n.homeIndex = 3; press(g.buttonA); check(n.settings, "Settings opens"); let v = n.save.music; stick(0, -1); stick(0, 0); stick(-1, 0); stick(0, 0); check(abs(n.save.music - v + 0.1) < 0.01, "and its sliders move"); press(g.buttonB)
+            n.worldIndex = 0; n.eventIndex = 0; n.go(.worlds); n.eventIndex = 0; press(g.buttonA); for _ in 0..<100 where n.screen != .race { wait(0.1) }; n.curtain = false; run(4.1); g.buttonA.setValue(1); p.read(g, from: c); run(3); let k = n.game.player; check(k.speed > 25, "A accelerates"); g.buttonA.setValue(0); g.buttonB.setValue(1); p.read(g, from: c); run(1); check(k.speed < 20 && k.driftDir == 0, "B brakes, and doesn't drift"); g.buttonB.setValue(0); g.buttonA.setValue(1); p.read(g, from: c); run(2)
             var h = k.heading; stick(-0.45, 0); run(0.25); let little = wrapAngle(k.heading - h); run(0.1); k.speed = 30; h = k.heading; stick(-1, 0); run(0.25); let lot = wrapAngle(k.heading - h); check(little > 0.01 && lot > little*1.6, "pushing the stick further turns more"); k.speed = 30
-            g.rightShoulder.setValue(1); p.read(g, from: c); run(0.5); check(k.driftDir != 0 || !k.grounded, "a shoulder button drifts"); press(g.buttonMenu); check(n.paused, "Menu pauses"); n.game.update(1/60); press(g.buttonA); check(!n.paused && p.stillHeld == [.drift], "A resumes, and a held drift carries on"); g.rightShoulder.setValue(0); p.read(g, from: c); run(0.3); check(k.driftDir == 0, "letting go ends it"); check(shakes > 0, "the controller rumbles")
-            k.tank = 1; k.speed = 30; g.buttonA.setValue(1); p.read(g, from: c); run(0.3); check(k.burning, "A boosts"); g.buttonA.setValue(0); p.read(g, from: c); run(0.1); check(!k.burning, "until it's released"); p.lose(c); check(n.paused && n.padName == nil && !n.padActive, "losing the controller pauses the race")
+            g.rightTrigger.setValue(1); p.read(g, from: c); run(0.5); check(k.driftDir != 0 || !k.grounded, "the right trigger drifts"); press(g.buttonMenu); check(n.paused, "Menu pauses"); n.game.update(1/60); g.buttonA.setValue(0); p.read(g, from: c); g.buttonA.setValue(1); p.read(g, from: c); check(!n.paused && p.stillHeld == [.drift, .up], "A resumes, and a held drift and A carry on"); g.rightTrigger.setValue(0); p.read(g, from: c); run(0.3); check(k.driftDir == 0, "letting go ends it"); check(shakes > 0, "the controller rumbles")
+            press(g.buttonMenu); g.buttonB.setValue(1); p.read(g, from: c); check(!n.paused && !p.stillHeld.contains(.down), "B closes the pause menu without braking"); g.buttonB.setValue(0); p.read(g, from: c)
+            k.tank = 1; k.speed = 30; g.leftTrigger.setValue(1); p.read(g, from: c); run(0.3); check(k.burning, "the left trigger boosts, with A still held"); g.leftTrigger.setValue(0); p.read(g, from: c); run(0.1); check(!k.burning, "until it's released"); for (b, key) in [(g.rightShoulder, Key.drift), (g.leftShoulder, .boost)] { b.setValue(1); p.read(g, from: c); check(p.stillHeld.contains(key), "and the shoulder button above does the same"); b.setValue(0); p.read(g, from: c) }; run(0.1); func ahead() -> Float { simd_dot(n.game.rig.camera.simdWorldFront, k.forward) }; let front = ahead(); g.buttonX.setValue(1); p.read(g, from: c); run(0.05); let back = ahead(); g.buttonX.setValue(0); p.read(g, from: c); run(0.05); check(front > 0.8 && back < -0.8 && ahead() > 0.8, "X looks behind for as long as it's held")
+            g.buttonA.setValue(0); p.read(g, from: c); n.setPadTriggers(true); check(n.padSymbols[.drive] != n.padSymbols[.confirm] && n.padSymbols[.boost] == n.padSymbols[.confirm], "with the triggers as pedals, the hints change too")
+            let road = n.game.world.track; k.s = 5; k.lateral = 0; k.pos = road.position(5, lateral: 0); k.heading = road.heading(5); k.speed = 0; k.stun = 0; k.boost = 0; k.shield = 9; g.rightTrigger.setValue(1); p.read(g, from: c); run(3); let full = k.speed; g.rightTrigger.setValue(0.5); p.read(g, from: c); run(2); let half = k.speed; g.rightTrigger.setValue(0); g.leftTrigger.setValue(1); p.read(g, from: c); run(1); check(full > 25 && half > 8 && half < full - 5 && k.speed < half - 5, "the right trigger drives, half a pull is slower, and the left one brakes (\(Int(full)), \(Int(half)), \(Int(k.speed)))"); g.leftTrigger.setValue(0)
+            k.tank = 1; k.speed = 30; g.buttonA.setValue(1); p.read(g, from: c); run(0.3); check(k.burning, "and A boosts"); g.buttonA.setValue(0); g.leftShoulder.setValue(1); p.read(g, from: c); check(p.stillHeld == [.drift], "and a shoulder button drifts"); g.leftShoulder.setValue(0); p.read(g, from: c)
+            n.setPaused(true); n.setSettings(true); n.settingsIndex = SettingsRow.controls.rawValue; stick(0, -1); stick(0, 0); press(g.buttonA); check(n.settingsIndex == SettingsRow.pedals.rawValue && !n.padTriggers, "Settings switches back to A"); n.setSettings(false); n.setPaused(false)
+            p.lose(c); check(n.paused && n.padName == nil && !n.padActive, "losing the controller pauses the race")
         }
 
         m.setSandbox(true); check(m.sandbox && Theme.all.allSatisfy { w in EventKind.events.allSatisfy { m.save.open(EventSpec(world: w.id, kind: $0)) } } && m.save.racers.count == Racer.all.count && m.save.paints.count == Paint.all.count, "Sandbox opens everything")
@@ -510,6 +593,7 @@ enum DevTools {
             func fresh(_ q: Save) -> Bool { guard q.coins == 0, q.stars.isEmpty, q.bestTime.isEmpty, q.bestCoins.isEmpty, q.ghosts.isEmpty else { return false }; guard q.racers == f.racers, q.paints == f.paints, q.trails == f.trails, q.kartsOwned == f.kartsOwned else { return false }; return q.taught == nil && q.missions.count == 3 }
             check(fresh(n.save) && fresh(d), "Reset erases all progress, on disk too"); check(d.music == 0.4, "and keeps sound settings"); check(n.screen == .home && !n.settings && n.worldIndex == 0 && n.picks == [0,0,0,0], "and starts again from the home screen"); s.write() }
 
+        check(!m.settingsRows.contains(.pedals), "without a controller, Settings leaves out its row")
         m.go(.home); m.setSettings(true); let loud = m.save.music; tap(m, .down); tap(m, .left); check(abs(m.save.music - loud + 0.1) < 0.001, "arrow keys work in Settings"); for _ in 0..<(SettingsRow.controls.rawValue - SettingsRow.music.rawValue) { tap(m, .down) }; tap(m, .confirm); check(m.controls, "Return opens the keyboard screen")
         let muted = m.muted; tap(m, .mute); tap(m, .boost); check(m.controls && m.muted == muted, "keys do nothing on the keyboard screen"); tap(m, .back); check(!m.controls && m.settings, "Esc goes back to Settings"); tap(m, .back); check(!m.settings, "and Esc again closes it")
         let all = (Shortcut.driving + Shortcut.menus + Shortcut.app), codes = Set(all.flatMap { $0.keys.flatMap(\.codes) } + [KeySpec.up, .down, .left, .right, .w, .a, .s, .d].flatMap(\.codes)); check(Set(AppDelegate.keys.keys).union([56, 60]).isSubset(of: codes), "the keyboard screen shows every key the game uses")
