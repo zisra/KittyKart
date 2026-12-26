@@ -113,6 +113,11 @@ struct Popup: Identifiable, Equatable {
     /// A controller's pedals: A and B, or the triggers.
     var padTriggers: Bool { save.padTriggers ?? false }
     func setPadTriggers(_ on: Bool) { guard on != padTriggers else { return }; save.padTriggers = on; onPadLayout?(); store() }
+    /// Showing the race on the player's Discord profile: whether it's wanted, whether this build can, and how it's going.
+    var discordOn: Bool { save.discord ?? false }
+    var discordReady = false
+    var discord = DiscordState.off
+    func setDiscord(_ on: Bool) { save.discord = on; store() }
     /// Set by the controller code: names the buttons again.
     @ObservationIgnored var onPadLayout: (() -> Void)?
     func setAssist(_ on: Bool) { save.assist = on; syncTouch(); store() }
@@ -313,7 +318,7 @@ struct Popup: Identifiable, Equatable {
     func cancelReset() { pointing = false; withAnimation(Motion.of(.spring(duration: 0.22, bounce: 0.15))) { askingReset = false } }
     /// Erases all progress. Sound and control settings stay, because they belong to the device rather than the game being played.
     func resetGame() {
-        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.muted = save.muted; s.assist = save.assist; s.padTriggers = save.padTriggers; s.touch = save.touch; s.fillMissions()
+        guard askingReset, canReset else { return }; var s = Save(); s.music = save.music; s.effects = save.effects; s.muted = save.muted; s.assist = save.assist; s.padTriggers = save.padTriggers; s.discord = save.discord; s.touch = save.touch; s.fillMissions()
         save = s; store(); newWorld = nil; teachNext = false; tab = .racers; homeIndex = 0; worldIndex = 0; eventIndex = 0; wearSaved(); go(.home); browse()
     }
     func point(reset i: Int) { guard pointing, askingReset, resetIndex != i else { return }; resetIndex = i }
@@ -566,8 +571,8 @@ struct Popup: Identifiable, Equatable {
         if settings, k == .left || k == .right, ![SettingsRow.music, .effects].contains(SettingsRow(rawValue: settingsIndex)!) { return }
         lastRepeat = CACurrentMediaTime(); _ = key(k, down: true)
     }
-    /// The rows showing: the controller's own only while one is connected.
-    var settingsRows: [SettingsRow] { SettingsRow.allCases.filter { $0 != .pedals || padName != nil } }
+    /// The rows showing: the controller's own only while one is connected, and Discord's only where it can work.
+    var settingsRows: [SettingsRow] { SettingsRow.allCases.filter { ($0 != .pedals || padName != nil) && ($0 != .discord || discordReady) } }
     private func settingsKey(_ k: Key, _ yes: Bool) {
         let rows = settingsRows, n = rows.count, r = SettingsRow(rawValue: settingsIndex)!, at = rows.firstIndex(of: r) ?? 0
         func slide(_ p: WritableKeyPath<Save, Double>) { let d = k == .left ? -0.1 : k == .right ? 0.1 : 0; if d != 0 { save[keyPath: p] = min(1, max(0, save[keyPath: p] + d)); if p == \.effects { sound?.play(.click) } } }
@@ -577,7 +582,7 @@ struct Popup: Identifiable, Equatable {
         case .down: settingsIndex = rows[(at + 1) % n].rawValue
         default:
             let flip = yes || k == .left || k == .right; guard flip else { return }
-            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .pedals: if padName != nil { setPadTriggers(!padTriggers) }; case .assist: setAssist(!assisted); case .look: setLook(look.id + (k == .left ? -1 : 1))
+            switch r { case .mute: setMuted(!muted); case .music: slide(\.music); case .effects: slide(\.effects); case .pedals: if padName != nil { setPadTriggers(!padTriggers) }; case .assist: setAssist(!assisted); case .discord: setDiscord(!discordOn); case .look: setLook(look.id + (k == .left ? -1 : 1))
             case .controls: if yes || k == .right { setControls(true) }
             case .sandbox: if inRace { refuse() } else { setSandbox(!sandbox) }
             case .reset: if yes || k == .right { askReset() } }

@@ -110,7 +110,7 @@ struct FreeView: View { @Environment(AppModel.self) var app
         }.fixedSize()
     }
     private func button(_ t: String, _ s: String, main: Bool, dim: Bool, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { HStack(spacing: 9) { Image(systemName: s); Text(t); if main && app.focusShown { Hint(.confirm, size: 0.85) } }.font(.round(17, .heavy)).padding(.horizontal, main ? 20 : 18).frame(height: tap(46)).background(main ? AnyShapeStyle(app.tint) : AnyShapeStyle(.white.opacity(0.16)), in: .capsule).opacity(dim ? 0.5 : 1).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight())
+        Button(action: act) { HStack(spacing: 9) { Image(systemName: s); Text(t); if main && app.padActive { Hint(.confirm, size: 0.85) } }.font(.round(17, .heavy)).padding(.horizontal, main ? 20 : 18).frame(height: tap(46)).background(main ? AnyShapeStyle(app.tint) : AnyShapeStyle(.white.opacity(0.16)), in: .capsule).opacity(dim ? 0.5 : 1).contentShape(.capsule) }.buttonStyle(.plain).modifier(HoverLight())
     }
     @ViewBuilder private func edits(_ d: DrawnTrack) -> some View {
         Button { naming = d.name; renaming = d.id } label: { Label("Rename", systemImage: "pencil") }
@@ -213,7 +213,7 @@ struct FreeResultsView: View { let o: Outcome; @Environment(AppModel.self) var a
                     HStack { Text("Total").font(.round(18)); Spacer(); Text(timeText(o.time ?? laps.reduce(0, +))).font(.round(26, .black).monospacedDigit()) }.padding(.horizontal, 14)
                     HStack(spacing: 12) {
                         Button { app.leaveRace() } label: { HStack(spacing: 8) { Text("Done"); if app.focusShown { Hint(.back) } }.font(.round(17, .bold)).frame(maxWidth: .infinity).frame(height: tap(48)).background(.white.opacity(0.14), in: .capsule) }.buttonStyle(.plain)
-                        Button { app.playNext() } label: { HStack(spacing: 8) { Text("Race again"); if app.focusShown { Hint(.confirm) } else { Image(systemName: "arrow.clockwise") } }.font(.round(17, .heavy)).frame(maxWidth: .infinity).frame(height: tap(48)).background(app.tint, in: .capsule) }.buttonStyle(.plain)
+                        Button { app.playNext() } label: { HStack(spacing: 8) { Text("Race again"); if app.padActive { Hint(.confirm) } else { Image(systemName: "arrow.clockwise") } }.font(.round(17, .heavy)).frame(maxWidth: .infinity).frame(height: tap(48)).background(app.tint, in: .capsule) }.buttonStyle(.plain)
                     }
                 }.foregroundStyle(.white).padding(24).frame(width: 420).panel(34).measured("free-results-panel").padding(.trailing, Bar.side(app.compact)).safeEven(app)
             }

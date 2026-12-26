@@ -122,7 +122,7 @@ struct PadGuide: View { @Environment(AppModel.self) var app
 
 // MARK: Settings
 
-enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, pedals, assist, look, sandbox, reset }
+enum SettingsRow: Int, CaseIterable { case mute, music, effects, controls, pedals, assist, look, discord, sandbox, reset }
 struct SettingsView: View { @Environment(AppModel.self) var app
     var body: some View { @Bindable var app = app
         ZStack {
@@ -145,6 +145,7 @@ struct SettingsView: View { @Environment(AppModel.self) var app
                     IconButton(symbol: "chevron.left", label: "Previous look") { app.setLook(app.look.id - 1) }
                     LookSwatch(look: app.look).frame(width: 30, height: 30); Text(app.look.name).frame(width: 96).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity)
                     IconButton(symbol: "chevron.right", label: "Next look") { app.setLook(app.look.id + 1) } }.accessibilityElement(children: .contain).accessibilityValue(app.look.name) }
+                if app.discordReady { line(.discord, "Show on Discord", app.discord.note, "person.2.wave.2.fill") { toggle(Binding(get: { app.discordOn }, set: { app.setDiscord($0) })) } }
                 line(.sandbox, "Sandbox", app.inRace ? "Leave the race to change this" : "Try everything for free. Nothing here is saved.", "shippingbox.fill") { toggle(Binding(get: { app.sandbox }, set: { app.setSandbox($0) })).disabled(app.inRace) }.opacity(app.inRace ? 0.6 : 1)
                 Button { app.askReset() } label: { line(.reset, "Reset game", app.inRace ? "Leave the race to do this" : app.sandbox ? "Turn off Sandbox to do this" : "Erase all progress and start again", "arrow.counterclockwise") { Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).opacity(0.7) } }.buttonStyle(.plain).disabled(!app.canReset).opacity(app.canReset ? 1 : 0.6)
         }
@@ -158,7 +159,7 @@ struct SettingsView: View { @Environment(AppModel.self) var app
 /// Asks before erasing anything. Cancel is highlighted first, so a stray Return changes nothing.
 struct ResetView: View { @Environment(AppModel.self) var app
     var body: some View { ZStack {
-        VStack(spacing: 14) { Text("Reset the game?").font(.round(28, .black)).panelTitle(28); Text("This erases your coins, stars, unlocks and records. Sound and control settings stay as they are.").font(.round(15, .medium)).opacity(0.85); Text("You can't undo this.").font(.round(15)); HStack(spacing: 12) { choice(0, "Cancel", app.tint) { app.cancelReset() }; choice(1, "Reset game", Color(hex: 0xE0405A)) { app.resetGame() } }.padding(.top, 8) }
+        VStack(spacing: 14) { Text("Reset the game?").font(.round(28, .black)).panelTitle(28); Text("This erases your coins, stars, unlocks and records. Your settings stay as they are.").font(.round(15, .medium)).opacity(0.85); Text("You can't undo this.").font(.round(15)); HStack(spacing: 12) { choice(0, "Cancel", app.tint) { app.cancelReset() }; choice(1, "Reset game", Color(hex: 0xE0405A)) { app.resetGame() } }.padding(.top, 8) }
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).foregroundStyle(.white).padding(28).frame(width: 440).panel(34).measured("reset-panel").accessibilityAddTraits(.isModal) }.ignoresSafeArea() }
     private func choice(_ i: Int, _ t: String, _ c: Color, _ f: @escaping () -> Void) -> some View { let on = app.focusShown ? app.resetIndex == i : i == 1 // with a finger: Reset is red, as iOS shows a destructive button, and Cancel plain
         return Button(action: f) { Text(t).font(.round(17)).frame(maxWidth: .infinity).frame(height: 50).background { Capsule().fill(.white.opacity(0.13)); Capsule().fill(c.opacity(0.9)).opacity(on ? 1 : 0) }.contentShape(.capsule) }.buttonStyle(.plain).onContinuousHover { if case .active = $0 { app.point(reset: i) } }.animation(Motion.of(.easeOut(duration: 0.15)), value: on) } }

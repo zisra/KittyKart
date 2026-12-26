@@ -53,6 +53,12 @@ Drifts pay in bends: hold one through a corner, steering into it, and let go for
 
 With Xcode 26 or later, run `./build.sh`.
 
+### Discord
+
+The game can show your event, world, place and lap on your Discord profile, through the Discord app on the same Mac. It's off until you turn on **Settings > Show on Discord**, and it never sends the names of your drawn tracks.
+
+The switch only appears in builds with a Discord application ID. To set one up, create an application at [discord.com/developers/applications](https://discord.com/developers/applications), upload the pictures in `docs/discord` under **Rich Presence > Art Assets** with their file names as keys, and put its Application ID in `appID` in `Sources/Play/Discord.swift`.
+
 ### iPhone and iPad
 
 The same sources build an iOS app. `./build-ios.sh` builds it for a simulator, installs it and opens it there; name one to pick it, as in `./build-ios.sh "iPad Air 11-inch (M4)"`. To play on your own device, open `KittyKart.xcodeproj`, choose your team under Signing & Capabilities, and press Run. It is for your own devices only: nothing here signs for distribution.

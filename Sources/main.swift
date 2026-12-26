@@ -4,7 +4,7 @@ import SceneKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    var window: NSWindow!, model: AppModel!, tour: String?, menus: MenuBar!, pad: Pad!
+    var window: NSWindow!, model: AppModel!, tour: String?, menus: MenuBar!, pad: Pad!, discord: Discord?
     private var down: Set<UInt16> = []   // keys the player is physically holding
     func applicationDidFinishLaunching(_ n: Notification) {
         let save = tour == nil ? Save.load() : DevTools.tourSave()
@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.acceptsMouseMovedEvents = true; NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] e in if let self, e.window === self.window { self.model.pointerMoved(e.locationInWindow) }; return e }
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] e in self?.key(e) == true ? nil : e }
         menus = MenuBar(self); NSApp.mainMenu = menus.bar
-        pad = Pad(model, live: tour == nil); model.stillHeld = { [weak self] in Set((self?.down ?? []).compactMap { AppDelegate.driving[$0] }).union(self?.pad.stillHeld ?? []) }
+        pad = Pad(model, live: tour == nil); if tour == nil { discord = Discord(model) }; model.stillHeld = { [weak self] in Set((self?.down ?? []).compactMap { AppDelegate.driving[$0] }).union(self?.pad.stillHeld ?? []) }
         func motion() { model.calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }; motion(); NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { _ in motion() }
         // While a menu is open, or another window is in front, key releases go elsewhere. Afterwards, ask the keyboard itself.
         NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in self?.recheckKeys() }
@@ -64,6 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 let app = NSApplication.shared, args = CommandLine.arguments
 if args.count > 2, ["--assets", "--selftest"].contains(args[1]) { args[1] == "--assets" ? DevTools.assets(args[2]) : DevTools.selftest(args[2]); exit(0) }
 if args.count > 1, args[1] == "--uitest" { var bad = 0; DevTools.interface { print($0 ? "PASS" : "FAIL", $1); if !$0 { bad += 1 } }; print(bad == 0 ? "ALL PASS" : "\(bad) FAILED"); exit(bad == 0 ? 0 : 1) }
+if args.count > 2, args[1] == "--discord" { MainActor.assumeIsolated { DevTools.discordArt(args[2]) }; exit(0) }
+if args.count > 1, args[1] == "--discordtest" { var bad = 0; DevTools.discord { print($0 ? "PASS" : "FAIL", $1); if !$0 { bad += 1 } }; print(bad == 0 ? "ALL PASS" : "\(bad) FAILED"); exit(bad == 0 ? 0 : 1) }
 if args.count > 2, args[1] == "--karts" { DevTools.karts(args[2]); exit(0) }
 if args.count > 2, args[1] == "--dmg" { DevTools.dmg(args[2]); exit(0) }
 if args.count > 2, args[1] == "--sounds" { DevTools.sounds(args[2]); exit(0) }

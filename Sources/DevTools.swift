@@ -432,7 +432,75 @@ enum DevTools {
         print(fails == 0 ? "ALL PASS" : "\(fails) FAILED"); if fails > 0 { exit(1) }
     }
     /// Settings, Sandbox, shortcuts and the window. Saves go to a temporary folder. `--uitest` runs just these.
+    /// A stand-in for the Discord app: it answers like the real one, and keeps what it was told.
+    final class FakeDiscord {
+        let path: String; private var lis: Int32 = -1, con: Int32 = -1; private let lock = NSLock(); private var kept: [[String: Any]] = []; var accepts = true
+        var got: [[String: Any]] { lock.withLock { kept } }
+        init(_ folder: String) { path = folder + "/discord-ipc-3"; start() }
+        func start() {
+            unlink(path); lis = socket(AF_UNIX, SOCK_STREAM, 0); var a = sockaddr_un(); a.sun_family = sa_family_t(AF_UNIX); withUnsafeMutableBytes(of: &a.sun_path) { $0.copyBytes(from: Array(path.utf8)) }
+            let ok = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(lis, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }; precondition(ok == 0 && listen(lis, 4) == 0); let l = lis
+            Thread.detachNewThread { [self] in while true { let c = accept(l, nil, nil); guard c >= 0 else { return }; var one: Int32 = 1; setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, 4); con = c; serve(c) } }
+        }
+        func quit() { shutdown(con, SHUT_RDWR); shutdown(lis, SHUT_RDWR); Darwin.close(lis); unlink(path) }
+        private func serve(_ c: Int32) {
+            func take(_ n: Int) -> Data? { var d = Data(); while d.count < n { var b = [UInt8](repeating: 0, count: n - d.count); let k = recv(c, &b, b.count, 0); guard k > 0 else { return nil }; d.append(contentsOf: b[0..<k]) }; return d }
+            func put(_ kind: UInt32, _ j: [String: Any]) { let d = DiscordSocket.frame(kind, try! JSONSerialization.data(withJSONObject: j)); for part in [d.prefix(5), d.dropFirst(5)] { _ = Array(part).withUnsafeBytes { Darwin.send(c, $0.baseAddress!, $0.count, 0) }; usleep(2000) } } // in two pieces, as a socket may
+            defer { Darwin.close(c) }
+            while let h = take(8) { let b = [UInt8](h), n = Int(b[4]) | Int(b[5]) << 8 | Int(b[6]) << 16; guard let d = take(n), var j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
+                j["kind"] = Int(b[0]); lock.withLock { kept.append(j) }
+                if b[0] == 0 { if accepts { put(1, ["cmd": "DISPATCH", "evt": "READY", "data": [:]]) } else { put(2, ["code": 4000, "message": "Invalid Client ID"]); return } }
+                else if b[0] == 1 { put(3, ["ping": 1]); put(1, ["cmd": "SET_ACTIVITY", "nonce": j["nonce"]!, "data": [:]]) } }
+        }
+    }
+    static func discord(_ check: (Bool, String) -> Void) {
+        func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        let dir = NSTemporaryDirectory() + "kd-\(getpid())"; try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(atPath: dir) }
+        let now = Date(), m = AppModel(save: tourSave(), sound: nil, persist: false); m.curtain = false; func p() -> Presence { Presence(m, opened: now, now: now) }
+        var seen: [Presence] = []; func note() { seen.append(p()) }
+        note(); check(p().state?.hasSuffix(" of 45 stars") == true, "the menus show the stars earned"); for t in GarageTab.allCases { m.screen = .garage; m.tab = t; note() }; m.screen = .free; note(); m.drawing = true; note(); check(p().details == "Drawing a track", "drawing a track says so"); m.drawing = false; m.screen = .worlds; note()
+        m.screen = .race; m.racing = EventSpec(world: 1, kind: .race); m.hud.time = 0; note(); check(p().state == "On the starting line" && p().since == nil, "no clock before the start")
+        m.hud.time = 42; m.hud.place = 1; m.hud.field = 6; m.hud.lap = 2; m.hud.laps = 3; note(); check(p().details == "Grand Prix in Mochi Bay" && p().state == "2nd of 6, lap 2 of 3" && p().since == now.addingTimeInterval(-42) && p().largeText == "Mochi Bay", "a race shows the world, place, lap and time")
+        let was = p(); m.hud.time = 43; check(Presence(m, opened: now, now: now.addingTimeInterval(1)) == was, "time passing alone sends nothing"); m.paused = true; note(); check(p().state == "Paused" && p().since == nil, "a pause stops the clock"); m.paused = false
+        m.racing = EventSpec(world: 0, kind: .rush); m.hud.coins = 34; m.hud.timeLeft = 20; note(); check(p().state == "34 coins" && p().until == now.addingTimeInterval(20), "a coin rush counts down")
+        m.racing = EventSpec(world: 0, kind: .trial); m.hud.field = 1; note(); check(p().state == "Lap 2 of 3", "a time trial has no place")
+        m.save.drawn = [DrawnTrack(name: "My secret name", points: [])]; m.racing = EventSpec(world: 2, kind: .free, free: FreeRace(rivals: .fast, draw: true, drawn: m.save.drawn![0].id)); m.hud.field = 6; note(); check(p().smallText == "A hand-drawn track, fast rivals" && !"\(p().activity)".contains("secret"), "a drawing's name stays private")
+        m.racing = EventSpec(world: 0, kind: .race); m.screen = .results; m.outcome = Outcome(spec: m.racing, place: 0, time: 92.4, tally: Tally(), rows: [], stars: 3); note(); check(p().state == "Won, 1:32.40, 3 stars", "the result, time and stars (\(p().state ?? ""))")
+        m.outcome = nil; m.screen = .home; m.sandbox = true; note(); check(p().details.contains("Sandbox") && p().state == nil, "Sandbox is never passed off as progress"); m.sandbox = false
+        let sizes = seen.map { try! JSONSerialization.data(withJSONObject: $0.activity).count }; check(sizes.max()! < 400 && seen.allSatisfy { $0.details.count <= 128 && ($0.state?.count ?? 2) >= 2 }, "every update is small: \(sizes.max()!) bytes at most")
+        check([1, 2, 3, 4, 11, 12, 13, 21].map(Presence.ordinal) == ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st"], "places read properly")
+
+        let f = FakeDiscord(dir), d = Discord(m, id: "123", folders: [dir + "/none", dir + "/"], pace: (0.3, 0.8, 0.4), every: 0.05); defer { _ = d }
+        func acts() -> [[String: Any]] { f.got.filter { $0["kind"] as? Int == 1 }.map { $0["args"] as! [String: Any] } }; func last(_ k: String) -> String? { (acts().last?["activity"] as? [String: Any])?[k] as? String }
+        wait(0.6); check(f.got.isEmpty && m.discord == .off, "off by default: Discord isn't even contacted")
+        m.setDiscord(true); wait(0.6); check(m.discord == .on && f.got.first?["client_id"] as? String == "123" && last("details") == "In the menus", "switched on, it connects and says what you're doing"); check(acts().first?["pid"] as? Int == Int(getpid()), "and which program it is")
+        var n = acts().count; wait(1); check(acts().count == n, "nothing changed, nothing sent"); check(f.got.contains { $0["kind"] as? Int == 4 }, "it answers Discord's pings")
+        m.screen = .race; m.hud.time = 10; for i in 0..<20 { m.hud.place = i % 6; wait(0.05) }; n = acts().count - n; check(n >= 1 && n <= 3, "a place that keeps changing is sent now and then (\(n) for 20 changes)")
+        f.quit(); wait(1); check(m.discord == .looking, "Discord quitting is noticed"); let before = acts().count; f.start(); wait(1); check(m.discord == .on && acts().count > before, "and it comes back when Discord does")
+        m.setDiscord(false); wait(0.5); check(acts().last?["activity"] is NSNull && m.discord == .off, "switched off, the profile is cleared")
+        f.accepts = false; m.setDiscord(true); wait(0.5); let tries = f.got.count; wait(1); check(m.discord == .refused && f.got.count == tries, "a wrong application ID is reported, not retried"); f.quit()
+    }
+    /// The pictures for Discord: the logo on a square, and a badge for each event. Upload them to the application under their file names. `--discord docs/discord`
+    @MainActor static func discordArt(_ dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let r = Racer.all[0], art = ImageRenderer(content: Logo(tint: Color(hex: r.tint), tint2: Color(hex: r.tint2), width: 470).frame(width: 512, height: 512).background(LinearGradient(colors: [Color(hex: 0xFFD9E8), Color(hex: 0xC9B8FF)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        art.scale = 2; write(art.nsImage!, "\(dir)/logo.png")
+        func col(_ h: Int) -> CGColor { CGColor(srgbRed: CGFloat(h >> 16 & 255)/255, green: CGFloat(h >> 8 & 255)/255, blue: CGFloat(h & 255)/255, alpha: 1) }
+        for (n, tint) in zip(Presence.badges, [0xFF6F9C, 0xF2A93B, 0x37B8D8, 0xA98BFF]) {
+            write(NSImage(cgImage: drawImage(1024, 1024) { c in
+                c.setFillColor(col(tint)); c.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024)); c.setFillColor(.white); c.setStrokeColor(.white); c.setLineCap(.round); c.setLineJoin(.round); c.setLineWidth(64)
+                func disc(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> CGRect { CGRect(x: x - r, y: y - r, width: r*2, height: r*2) }
+                switch n {
+                case "race": for y in 0..<4 { for x in 0..<4 where (x + y) % 2 == 0 { c.fill(CGRect(x: 272 + x*120, y: 272 + y*120, width: 120, height: 120)) } }; c.setLineWidth(36); c.stroke(CGRect(x: 272, y: 272, width: 480, height: 480))
+                case "rush": c.fillEllipse(in: disc(512, 512, 270)); c.setStrokeColor(col(tint)); c.setLineWidth(34); c.strokeEllipse(in: disc(512, 512, 205)); c.setLineWidth(70); c.move(to: CGPoint(x: 512, y: 420)); c.addLine(to: CGPoint(x: 512, y: 604)); c.strokePath()
+                case "trial": c.strokeEllipse(in: disc(512, 480, 240)); c.move(to: CGPoint(x: 512, y: 480)); c.addLine(to: CGPoint(x: 600, y: 580)); c.move(to: CGPoint(x: 440, y: 810)); c.addLine(to: CGPoint(x: 584, y: 810)); c.strokePath()
+                default: c.setLineWidth(110); c.addEllipse(in: CGRect(x: 262, y: 342, width: 500, height: 340)); c.strokePath(); c.setStrokeColor(col(tint)); c.setLineWidth(16); c.setLineDash(phase: 0, lengths: [40, 48]); c.addEllipse(in: CGRect(x: 262, y: 342, width: 500, height: 340)); c.strokePath() // a loop of road
+                }
+            }, size: NSSize(width: 1024, height: 1024)), "\(dir)/\(n).png")
+        }
+    }
     static func interface(_ check: (Bool, String) -> Void) {
+        discord(check)
         func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
         func tap(_ m: AppModel, _ k: Key) { _ = m.key(k, down: true); _ = m.key(k, down: false) }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kk-\(UUID())"); try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); Save.testFolder = dir; defer { Save.testFolder = nil; try? FileManager.default.removeItem(at: dir) }
